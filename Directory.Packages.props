@@ -1,0 +1,26 @@
+<Project>
+  <!-- Versiones fijadas. Al subir una, se vuelve a mirar su licencia (docs/licencias.md). -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="KillerPdf.Engine" Version="2.0.1" />
+    <PackageVersion Include="bblanchon.PDFium.Win32" Version="162.0.8230" />
+    <PackageVersion Include="bblanchon.PDFium.Linux" Version="162.0.8230" />
+    <!-- Dependencia del motor (OCR). Se referencia solo para no llevar su parte nativa (~20 MB) mientras no haya OCR. -->
+    <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+    <PackageVersion Include="Avalonia" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <!-- El mismo que trae Avalonia: rasterizar, recomprimir imágenes y escribir PNG o JPG desde el núcleo. -->
+    <PackageVersion Include="SkiaSharp" Version="3.119.4" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
+    <!-- Crear PDF desde Markdown y TIFF, y códigos QR y de barras (hacerlos y leerlos). -->
+    <PackageVersion Include="Markdig" Version="1.8.0" />
+    <PackageVersion Include="BitMiracle.LibTiff.NET" Version="2.4.660" />
+    <PackageVersion Include="ZXing.Net" Version="0.16.11" />
+    <!-- Imprimir en Windows (PrintDocument). -->
+    <PackageVersion Include="System.Drawing.Common" Version="10.0.16" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,73 @@
+<p align="center"><img src="docs/icono.svg" width="88" alt=""></p>
+<h1 align="center">Calio PDF</h1>
+<p align="center">A free, open source PDF editor for Windows.<br>
+Click a word, change it, and it keeps the original typeface.</p>
+<p align="center"><b><a href="https://github.com/yonaesp/CalioPDF/releases/latest">Download for Windows 10 and 11 (64-bit)</a></b> · <a href="https://caliopdf.com/en/">caliopdf.com</a> · <a href="README.md">Español</a></p>
+
+![Calio PDF with a course programme open: every piece of text has a box you can edit](docs/capturas/editar.png)
+
+> [!NOTE]
+> **The user interface is in Spanish only for now.** If you would use it in English, [say so](https://github.com/yonaesp/CalioPDF/issues): it helps decide what comes next.
+
+## What it does
+
+- **Edits the text** already on the page with its own font or, if that is missing, the closest match. It also moves, replaces and deletes images.
+- **Comments**: highlight, underline, draw, add notes, stamps and measurements, and export the comments.
+- **Redacts for real**: the text is removed from the file, not covered. It finds Spanish ID numbers, IBANs, phone numbers, cards and email addresses for you.
+- **Forms**: fill them in, create them, and detect the fields of forms that had none. Fill one per row of a CSV file.
+- **Signs** by hand or with a digital certificate installed in Windows (PAdES), with a timestamp and long-term validation. It also checks other people's signatures.
+- **Recognises scanned text** (OCR) in 17 languages, without sending anything anywhere.
+- **Organises pages**: merge, split, rotate, extract, number, crop, several per sheet, booklet and poster.
+- **Converts** to Word, Excel, PowerPoint, images, HTML, EPUB, Markdown and PDF/A, and creates PDFs from images, text and documents.
+- **Compares** two PDFs, **compresses**, **protects** with a password, checks accessibility and removes hidden data.
+- **Works in bulk**: chained actions on many files, from the window, the Explorer menu or the command line.
+
+![All the tools, grouped and searchable](docs/capturas/herramientas.png)
+
+## Your documents stay on your computer
+
+No account, no ads, no usage statistics. The program only goes online for what the [privacy policy](docs/privacy.md) explains: signing and checking signatures, downloading an OCR language, and saving a web page as a PDF.
+
+## Install
+
+1. Download `CalioPDF-…-instalador.exe` from the [latest release](https://github.com/yonaesp/CalioPDF/releases/latest).
+2. Open it. It installs for your user only and does not ask for administrator rights.
+
+**Windows will say it does not recognise the program** ("Windows protected your PC"). That is because the installer has no paid code-signing certificate, not because it found anything. To continue: *More info* › *Run anyway*. To check first that the file is the one published here, its SHA-256 hash is on the release page:
+
+```powershell
+Get-FileHash .\CalioPDF-1.0.0-instalador.exe
+```
+
+## Good to know
+
+- This is the first public version. Keep a copy of important documents before editing them.
+- Signatures have been checked with free tools (`pdfsig`, `qpdf`). If Adobe Reader rejects a signature made with your certificate, [please report it](https://github.com/yonaesp/CalioPDF/issues).
+- Turning Word, Excel or PowerPoint files into PDF uses the Office or LibreOffice you have installed.
+- The virtual printer and the scanner rely on what Windows already includes. The printer asks for administrator rights once, when you add it.
+- It makes quotes, delivery notes and receipts. It does not make invoices: in Spain, invoicing needs a program certified for Veri\*factu.
+
+## Build
+
+It is written with .NET 10 and Avalonia. It builds on Linux or Windows; the installer is made in a container, with no Windows needed:
+
+```sh
+mkdir -p cache/nuget cache/dotnet-home
+docker compose -f docker/docker-compose.yml build
+docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
+docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.0.0
+```
+
+The result is `dist/CalioPDF-1.0.0-instalador.exe`. Code comments are in Spanish.
+
+## The name
+
+Calio comes from Calliope, the Greek muse of epic poetry, usually shown with a writing tablet and a stylus. In Spanish, "Calio PDF" read aloud contains her name: *Calío-pe-de-efe*.
+
+## Licence
+
+Calio PDF is free software under the [GPL-3.0](LICENSE), © 2026 yonaesp. It comes with no warranty.
+
+It exists thanks to [KillerPdf.Engine](https://github.com/SteveTheKiller/KillerPDF) (MPL-2.0), [PDFium](https://pdfium.googlesource.com/pdfium/), [Avalonia](https://avaloniaui.net), [Tesseract](https://github.com/tesseract-ocr/tesseract) and the other components in [docs/licencias.md](docs/licencias.md). It is not related to Adobe or any other vendor.
+
+If it saves you work, you can [buy me a coffee](https://ko-fi.com/jonatanpn). It changes nothing: the program is the same for everyone.

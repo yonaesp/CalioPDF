@@ -1,0 +1,107 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using CalioPdf.Core.Overlay;
+
+namespace CalioPdf.App.Views;
+
+/// <summary>Una firma manuscrita guardada. La de trazos o letra va en <see cref="Spec"/>; la de foto, en un PNG aparte.</summary>
+public sealed record SavedSignature(string Id, OverlaySpec Spec, double Aspect, bool HasImage)
+{
+    [JsonIgnore] public string ImagePath => Path.Combine(Preferences.Folder, "firmas", Id + ".png");
+}
+
+/// <summary>Lo que se recuerda entre sesiones, en la carpeta de datos. No sale del equipo.</summary>
+public sealed class Preferences
+{
+    public static string Folder => CrashLog.Folder;
+    private static string FilePath => Path.Combine(Folder, "preferencias.json");
+
+    public Dictionary<OverlayKind, OverlaySpec> Defaults { get; set; } = [];
+    public List<string> Recent { get; set; } = [];
+    public List<SavedSignature> Signatures { get; set; } = [];
+    public string? LastCertificateFile { get; set; }
+    public List<string> FavoriteFonts { get; set; } = [];
+    public List<string> RecentFonts { get; set; } = [];
+    /// <summary>Los últimos valores de cada herramienta.</summary>
+    public Dictionary<string, Dictionary<string, string>> Tools { get; set; } = [];
+    /// <summary>Las acciones guardadas: varias herramientas seguidas, con su nombre.</summary>
+    public Dictionary<string, List<CalioPdf.Core.Tools.BatchStep>> Actions { get; set; } = [];
+    /// <summary>En «Editar», los recuadros de todos los textos e imágenes. Sin ellos solo se marca lo que hay bajo el ratón.</summary>
+    public bool ShowOutlines { get; set; } = true;
+    public bool Night { get; set; }
+    /// <summary>El panel derecho, abierto en las ventanas anchas.</summary>
+    public bool ToolsPanel { get; set; } = true;
+    /// <summary>La escala con la que se mide en los planos.</summary>
+    public MeasureScale Scale { get; set; } = MeasureScale.Paper;
+    public bool Grid { get; set; }
+    /// <summary>Pinta de azul las casillas que se rellenan.</summary>
+    public bool FieldHighlight { get; set; } = true;
+    public bool Rulers { get; set; }
+    /// <summary>La última carpeta en la que se buscó.</summary>
+    public string? SearchFolder { get; set; }
+    /// <summary>Velocidad de la voz, de −10 a 10.</summary>
+    public int VoiceRate { get; set; }
+
+    /// <summary>Las fuentes añadidas desde un fichero, sin instalarlas en Windows.</summary>
+    public static string FontsFolder => Path.Combine(Folder, "fuentes");
+
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
+
+    public static Preferences Load()
+    {
+        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FilePath), Options) ?? new() : new(); }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(this, Options));
+            File.Move(FilePath + ".tmp", FilePath, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { CrashLog.Write(e); }
+    }
+
+    public OverlaySpec Default(OverlayKind kind)
+    {
+        if (Defaults.TryGetValue(kind, out OverlaySpec? known)) return known with { Kind = kind };
+        var spec = new OverlaySpec { Kind = kind };
+        return kind switch
+        {
+            OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area => spec with { Color = "#C00000", Stroke = 1, Size = 9 },
+            OverlayKind.Callout => spec with { Color = "#C00000", Fill = "#FFFFFF", Stroke = 1, Size = 11 },
+            OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud => spec with { Color = "#C00000", Stroke = 2 },
+            OverlayKind.Ink => spec with { Color = "#1473E6", Stroke = 2 },
+            OverlayKind.Check => spec with { Color = "#1B7F3B" },
+            OverlayKind.Cross => spec with { Color = "#C00000" },
+            OverlayKind.Stamp => spec with { Color = "#C00000", Bold = true },
+            OverlayKind.Highlight => spec with { Color = "#FFD400" },
+            OverlayKind.Underline => spec with { Color = "#1B7F3B" },
+            OverlayKind.StrikeOut => spec with { Color = "#C00000" },
+            OverlayKind.Note => spec with { Color = "#FFD400" },
+            OverlayKind.Signature => spec with { Color = "#14306E", Stroke = 2 },
+            _ => spec
+        };
+    }
+
+    /// <summary>El estilo que se acaba de usar es el del siguiente objeto del mismo tipo (sin su texto ni sus trazos).</summary>
+    public void Remember(OverlaySpec spec)
+    {
+        if (spec.Kind is OverlayKind.Image or OverlayKind.Signature or OverlayKind.Seal) return;
+        // El fondo de un texto no se hereda: casi siempre es para ese texto.
+        OverlaySpec style = spec with { Text = "", Strokes = null, Path = null, Quads = null, Fill = spec.Kind == OverlayKind.Text ? null : spec.Fill };
+        if (Defaults.TryGetValue(spec.Kind, out OverlaySpec? known) && known == style) return;
+        Defaults[spec.Kind] = style;
+        Save();
+    }
+
+    public void AddRecent(string path)
+    {
+        Recent.RemoveAll(r => r.Equals(path, StringComparison.OrdinalIgnoreCase));
+        Recent.Insert(0, path);
+        if (Recent.Count > 12) Recent.RemoveRange(12, Recent.Count - 12);
+        Save();
+    }
+}

@@ -1,0 +1,312 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using CalioPdf.Core.Editing;
+using CalioPdf.Core.Pdf;
+using CalioPdf.Core.Rendering;
+using KillerPdf.Engine.Documents;
+
+namespace CalioPdf.App.Views;
+
+/// <summary>Una página: el dibujo de PDFium, los recuadros del texto editable y, encima, el cuadro de edición.</summary>
+public sealed class PageView : Canvas
+{
+    private static readonly IPen BlockPen = new Pen(new SolidColorBrush(Color.Parse("#8C1473E6")), 1);
+    private static readonly IPen HoverPen = new Pen(Paleta.AccentBrush, 1.5);
+    private static readonly IBrush HoverFill = new SolidColorBrush(Color.Parse("#141473E6"));
+    private static readonly IPen ShadowPen = new Pen(new SolidColorBrush(Color.Parse("#22000000")), 1);
+
+    public int PageIndex { get; }
+    public PageGeometry Geometry { get; private set; }
+    /// <summary>DIP por punto PDF.</summary>
+    public double Scale { get; private set; }
+    public WriteableBitmap? Bitmap { get; private set; }
+    public int BitmapVersion { get; private set; } = -1;
+    public double BitmapScale { get; private set; }
+    public IReadOnlyList<EditableBlock>? Blocks { get => _blocks; set { _blocks = value; Preferred = null; } }
+    private IReadOnlyList<EditableBlock>? _blocks;
+    /// <summary>De dos textos impresos uno encima de otro, el que se ha elegido en el menú.</summary>
+    public EditableBlock? Preferred { get; set; }
+    /// <summary>Si se está editando la página.</summary>
+    public bool ShowBlocks { get; set; }
+    /// <summary>Si, al editar, se ven los recuadros de todo o solo el de lo que hay bajo el ratón. Vale para todas las páginas.</summary>
+    public static bool Outlines { get; set; } = true;
+    /// <summary>Modo noche: papel oscuro y letra clara, con los mismos tonos de color.</summary>
+    public static bool Night { get; set; }
+    public static bool Grid { get; set; }
+    public static bool Rulers { get; set; }
+    public EditableBlock? Hover { get; set; }
+    public EditableBlock? Editing { get; set; }
+
+    // Lo elegido y lo que se está arrastrando, en DIP de este control.
+    public PageObject? HoverImage { get; set; }
+    public IReadOnlyList<PageObject> Images { get; set; } = [];
+    /// <summary>Si <see cref="Images"/> ya es de esta versión: vacía también puede ser que la página no tenga.</summary>
+    public bool ImagesLoaded { get; set; }
+    public Rect? Selection { get; private set; }
+    public IReadOnlyList<Point> Handles { get; private set; } = [];
+    /// <summary>Copia translúcida de un trozo de la página, mientras se arrastra.</summary>
+    public (Rect From, Rect To)? Ghost { get; set; }
+    /// <summary>Lo que se está dibujando a mano o con el ratón, antes de pasar al PDF.</summary>
+    public Action<DrawingContext>? Preview { get; set; }
+    /// <summary>Zonas marcadas para tachar o recortar.</summary>
+    public Action<DrawingContext>? Zones { get; set; }
+    /// <summary>Las casillas del formulario.</summary>
+    public Action<DrawingContext>? Fields { get; set; }
+    // Letras marcadas (espacio de usuario PDF): selección y resultados de la búsqueda.
+    public IReadOnlyList<PdfContentBounds> SelectedText { get; set; } = [];
+    public IReadOnlyList<PdfContentBounds> Found { get; set; } = [];
+    public PdfContentBounds? CurrentFound { get; set; }
+
+    private static readonly IBrush TextSelectionFill = new SolidColorBrush(Color.Parse("#551473E6"));
+    private static readonly IBrush FoundFill = new SolidColorBrush(Color.Parse("#66FFD400"));
+    private static readonly IBrush CurrentFoundFill = new SolidColorBrush(Color.Parse("#99FF9900"));
+    private static readonly IPen ImagePen = new Pen(new SolidColorBrush(Color.Parse("#8C1473E6")), 1, new DashStyle([4, 3], 0));
+    private static readonly IPen SelectionPen = new Pen(Paleta.AccentBrush, 1.5);
+
+    private static readonly IBrush NightPaper = new SolidColorBrush(Color.Parse("#1E1E1E"));
+    private readonly PageSurface _surface;
+
+    public void Select(Rect? rect, IReadOnlyList<Point>? handles = null)
+    {
+        Selection = rect;
+        Handles = rect is null ? [] : handles ?? [];
+        Redraw();
+    }
+
+    /// <summary>El tirador bajo el punto, o -1.</summary>
+    public int HandleAt(Point point)
+    {
+        for (int i = 0; i < Handles.Count; i++)
+            if (Math.Abs(Handles[i].X - point.X) <= 7 && Math.Abs(Handles[i].Y - point.Y) <= 7) return i;
+        return -1;
+    }
+
+    /// <summary>Un rectángulo del espacio de usuario PDF, en DIP.</summary>
+    public Rect FromUser(PdfContentBounds b)
+    {
+        var (x0, y0) = Geometry.ToDevice(b.Left, b.Top, Scale);
+        var (x1, y1) = Geometry.ToDevice(b.Right, b.Bottom, Scale);
+        return new Rect(new Point(Math.Min(x0, x1), Math.Min(y0, y1)), new Point(Math.Max(x0, x1), Math.Max(y0, y1)));
+    }
+
+    /// <summary>Lo contrario de <see cref="FromUser"/>.</summary>
+    public PdfContentBounds ToUser(Rect r)
+    {
+        var (x0, y0) = Geometry.ToUser(r.Left, r.Top, Scale);
+        var (x1, y1) = Geometry.ToUser(r.Right, r.Bottom, Scale);
+        return new(Math.Min(x0, x1), Math.Min(y0, y1), Math.Max(x0, x1), Math.Max(y0, y1));
+    }
+
+    public PageView(int pageIndex, PageGeometry geometry, double scale)
+    {
+        PageIndex = pageIndex;
+        Geometry = geometry;
+        ClipToBounds = true;
+        Background = Brushes.White;
+        _surface = new PageSurface(this);
+        Children.Add(_surface);
+        SetScale(scale);
+        Cursor = Cursor.Default;
+    }
+
+    /// <summary>Vuelve a pintar la página y sus recuadros.</summary>
+    public void Redraw() => _surface.InvalidateVisual();
+
+    public void SetScale(double scale)
+    {
+        Scale = scale;
+        (double w, double h) = Geometry.Displayed;
+        Width = Math.Round(w * scale);
+        Height = Math.Round(h * scale);
+        _surface.Width = Width;
+        _surface.Height = Height;
+        Redraw();
+    }
+
+    public void SetGeometry(PageGeometry geometry)
+    {
+        Geometry = geometry;
+        SetScale(Scale);
+    }
+
+    public void SetBitmap(PageBitmap page, int version, double scale, double renderScaling)
+    {
+        // A 96 ppp a propósito: Avalonia toma el recorte de origen de DrawImage en píxeles. Con los ppp de la pantalla
+        // (120 al 125 % de Windows) pintaba solo el 80 % de la página, estirado, y los recuadros no casaban.
+        WriteableBitmap bitmap = ToBitmap(page);
+        Bitmap?.Dispose();
+        Bitmap = bitmap;
+        // Lo arrastrado se queda a la vista hasta que la página nueva está pintada: así no salta atrás un instante.
+        if (version != BitmapVersion) { Ghost = null; Preview = null; }
+        BitmapVersion = version;
+        BitmapScale = scale;
+        Redraw();
+    }
+
+    internal static WriteableBitmap ToBitmap(PageBitmap page)
+    {
+        byte[] pixels = Night ? Dark(page.Bgra) : page.Bgra;
+        var bitmap = new WriteableBitmap(new PixelSize(page.Width, page.Height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+        using ILockedFramebuffer buffer = bitmap.Lock();
+        for (int y = 0; y < page.Height; y++)
+            System.Runtime.InteropServices.Marshal.Copy(pixels, y * page.Stride, buffer.Address + y * buffer.RowBytes, page.Stride);
+        return bitmap;
+    }
+
+    /// <summary>Le da la vuelta a la luz sin cambiar el tono: el blanco pasa a gris muy oscuro, el negro a claro, y un azul sigue siendo azul.</summary>
+    private static byte[] Dark(byte[] bgra)
+    {
+        var dark = new byte[bgra.Length];
+        for (int k = 0; k + 3 < bgra.Length; k += 4)
+        {
+            int b = bgra[k], g = bgra[k + 1], r = bgra[k + 2], turn = 255 - Math.Max(b, Math.Max(g, r)) - Math.Min(b, Math.Min(g, r));
+            dark[k] = (byte)(30 + (b + turn) * 200 / 255);
+            dark[k + 1] = (byte)(30 + (g + turn) * 200 / 255);
+            dark[k + 2] = (byte)(30 + (r + turn) * 200 / 255);
+            dark[k + 3] = bgra[k + 3];
+        }
+        return dark;
+    }
+
+    /// <summary>El color de la página alrededor de un texto, sacado de lo que hay pintado: el más repetido en el borde de su
+    /// recuadro, donde casi no hay letras. Blanco si la página aún no está pintada.</summary>
+    public Color PaperAround(Rect box)
+    {
+        if (Bitmap is null || Night || Bounds.Width < 1) return Colors.White;
+        using ILockedFramebuffer buffer = Bitmap.Lock();
+        double k = buffer.Size.Width / Bounds.Width;
+        int x0 = Math.Clamp((int)((box.Left - 1) * k), 0, buffer.Size.Width - 1), x1 = Math.Clamp((int)((box.Right + 1) * k), 0, buffer.Size.Width - 1);
+        int y0 = Math.Clamp((int)((box.Top - 1) * k), 0, buffer.Size.Height - 1), y1 = Math.Clamp((int)((box.Bottom + 1) * k), 0, buffer.Size.Height - 1);
+        var seen = new Dictionary<int, (int Count, uint First)>();
+        void See(int x, int y)
+        {
+            uint pixel = (uint)System.Runtime.InteropServices.Marshal.ReadInt32(buffer.Address + y * buffer.RowBytes + x * 4);
+            int key = (int)((pixel >> 4 & 0xF) | (pixel >> 8 & 0xF0) | (pixel >> 12 & 0xF00));
+            seen[key] = seen.TryGetValue(key, out var known) ? (known.Count + 1, known.First) : (1, pixel);
+        }
+        for (int x = x0; x <= x1; x++) { See(x, y0); See(x, y1); }
+        for (int y = y0; y <= y1; y++) { See(x0, y); See(x1, y); }
+        uint best = seen.Values.MaxBy(v => v.Count).First;
+        return Color.FromRgb((byte)(best >> 16), (byte)(best >> 8), (byte)best);
+    }
+
+    public void DropBitmap()
+    {
+        Bitmap?.Dispose();
+        Bitmap = null;
+        BitmapVersion = -1;
+        Redraw();
+    }
+
+    /// <summary>Recuadro de un bloque en coordenadas de este control (DIP).</summary>
+    public Rect ToRect(PdfContentBounds b)
+    {
+        var (x0, y0) = Geometry.ToDevice(b.Left + Geometry.CropLeft, b.Top + Geometry.CropBottom, Scale);
+        var (x1, y1) = Geometry.ToDevice(b.Right + Geometry.CropLeft, b.Bottom + Geometry.CropBottom, Scale);
+        return new Rect(new Point(Math.Min(x0, x1), Math.Min(y0, y1)), new Point(Math.Max(x0, x1), Math.Max(y0, y1)));
+    }
+
+    public EditableBlock? HitTest(Point point)
+    {
+        if (Blocks is null) return null;
+        if (Preferred is { } chosen && ToRect(chosen.Bounds).Inflate(3).Contains(point)) return chosen;
+        EditableBlock? best = null;
+        double bestArea = double.MaxValue;
+        foreach (EditableBlock block in Blocks)
+        {
+            Rect rect = ToRect(block.Bounds).Inflate(3);
+            if (!rect.Contains(point)) continue;
+            double area = rect.Width * rect.Height;
+            if (area < bestArea) { best = block; bestArea = area; }
+        }
+        return best;
+    }
+
+    /// <summary>Los otros textos que hay impresos en ese punto.</summary>
+    public IEnumerable<EditableBlock> Under(Point point, EditableBlock but) =>
+        but.Over.Count == 0 || Blocks is null ? [] : Blocks.Where(b => !ReferenceEquals(b, but) && b.Over.Count > 0 && ToRect(b.Bounds).Inflate(3).Contains(point));
+
+    private static readonly IPen GridPen = new Pen(new SolidColorBrush(Color.Parse("#2E1473E6")), 1);
+    private static readonly IPen GridStrongPen = new Pen(new SolidColorBrush(Color.Parse("#661473E6")), 1);
+    private static readonly IBrush RulerFill = new SolidColorBrush(Color.Parse("#E6F2F2F2"));
+    private static readonly IPen RulerPen = new Pen(new SolidColorBrush(Color.Parse("#777777")), 1);
+    private static readonly IBrush RulerText = new SolidColorBrush(Color.Parse("#444444"));
+
+    /// <summary>Un cuadro por centímetro, y más marcado cada cinco.</summary>
+    private void PaintGrid(DrawingContext context, Rect bounds)
+    {
+        double cm = 72 / 2.54 * Scale;
+        for (int i = 1; i * cm < bounds.Width; i++) context.DrawLine(i % 5 == 0 ? GridStrongPen : GridPen, new Point(i * cm, 0), new Point(i * cm, bounds.Height));
+        for (int i = 1; i * cm < bounds.Height; i++) context.DrawLine(i % 5 == 0 ? GridStrongPen : GridPen, new Point(0, i * cm), new Point(bounds.Width, i * cm));
+    }
+
+    /// <summary>En centímetros, desde la esquina de arriba a la izquierda, sobre el borde de la página.</summary>
+    private void PaintRulers(DrawingContext context, Rect bounds)
+    {
+        const double thick = 16;
+        double mm = 72 / 25.4 * Scale;
+        int step = mm >= 3 ? 1 : mm >= 1 ? 5 : 10;
+        context.DrawRectangle(RulerFill, null, new Rect(0, 0, bounds.Width, thick));
+        context.DrawRectangle(RulerFill, null, new Rect(0, thick, thick, Math.Max(0, bounds.Height - thick)));
+        for (int i = step; i * mm < Math.Max(bounds.Width, bounds.Height); i += step)
+        {
+            double at = i * mm, tick = i % 10 == 0 ? 7 : i % 5 == 0 ? 5 : 3;
+            if (at < bounds.Width) context.DrawLine(RulerPen, new Point(at, thick - tick), new Point(at, thick));
+            if (at < bounds.Height && at > thick) context.DrawLine(RulerPen, new Point(thick - tick, at), new Point(thick, at));
+            if (i % 10 != 0 || mm * 10 < 14 && i % 50 != 0) continue;
+            var number = new FormattedText((i / 10).ToString(), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 9, RulerText);
+            if (at < bounds.Width) context.DrawText(number, new Point(at + 2, 0));
+            if (at < bounds.Height && at > thick) context.DrawText(number, new Point(1, at + 1));
+        }
+    }
+
+    internal void Paint(DrawingContext context)
+    {
+        var bounds = new Rect(Bounds.Size);
+        context.DrawRectangle(Night ? NightPaper : Brushes.White, ShadowPen, bounds.Inflate(0.5));
+        if (Bitmap is not null)
+            context.DrawImage(Bitmap, new Rect(0, 0, Bitmap.PixelSize.Width, Bitmap.PixelSize.Height), bounds);
+        Fields?.Invoke(context);
+        foreach (PdfContentBounds b in Found) context.DrawRectangle(b == CurrentFound ? CurrentFoundFill : FoundFill, null, FromUser(b));
+        foreach (PdfContentBounds b in SelectedText) context.DrawRectangle(TextSelectionFill, null, FromUser(b));
+        if (ShowBlocks)
+            foreach (PageObject image in Images)
+                if (Outlines || ReferenceEquals(image, HoverImage)) context.DrawRectangle(ReferenceEquals(image, HoverImage) ? HoverFill : null, ReferenceEquals(image, HoverImage) ? HoverPen : ImagePen, ToRect(image.Bounds));
+        if (ShowBlocks && Blocks is not null)
+        {
+            foreach (EditableBlock block in Blocks)
+            {
+                if (ReferenceEquals(block, Editing)) continue;
+                Rect rect = ToRect(block.Bounds).Inflate(2);
+                if (ReferenceEquals(block, Hover)) context.DrawRectangle(HoverFill, HoverPen, rect);
+                else if (Outlines) context.DrawRectangle(null, BlockPen, rect);
+            }
+        }
+        if (Ghost is { } ghost && Bitmap is not null && ghost.From.Width > 0.5 && ghost.From.Height > 0.5)
+        {
+            double k = Bitmap.PixelSize.Width / Math.Max(1, Bounds.Width);
+            using (context.PushOpacity(0.75))
+                context.DrawImage(Bitmap, new Rect(ghost.From.X * k, ghost.From.Y * k, ghost.From.Width * k, ghost.From.Height * k), ghost.To);
+        }
+        if (Grid) PaintGrid(context, bounds);
+        Zones?.Invoke(context);
+        Preview?.Invoke(context);
+        if (Rulers) PaintRulers(context, bounds);
+        if (Selection is { } selected)
+        {
+            context.DrawRectangle(null, SelectionPen, selected);
+            foreach (Point h in Handles)
+                context.DrawRectangle(Brushes.White, SelectionPen, new Rect(h.X - 4, h.Y - 4, 8, 8), 1, 1);
+        }
+    }
+}
+
+/// <summary>El dibujo de la página (Avalonia 12 no deja redefinir el Render de un panel).</summary>
+internal sealed class PageSurface(PageView owner) : Control
+{
+    public override void Render(DrawingContext context) => owner.Paint(context);
+}

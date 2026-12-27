@@ -1,0 +1,67 @@
+using CalioPdf.Core.Creation;
+using CalioPdf.Core.Documents;
+using CalioPdf.Core.Editing;
+using CalioPdf.Core.Fonts;
+
+namespace CalioPdf.Core.Tools;
+
+/// <summary>Un paso de una acción: una herramienta con sus datos ya puestos.</summary>
+public sealed record BatchStep(string Tool, Dictionary<string, string> Values)
+{
+    public string Name => ToolCatalog.Find(Tool)?.Name ?? Tool;
+}
+
+public sealed record BatchOutcome(string File, IReadOnlyList<string> Made, string Message, bool Ok);
+
+/// <summary>Varias herramientas seguidas sobre varios ficheros. Nunca toca los originales: lo que sale va a la carpeta que se diga.</summary>
+public static class Batch
+{
+    /// <summary>Las que valen para un lote: las que cambian el documento o lo convierten en ficheros.</summary>
+    public static IEnumerable<DocumentTool> Steps => ToolCatalog.All.Where(t => !t.Creates && t.Id is not ("propiedades" or "reemplazar" or "comparar" or "accesibilidad" or "analizar" or "imprenta"));
+
+    public static IReadOnlyList<BatchOutcome> Run(IReadOnlyList<string> files, IReadOnlyList<BatchStep> steps, string folder, FontResolver fonts, Action<string>? progress = null, CancellationToken cancel = default)
+    {
+        Directory.CreateDirectory(folder);
+        var done = new List<BatchOutcome>();
+        for (int n = 0; n < files.Count; n++)
+        {
+            cancel.ThrowIfCancellationRequested();
+            string file = files[n], name = Path.GetFileName(file), stem = Path.GetFileNameWithoutExtension(file);
+            void Tell(string what) => progress?.Invoke(files.Count > 1 ? $"{n + 1} de {files.Count} · {name}: {what}" : $"{name}: {what}");
+            var made = new List<string>();
+            try
+            {
+                Tell("abriendo");
+                byte[] bytes = Importer.Knows(file) ? Importer.ToPdf(file, fonts, new ImportOptions(), cancel).Pdf : DocumentSession.Readable(File.ReadAllBytes(file));
+                bool changed = Importer.Knows(file);
+                string last = "";
+                foreach (BatchStep step in steps)
+                {
+                    DocumentTool tool = ToolCatalog.Find(step.Tool) ?? throw new ToolError($"no existe la herramienta «{step.Tool}».");
+                    Tell(tool.Name.ToLowerInvariant());
+                    var values = tool.Defaults();
+                    foreach (var (key, value) in step.Values) values[key] = value;
+                    ToolResult result = ToolCatalog.Run(tool, new ToolInput(bytes, stem + ".pdf", values, fonts) { Cancel = cancel, Progress = Tell });
+                    foreach (var (fileName, data) in result.Files) made.Add(Write(folder, fileName, data, file));
+                    if (result.Document is { } next) (bytes, changed) = (next, true);
+                    last = result.Message;
+                }
+                if (changed) made.Add(Write(folder, stem + ".pdf", bytes, file));
+                done.Add(new(file, made, steps.Count == 1 ? last : $"{steps.Count} pasos", true));
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (UnauthorizedAccessException e) when (e.Message.Contains("contraseña", StringComparison.Ordinal)) { done.Add(new(file, made, "Tiene contraseña para abrirlo. Quítasela antes.", false)); }
+            catch (Exception e) when (e is ToolError or IOException or UnauthorizedAccessException or InvalidDataException || TextEditService.IsEngineRefusal(e)) { done.Add(new(file, made, Reason.Sentence(e), false)); }
+        }
+        return done;
+    }
+
+    /// <summary>Escribe sin pisar nada: ni el original ni lo que ya hubiera con ese nombre.</summary>
+    private static string Write(string folder, string name, byte[] data, string original)
+    {
+        string stem = Path.GetFileNameWithoutExtension(name), extension = Path.GetExtension(name), path = Path.Combine(folder, name);
+        for (int n = 2; File.Exists(path) || string.Equals(Path.GetFullPath(path), Path.GetFullPath(original), StringComparison.OrdinalIgnoreCase); n++) path = Path.Combine(folder, $"{stem} ({n}){extension}");
+        File.WriteAllBytes(path, data);
+        return path;
+    }
+}

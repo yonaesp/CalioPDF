@@ -1,0 +1,359 @@
+using System.Security.Cryptography;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+using CalioPdf.Core.Documents;
+using CalioPdf.Core.Editing;
+using CalioPdf.Core.Forms;
+using CalioPdf.Core.Overlay;
+using CalioPdf.Core.Signing;
+using KillerPdf.Engine.Authoring;
+using KillerPdf.Engine.Documents;
+using KillerPdf.Engine.Signing;
+using SkiaSharp;
+using Label = Avalonia.Controls.TextBlock;
+
+namespace CalioPdf.App.Views;
+
+/// <summary>Las dos firmas: la manuscrita (un dibujo que se fija al guardar) y la de certificado, que es la que acredita
+/// quién firma y que el documento no ha cambiado.</summary>
+public sealed partial class MainWindow
+{
+    // ───────────────────────── Manuscrita ─────────────────────────
+
+    private static readonly FilePickerFileType ImageFiles = new("Imágenes") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif"], MimeTypes = ["image/*"] };
+
+    private async Task PlaceSignatureAsync(SavedSignature saved)
+    {
+        try { await PlaceAsync(OverlayKind.Signature, saved.Spec, LoadSignatureImage(saved), saved.Aspect); }
+        catch (Exception e) when (e is IOException or InvalidDataException) { SetStatus($"No se pudo abrir la firma guardada: {Reason.Of(e)}", Paleta.Bad); }
+    }
+
+    private static PdfImage? LoadSignatureImage(SavedSignature saved)
+    {
+        if (!saved.HasImage) return null;
+        using SKBitmap bitmap = Pictures.Load(saved.ImagePath);
+        return Pictures.ForPdf(bitmap);
+    }
+
+    private SavedSignature SaveSignature(OverlaySpec spec, double aspect, SKBitmap? image)
+    {
+        var saved = new SavedSignature(Guid.NewGuid().ToString("N")[..12], spec, aspect, image is not null);
+        if (image is not null) Pictures.SavePng(image, saved.ImagePath);
+        _prefs.Signatures.Insert(0, saved);
+        _prefs.Save();
+        return saved;
+    }
+
+    private void DeleteSignature(SavedSignature saved)
+    {
+        _prefs.Signatures.RemoveAll(s => s.Id == saved.Id);
+        _prefs.Save();
+        try { if (saved.HasImage) File.Delete(saved.ImagePath); } catch (IOException) { }
+        UpdatePanel();
+    }
+
+    private async Task NewSignatureAsync()
+    {
+        SavedSignature? saved = await AskSignatureAsync();
+        if (saved is null) return;
+        UpdatePanel();
+        if (_session is not null) await PlaceSignatureAsync(saved);
+    }
+
+    /// <summary>Crear una firma: dibujarla, escribir el nombre o sacarla de una foto.</summary>
+    private async Task<SavedSignature?> AskSignatureAsync()
+    {
+        SavedSignature? result = null;
+        string color = "#14306E";
+        var pad = new SignaturePad { Height = 190 };
+        pad.SetInk(color, 2.5);
+
+        // Escribir
+        var fonts = Pictures.HandwritingFonts(_editorReady.Result.Fonts.Families);
+        var name = new TextBox { PlaceholderText = "Escribe tu nombre", FontSize = 15 };
+        var samples = new ListBox { Height = 150, SelectionMode = SelectionMode.Single };
+        void ShowSamples()
+        {
+            int keep = Math.Max(0, samples.SelectedIndex);
+            samples.Items.Clear();
+            string text = string.IsNullOrWhiteSpace(name.Text) ? "Tu nombre" : name.Text.Trim();
+            foreach (string family in fonts)
+                samples.Items.Add(new ListBoxItem { Tag = family, Content = new Label { Text = text, FontFamily = new FontFamily(family), FontStyle = FontStyle.Italic, FontSize = 26, Foreground = BrushOf(color) } });
+            samples.SelectedIndex = Math.Min(keep, samples.Items.Count - 1);
+        }
+        name.TextChanged += (_, _) => ShowSamples();
+        ShowSamples();
+
+        // Foto
+        SKBitmap? photo = null, ink = null;
+        var picture = new Image { Height = 150, Stretch = Stretch.Uniform };
+        var clean = new CheckBox { Content = "Quitar el fondo del papel", IsChecked = true, IsEnabled = false };
+        var photoNote = Muted("Haz una foto de tu firma en un papel blanco. Se queda solo la tinta.");
+        void ShowPhoto()
+        {
+            if (photo is null) return;
+            ink?.Dispose();
+            ink = clean.IsChecked == true ? Pictures.InkOnly(photo) : photo.Copy();
+            if (ink is null) { photoNote.Text = "No se distingue la firma del papel: prueba con más luz, o desmarca «Quitar el fondo»."; picture.Source = null; return; }
+            using SKData data = ink.Encode(SKEncodedImageFormat.Png, 90);
+            using var stream = new MemoryStream(data.ToArray());
+            picture.Source = new Bitmap(stream);
+            photoNote.Text = "Así quedará.";
+        }
+        clean.IsCheckedChanged += (_, _) => ShowPhoto();
+        var choose = new Button { Content = "Elegir una imagen…", Padding = new Thickness(12, 6) };
+        choose.Click += async (_, _) =>
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Foto de la firma", FileTypeFilter = [ImageFiles] });
+            if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
+            try { photo?.Dispose(); photo = Pictures.Load(path, 2400); clean.IsEnabled = true; ShowPhoto(); }
+            catch (Exception e) when (e is IOException or InvalidDataException) { photoNote.Text = $"No se pudo abrir: {Reason.Of(e)}"; }
+        };
+
+        var inkColor = FormatControls.ColorButton(color, false, "Color de la tinta", c => { color = c ?? color; pad.SetInk(color, 2.5); ShowSamples(); });
+        var erase = new Button { Content = "Borrar y repetir", Padding = new Thickness(12, 5) };
+        erase.Click += (_, _) => pad.Clear();
+        var tabs = new TabControl
+        {
+            Items =
+            {
+                new TabItem { Header = "Dibujar", FontSize = 15, Content = new StackPanel { Spacing = 8, Children = { pad, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { erase, Muted("Firma con el ratón, un lápiz o el dedo.") } } } } },
+                new TabItem { Header = "Escribir", FontSize = 15, Content = new StackPanel { Spacing = 8, Children = { name, samples } } },
+                new TabItem { Header = "Foto", FontSize = 15, Content = new StackPanel { Spacing = 8, Children = { new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { choose, clean } }, picture, photoNote } } }
+            }
+        };
+        var body = new StackPanel { Spacing = 10, Children = { tabs, FormatControls.Row("Color de la tinta", inkColor), Muted("Se guarda en este equipo para usarla otras veces.") } };
+        _signatureDialog = (pad, tabs, name);
+        string? problem = null;
+        var note = Hint(Icons.Warning, Paleta.Bad, "Firma primero en el recuadro.");
+        note.IsVisible = false;
+        body.Children.Add(note);
+        bool ok = await Dialogs.FormAsync(this, "Nueva firma", 560, body, "Usar esta firma", () =>
+        {
+            problem = null;
+            var spec = new OverlaySpec { Kind = OverlayKind.Signature, Color = color, Stroke = 2 };
+            switch (tabs.SelectedIndex)
+            {
+                case 0:
+                    if (pad.Result() is { } drawn) result = SaveSignature(spec with { Strokes = drawn.Strokes }, drawn.Aspect, null);
+                    else problem = "Firma primero en el recuadro.";
+                    break;
+                case 1:
+                    string text = (name.Text ?? "").Trim();
+                    if (text.Length > 0 && samples.SelectedItem is ListBoxItem { Tag: string family } && Pictures.TextOutline(text, family) is { } outline)
+                        result = SaveSignature(spec with { Path = outline.Path }, outline.Aspect, null);
+                    else problem = "Escribe primero tu nombre.";
+                    break;
+                default:
+                    if (ink is not null) result = SaveSignature(spec, ink.Width / (double)ink.Height, ink);
+                    else problem = "Elige primero una foto.";
+                    break;
+            }
+            if (problem is not null && note is DockPanel { Children: [_, Label message] }) { message.Text = problem; note.IsVisible = true; }
+            return problem is null;
+        });
+        _signatureDialog = null;
+        photo?.Dispose();
+        ink?.Dispose();
+        return ok ? result : null;
+    }
+
+    private (SignaturePad Pad, TabControl Tabs, TextBox Name)? _signatureDialog;
+
+    // ───────────────────────── Certificado ─────────────────────────
+
+    private sealed record SealRequest(SigningCertificate Certificate, SignRequest How, SavedSignature? Handwritten);
+    private SealRequest? _seal;
+
+    /// <param name="field">La casilla de firma en la que se ha hecho clic.</param>
+    private async Task SignWithCertificateAsync(FormField? field = null)
+    {
+        if (_session is not { } session) { SetStatus("Abre antes un PDF."); return; }
+        if (!await CommitAllAsync()) return;
+        SetStatus("Buscando certificados…");
+        IReadOnlyList<SigningCertificate> installed = await Task.Run(SigningService.Installed);
+        SetStatus("");
+        var list = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = installed.Count == 0 ? "No hay ninguno instalado en este equipo" : "Elige un certificado" };
+        var certificates = installed.ToList();
+        void Fill(int select)
+        {
+            list.Items.Clear();
+            foreach (SigningCertificate c in certificates) list.Items.Add(new ComboBoxItem { Content = new Label { Text = c.Label, TextTrimming = TextTrimming.CharacterEllipsis } });
+            list.SelectedIndex = select;
+        }
+        Fill(certificates.Count > 0 ? 0 : -1);
+        var note = new Label { Foreground = Paleta.Bad, FontSize = 12, TextWrapping = TextWrapping.Wrap, IsVisible = false };
+        var fromFile = new Button { Content = "Usar un fichero .p12 o .pfx…", Padding = new Thickness(12, 6) };
+        fromFile.Click += async (_, _) =>
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Certificado en fichero", FileTypeFilter = [new FilePickerFileType("Certificados") { Patterns = ["*.p12", "*.pfx"] }]
+            });
+            if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
+            string? password = await Dialogs.AskTextAsync(this, "Contraseña del certificado", $"Escribe la contraseña de «{Path.GetFileName(path)}». No se guarda.", secret: true);
+            if (password is null) return;
+            try { certificates.Insert(0, SigningService.FromFile(path, password)); Fill(0); note.IsVisible = false; }
+            catch (Exception e) when (e is CryptographicException or IOException) { note.Text = "No se pudo abrir: la contraseña no es correcta o el fichero no trae la clave privada."; note.IsVisible = true; }
+        };
+        var reason = new TextBox { PlaceholderText = "Motivo (opcional): Conforme, Aprobado…" };
+        var place = new TextBox { PlaceholderText = "Lugar (opcional)" };
+        var visible = new CheckBox { Content = "Poner un sello visible en la página", IsChecked = true };
+        var hand = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        hand.Items.Add(new ComboBoxItem { Content = "Sello solo con los datos" });
+        foreach (SavedSignature s in _prefs.Signatures) hand.Items.Add(new ComboBoxItem { Tag = s, Content = SignatureThumb(s, 170, 44) });
+        hand.SelectedIndex = _prefs.Signatures.Count > 0 ? 1 : 0;
+        visible.IsCheckedChanged += (_, _) => hand.IsVisible = visible.IsChecked == true;
+
+        // Las casillas de firma que trae el documento sin firmar.
+        FormField[] empty = field is not null ? [field] : [.. await Task.Run(() => { lock (session.EngineLock) return FormService.Read(session.Engine); }).ContinueWith(t => t.IsCompletedSuccessfully ? t.Result.Where(f => f is { Kind: FormKind.Signature, Value: "" }) : [])];
+        var where = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, IsVisible = empty.Length > 0 && field is null };
+        where.Items.Add(new ComboBoxItem { Content = "Donde yo haga clic" });
+        foreach (FormField f in empty) where.Items.Add(new ComboBoxItem { Content = $"En la casilla «{f.Label}», página {f.Page + 1}" });
+        where.SelectedIndex = empty.Length > 0 ? 1 : 0;
+
+        Dictionary<string, string> last = _prefs.Tools.GetValueOrDefault("firmar") ?? [];
+        var time = new CheckBox { Content = "Añadir la hora oficial (sello de tiempo)", IsChecked = last.GetValueOrDefault("hora") == "sí" };
+        var server = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        foreach (var (_, name) in TimeServers.All) server.Items.Add(new ComboBoxItem { Content = name });
+        server.SelectedIndex = Math.Max(0, TimeServers.All.ToList().FindIndex(a => a.Url == last.GetValueOrDefault("servidor")));
+        var longTerm = new CheckBox { Content = "Que se pueda comprobar cuando el certificado caduque", IsChecked = last.GetValueOrDefault("largo") == "sí" };
+        var after = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !session.IsSigned };
+        foreach (string choice in new[] { "Nada en especial: es una firma normal", "Ningún cambio: el documento queda cerrado", "Rellenar casillas y volver a firmar", "Rellenar, firmar y comentar" }) after.Items.Add(new ComboBoxItem { Content = choice });
+        after.SelectedIndex = 0;
+        var serverRow = FormatControls.Row("Quién da la hora", server);
+        serverRow.IsVisible = time.IsChecked == true;
+        time.IsCheckedChanged += (_, _) => serverRow.IsVisible = time.IsChecked == true;
+        var more = new Expander
+        {
+            Header = "Más opciones", HorizontalAlignment = HorizontalAlignment.Stretch, IsExpanded = time.IsChecked == true || longTerm.IsChecked == true,
+            Content = new StackPanel
+            {
+                Spacing = 8,
+                Children =
+                {
+                    time, serverRow, longTerm, Muted("Las dos necesitan internet. Solo se envía un resumen de la firma, nunca el documento."),
+                    FormatControls.Row("Después se permite", after)
+                }
+            }
+        };
+        var body = new StackPanel
+        {
+            Spacing = 10,
+            Children =
+            {
+                Muted("Esta firma acredita quién firma y avisa si alguien cambia el PDF después. Sirve el certificado de la FNMT instalado en Windows o el DNIe en el lector."),
+                list, fromFile, note, reason, place, where, visible, hand, more,
+                Muted("El PDF firmado se guarda en un fichero nuevo. Firma al final: cualquier cambio posterior invalida la firma.")
+            }
+        };
+        bool ok = await Dialogs.FormAsync(this, "Firmar con certificado", 520, body, "Continuar", () =>
+        {
+            if (list.SelectedIndex >= 0) return true;
+            note.Text = "Elige antes un certificado.";
+            note.IsVisible = true;
+            return false;
+        });
+        if (!ok) return;
+        _prefs.Tools["firmar"] = new() { ["hora"] = time.IsChecked == true ? "sí" : "no", ["servidor"] = TimeServers.All[server.SelectedIndex].Url, ["largo"] = longTerm.IsChecked == true ? "sí" : "no" };
+        _prefs.Save();
+        FormField? target = field ?? (where.SelectedIndex > 0 ? empty[where.SelectedIndex - 1] : null);
+        var request = new SealRequest(certificates[list.SelectedIndex], new SignRequest((reason.Text ?? "").Trim(), (place.Text ?? "").Trim())
+        {
+            Field = target, After = (AfterSigning)Math.Max(0, after.SelectedIndex), TimeServer = time.IsChecked == true ? TimeServers.All[server.SelectedIndex].Url : "", LongTerm = longTerm.IsChecked == true
+        }, (hand.SelectedItem as ComboBoxItem)?.Tag as SavedSignature);
+        if (visible.IsChecked != true) { await SignToFileAsync(request, null); return; }
+        if (target is not null) { await SignToFileAsync(request, SealOn(target)); return; }
+        await PlaceAsync(OverlayKind.Seal);
+        _seal = request;
+        SetStatus("Haz clic donde quieras el sello, o arrastra para darle tamaño. Esc cancela.");
+    }
+
+    /// <summary>El sello, del tamaño de la casilla de firma.</summary>
+    private (PageView, Rect)? SealOn(FormField field) => field.Bounds is { Width: > 4, Height: > 4 } && field.Page < _pages.Count ? (_pages[field.Page], _pages[field.Page].FromUser(field.Bounds)) : null;
+
+    private async Task SignToFileAsync(SealRequest request, (PageView Page, Rect Rect)? seal, string? toPath = null)
+    {
+        if (_session is not { } session) return;
+        if (toPath is null)
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Guardar el PDF firmado", SuggestedFileName = Path.GetFileNameWithoutExtension(session.DisplayName) + "-firmado.pdf",
+                DefaultExtension = "pdf", ShowOverwritePrompt = true, FileTypeChoices = [new FilePickerFileType("Documento PDF") { Patterns = ["*.pdf"] }]
+            });
+            toPath = file?.TryGetLocalPath();
+            if (toPath is null) { SetStatus("Firma cancelada."); return; }
+        }
+        SetStatus("Firmando…");
+        try
+        {
+            SealOptions? options = seal is not { } s ? null : new SealOptions(s.Page.PageIndex, s.Page.Geometry.Rotation, s.Page.ToUser(s.Rect),
+                request.Handwritten?.Spec, request.Handwritten is null ? null : LoadSignatureImage(request.Handwritten));
+            (byte[] signed, string? warning) = await Task.Run(() =>
+            {
+                (byte[] result, string? missing) = new SigningService(Overlays).Sign(session.BytesForSigning(), request.Certificate, request.How, options);
+                // No se entrega una firma que no se pueda comprobar.
+                if (SigningService.Check(result) is not { Count: > 0 } checks || !checks[^1].Intact || !(checks[^1].CoversAll || request.How.LongTerm))
+                    throw new InvalidDataException("la firma recién hecha no pasa la comprobación.");
+                return (result, missing);
+            });
+            await File.WriteAllBytesAsync(toPath, signed);
+            _closingConfirmed = false;
+            // El firmado ocupa el sitio del original: lo que llevaba sin guardar ya va dentro.
+            if (_tab is not null) CloseTabNow(_tab);
+            LoadFile(toPath);
+            SetStatus($"Firmado como {request.Certificate.Name} en {Path.GetFileName(toPath)}. Si lo cambias ahora, la firma deja de valer." + (warning is null ? "" : $" No se ha podido asegurar a largo plazo: {warning}."), warning is null ? Paleta.Good : Paleta.Warn);
+        }
+        catch (PdfTimestampException e) { SetStatus($"No se firmó: {(e.InnerException?.Message is { } inner && inner.StartsWith("ningún", StringComparison.Ordinal) ? inner : e.Message.StartsWith("ningún", StringComparison.Ordinal) ? e.Message : "el servidor de la hora no ha contestado bien")}. Prueba otro, o firma sin la hora oficial.", Paleta.Bad); }
+        catch (CryptographicException e) { SetStatus($"No se firmó: el certificado o su tarjeta no respondieron, o se canceló el PIN ({e.Message}).", Paleta.Bad); }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is IOException or UnauthorizedAccessException) { SetStatus($"No se firmó: {Reason.Of(e)}", Paleta.Bad); }
+    }
+
+    private async Task CheckSignaturesAsync()
+    {
+        if (_session is not { } session) return;
+        if (!session.IsSigned) { await Dialogs.AskAsync(this, "Firmas del documento", "Este PDF no lleva ninguna firma con certificado.", "Cerrar"); return; }
+        SetStatus("Comprobando firmas…");
+        try
+        {
+            var reports = await Task.Run(() => SigningService.Check(session.Bytes, online: true));
+            SetStatus("");
+            var list = new StackPanel { Spacing = 14 };
+            if (reports.Count == 0) list.Children.Add(Muted("No se ha encontrado ninguna firma hecha con certificado."));
+            foreach (SignatureReport r in reports)
+            {
+                var title = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = 8,
+                    Children =
+                    {
+                        Icons.Make(r.Good && r.Trusted ? Icons.Check : r.Good ? Icons.Info : Icons.Warning, 18, r.Good && r.Trusted ? Paleta.Good : r.Good ? Paleta.Warn : Paleta.Bad),
+                        new Label { Text = r.IsTimeOnly ? $"Sello de tiempo de {r.Name}" : r.Name, FontSize = 15, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, MaxWidth = 470 }
+                    }
+                };
+                var block = new StackPanel { Spacing = 2, Children = { title, Rows(r.Details) } };
+                if (r is { CoversAll: false, SignedLength: > 0 } && r.SignedLength < session.Bytes.Length)
+                {
+                    var see = new Button { Content = "Ver el documento tal como se firmó", Padding = new Thickness(12, 5), Margin = new Thickness(0, 4, 0, 0) };
+                    see.Click += (_, _) => { Dialogs.Current?.Window.Close(); OpenTab(DocumentSession.Unsaved(session.Bytes[..(int)r.SignedLength], Path.GetFileNameWithoutExtension(session.DisplayName) + " (como se firmó).pdf"), keep: true); };
+                    block.Children.Add(see);
+                }
+                list.Children.Add(block);
+            }
+            await Dialogs.FormAsync(this, "Firmas del documento", 560, new ScrollViewer { MaxHeight = Dialogs.Room(this, 520), Padding = new Thickness(0, 0, 14, 0), Content = list }, "Cerrar");
+        }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is CryptographicException) { SetStatus($"No se pudieron comprobar: {Reason.Of(e)}", Paleta.Bad); }
+    }
+
+    private static Control SignatureThumb(SavedSignature s, double width, double height)
+    {
+        if (!s.HasImage) return new SignaturePreview(s.Spec, s.Aspect) { Width = width, Height = height };
+        try { return new Image { Source = new Bitmap(s.ImagePath), Width = width, Height = height, Stretch = Stretch.Uniform }; }
+        catch (Exception e) when (e is IOException or ArgumentException or InvalidOperationException) { return Muted("(imagen no disponible)"); }
+    }
+}

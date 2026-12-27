@@ -1,0 +1,219 @@
+using CalioPdf.Core.Compare;
+using CalioPdf.Core.Creation;
+using CalioPdf.Core.Documents;
+using CalioPdf.Core.Editing;
+using CalioPdf.Core.Fonts;
+using CalioPdf.Core.Overlay;
+using CalioPdf.Core.Pdf;
+using CalioPdf.Core.Rendering;
+using KillerPdf.Engine.Authoring;
+using KillerPdf.Engine.Documents;
+using KillerPdf.Engine.Editing;
+using KillerPdf.Engine.Fonts;
+
+namespace CalioPdf.Core.Tools;
+
+/// <summary>Comparar dos versiones de un PDF.</summary>
+public static class CompareTools
+{
+    private const string Red = "#E5484D", Green = "#2E9E63", Amber = "#E08A00", Blue = "#1473E6";
+
+    public static IEnumerable<DocumentTool> All() =>
+    [
+        new("comparar", "Comprobar", "Comparar dos PDF", "Compare", "Busca qué ha cambiado entre una versión anterior y este documento", Compare)
+        {
+            Words = "comparar diferencias cambios versiones anterior distinto revisión", Accept = "Comparar",
+            Fields =
+            [
+                new("otro", "Versión anterior", FieldKind.File) { Extensions = ["pdf"] },
+                new("resultado", "Cómo se enseña", FieldKind.Choice, "informe") { Choices = [("informe", "En un informe, lado a lado"), ("marcar", "Con marcas en este documento")] },
+                new("aspecto", "Comparar también las imágenes y los dibujos", FieldKind.Check, "sí"),
+                new("mayúsculas", "No distinguir mayúsculas de minúsculas", FieldKind.Check, "no"),
+            ]
+        },
+    ];
+
+    private static string Count(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n:N0} {many}";
+
+    private static ToolResult Compare(ToolInput i)
+    {
+        byte[] previous = i.Pdf("otro");
+        Open(previous).Dispose(); // si está dañada o pide contraseña, se dice aquí
+        (previous, byte[] current) = (Flat(previous), Flat(i.Bytes));
+        string name = Path.GetFileName(i.Text("otro"));
+        Comparison c;
+        using PdfiumDocument old = Open(previous), now = PdfiumDocument.Open(current);
+        c = DocumentComparer.Compare(old, now, i.On("mayúsculas"), i.On("aspecto"), i.Cancel, i.Progress);
+        string scanned = c.OldHasText && c.NewHasText ? "" : " No hay texto en " + (c.OldHasText ? "este documento" : c.NewHasText ? "la versión anterior" : "ninguno de los dos") + ": pasa antes «Reconocer texto (OCR)» para compararlo.";
+        int added = c.Pages.Count(p => p.Old is null), removed = c.Pages.Count(p => p.New is null);
+        if (c.Changes.Count == 0 && added + removed == 0) return new ToolResult(null, "Los dos documentos son iguales." + scanned);
+        string message = $"{Count(c.Changes.Count, "cambio", "cambios")}{(added > 0 ? $", {Count(added, "página nueva", "páginas nuevas")}" : "")}{(removed > 0 ? $", {Count(removed, "página quitada", "páginas quitadas")}" : "")}.{scanned}";
+        if (i.Text("resultado") == "marcar") return Mark(i, c, name, message);
+        i.Progress?.Invoke("Haciendo el informe");
+        byte[] sheets = SideBySide(c, old, now, previous, current, i.Fonts, name, i.Name);
+        byte[] summary = Summary(c, name, i.Name, i.Fonts, message, i.Cancel);
+        byte[] all = PageOperations.Combine([summary, sheets]);
+        int first;
+        using (PdfiumDocument s = PdfiumDocument.Open(summary)) first = s.PageCount;
+        var marks = new List<PdfBookmarkOutlineItem> { new() { Title = "Resumen", Level = 0, PageIndex = 0, Destination = PdfDestination.At(null, null), IsOpen = true } };
+        for (int p = 0; p < c.Pages.Count; p++)
+            if (c.Changes.Count(x => On(x, c.Pages[p])) is > 0 and var n || c.Pages[p].Old is null || c.Pages[p].New is null)
+                marks.Add(new() { Title = c.Pages[p] is { Old: null, New: { } q } ? $"Página {q + 1}: nueva" : c.Pages[p] is { New: null, Old: { } o } ? $"Página {o + 1} de la anterior: quitada" : $"Página {c.Pages[p].New + 1}: {Count(c.Changes.Count(x => On(x, c.Pages[p])), "cambio", "cambios")}",
+                    Level = 0, PageIndex = first + p, Destination = PdfDestination.At(null, null) });
+        return new ToolResult(InfoTools.SetBookmarks(all, marks), message) { OpensNew = true, Title = "Comparación" };
+    }
+
+    private static PdfiumDocument Open(byte[] bytes)
+    {
+        try { return PdfiumDocument.Open(bytes); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { throw new ToolError("no se puede abrir la versión anterior: está dañada o pide contraseña."); }
+    }
+
+    /// <summary>Con los comentarios y las casillas en la propia página: así se comparan y salen en el informe.</summary>
+    private static byte[] Flat(byte[] bytes)
+    {
+        try { return ProtectTools.Flat(bytes, true, true, out _); }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or FormatException) { return bytes; }
+    }
+
+    private static bool On(Change c, PagePair p) => c.New.Any(b => b.Page == p.New) || c.Old.Any(b => b.Page == p.Old);
+
+    private static string Color(ChangeKind kind) => kind switch { ChangeKind.Added => Green, ChangeKind.Removed => Red, ChangeKind.Replaced => Amber, _ => Blue };
+
+    private static string Says(ChangeKind kind) => kind switch { ChangeKind.Added => "Añadido", ChangeKind.Removed => "Quitado", ChangeKind.Replaced => "Cambiado", _ => "Aspecto" };
+
+    // ───────────────────────── Marcas en el documento ─────────────────────────
+
+    private static ToolResult Mark(ToolInput i, Comparison c, string name, string message)
+    {
+        string author = $"Comparación con {name}";
+        var notes = new List<CommentExchange.Comment>();
+        foreach (Change x in c.Changes)
+        {
+            if (x.New.Count == 0)
+            {
+                if (x.At is not { } at) continue;
+                notes.Add(new(at.Page, new PdfContentBounds(at.X, at.Y, at.X + 18, at.Y + 18), new OverlaySpec { Kind = OverlayKind.Note, Text = $"Quitado: {x.Before}", Color = Red }, author, []));
+                continue;
+            }
+            foreach (var page in x.New.GroupBy(b => b.Page))
+            {
+                PdfContentBounds[] boxes = [.. page.Select(b => b.Box)];
+                var box = new PdfContentBounds(boxes.Min(b => b.Left), boxes.Min(b => b.Bottom), boxes.Max(b => b.Right), boxes.Max(b => b.Top));
+                string text = x.Kind switch { ChangeKind.Added => "Añadido", ChangeKind.Replaced => $"Antes: {x.Before}", _ => x.Before.Length > 0 ? $"La página medía {x.Before}" : "Aquí ha cambiado una imagen o un dibujo" };
+                notes.Add(new(page.Key, box, x.Kind == ChangeKind.Look
+                    ? new OverlaySpec { Kind = OverlayKind.Rectangle, Text = text, Color = Blue, Stroke = 1.5 }
+                    : new OverlaySpec { Kind = OverlayKind.Highlight, Text = text, Color = x.Kind == ChangeKind.Added ? "#9BE7B8" : "#FFD27A", Quads = [.. boxes.Select(b => new[] { b.Left, b.Bottom, b.Right, b.Top })] }, author, []));
+            }
+        }
+        if (notes.Count > 400) throw new ToolError($"hay {notes.Count} cambios: son demasiados para marcarlos uno a uno. Elige el informe.");
+        var (document, placed, _) = CommentExchange.Apply(new OverlayService(i.Fonts), i.Bytes, notes, i.Cancel);
+        return ToolResult.Of(document, $"{message} {Count(placed, "marca puesta", "marcas puestas")}: están en el panel de comentarios.");
+    }
+
+    // ───────────────────────── Informe ─────────────────────────
+
+    private const double Head = 26, Gap = 14;
+
+    private static byte[] SideBySide(Comparison c, PdfiumDocument old, PdfiumDocument now, byte[] previous, byte[] current, FontResolver fonts, string oldName, string newName)
+    {
+        TrueTypeFont letter = (fonts.Resolve(new FontRequest("Arial", true, false, "Antes Ahora 0123456789"), null) ?? throw new ToolError("no hay ninguna fuente instalada.")).Font;
+        var paper = new PdfDocumentBuilder();
+        var sizes = new List<(double A, double B, double H)>();
+        foreach (PagePair p in c.Pages)
+        {
+            var a = p.Old is { } o ? old.GetGeometry(o).Displayed : (0, 0);
+            var b = p.New is { } n ? now.GetGeometry(n).Displayed : (0, 0);
+            double wa = a.Item1 > 0 ? a.Item1 : b.Item1, wb = b.Item1 > 0 ? b.Item1 : a.Item1, h = Math.Max(a.Item2, b.Item2);
+            sizes.Add((wa, wb, h));
+            var draw = new PdfContentStreamBuilder().SetFillRgb(0.93, 0.94, 0.95).Rectangle(0, 0, wa + wb + Gap, h + Head).Fill().SetFillGray(1);
+            draw.Rectangle(0, h - a.Item2, wa, a.Item2 > 0 ? a.Item2 : h).Fill().Rectangle(wa + Gap, h - b.Item2, wb, b.Item2 > 0 ? b.Item2 : h).Fill();
+            Title(draw, 8, p.Old is { } x ? $"Antes · {oldName} · página {x + 1}" : "No estaba en la versión anterior", wa - 16);
+            Title(draw, wa + Gap + 8, p.New is { } y ? $"Ahora · {newName} · página {y + 1}" : "Ya no está", wb - 16);
+            paper.AddPage(wa + wb + Gap, h + Head, draw);
+
+            void Title(PdfContentStreamBuilder d, double left, string text, double room)
+            {
+                double Wide(string t) => t.EnumerateRunes().Sum(r => letter.GetAdvanceWidth(letter.GetGlyphId(r.Value))) * 10.0 / letter.UnitsPerEm;
+                while (text.Length > 12 && Wide(text) > room) text = text[..^2].TrimEnd('…') + "…";
+                d.SetFillRgb(0.2, 0.22, 0.25).BeginText().SetFont(letter, 10).SetTextMatrix(1, 0, 0, 1, left, h + 9).ShowUnicodeText(text).EndText();
+            }
+        }
+        byte[] bytes = paper.Build();
+        bytes = Bring(bytes, previous, [.. c.Pages.Select((p, k) => (Page: k, Source: p.Old)).Where(p => p.Source is not null).Select(p => (p.Page, p.Source!.Value))],
+            k => Affine.Translate(0, sizes[k].H - old.GetGeometry(c.Pages[k].Old!.Value).Displayed.Height));
+        bytes = Bring(bytes, current, [.. c.Pages.Select((p, k) => (Page: k, Source: p.New)).Where(p => p.Source is not null).Select(p => (p.Page, p.Source!.Value))],
+            k => Affine.Translate(sizes[k].A + Gap, sizes[k].H - now.GetGeometry(c.Pages[k].New!.Value).Displayed.Height));
+
+        var marks = new List<PageMarks.Drawing>();
+        for (int k = 0; k < c.Pages.Count; k++)
+        {
+            var (wa, wb, h) = sizes[k];
+            var draw = new PdfContentStreamBuilder();
+            bool any = false;
+            var taken = new List<(double Side, double Y, double End)>();
+            for (int n = 0; n < c.Changes.Count; n++)
+            {
+                Change x = c.Changes[n];
+                Side(x.Old.Where(b => b.Page == c.Pages[k].Old), old, 0, x.Kind == ChangeKind.Replaced ? Amber : x.Kind == ChangeKind.Look ? Blue : Red);
+                Side(x.New.Where(b => b.Page == c.Pages[k].New), now, wa + Gap, x.Kind == ChangeKind.Replaced ? Amber : x.Kind == ChangeKind.Look ? Blue : Green);
+
+                void Side(IEnumerable<(int Page, PdfContentBounds Box)> boxes, PdfiumDocument from, double shift, string color)
+                {
+                    bool first = true;
+                    foreach (var (page, box) in boxes)
+                    {
+                        PageGeometry g = from.GetGeometry(page);
+                        var (ax, ay) = DocumentComparer.Shown(g, box.Left, box.Bottom);
+                        var (bx, by) = DocumentComparer.Shown(g, box.Right, box.Top);
+                        double l = Math.Min(ax, bx) + shift - 1, r = Math.Max(ax, bx) + shift + 1, top = h - Math.Min(ay, by) + 1, bottom = h - Math.Max(ay, by) - 1;
+                        var rgb = OverlayService.Rgb(color);
+                        any = true;
+                        if (x.Kind == ChangeKind.Look) draw.SaveState().SetStrokeRgb(rgb.Red, rgb.Green, rgb.Blue).SetLineWidth(1.5).Rectangle(l, bottom, r - l, top - bottom).Stroke().RestoreState();
+                        else draw.SaveState().SetOpacity(0.3).SetFillRgb(rgb.Red, rgb.Green, rgb.Blue).Rectangle(l, bottom, r - l, top - bottom).Fill().RestoreState();
+                        if (!first) continue;
+                        first = false;
+                        // El número del cambio, el mismo que en el resumen, en el margen y a su altura: encima taparía letras.
+                        string label = (n + 1).ToString();
+                        double wide = 3.8 * label.Length + 4, y = Math.Clamp((top + bottom) / 2 - 4.5, 0, h - 9), left = shift + 3;
+                        foreach (var t in taken.Where(t => t.Side == shift && Math.Abs(t.Y - y) < 10).OrderBy(t => t.End)) left = Math.Max(left, t.End + 1.5);
+                        taken.Add((shift, y, left + wide));
+                        draw.SetFillRgb(rgb.Red, rgb.Green, rgb.Blue).Rectangle(left, y, wide, 9).Fill().SetFillGray(1).BeginText().SetFont(letter, 6.5).SetTextMatrix(1, 0, 0, 1, left + 2, y + 2.2).ShowUnicodeText(label).EndText();
+                    }
+                }
+            }
+            if (any) marks.Add(new PageMarks.Drawing(k, wa + wb + Gap, h + Head, draw));
+        }
+        return PageMarks.Apply(bytes, "comparación", marks, behind: false, replace: false);
+
+        static byte[] Bring(byte[] target, byte[] from, List<(int Page, int Source)> pages, Func<int, Affine> fit) => pages.Count == 0 ? target
+            : PageMarks.Place(TextEditService.OpenDocument(target), TextEditService.OpenDocument(from), pages, "comparación", false, n => fit(pages[n].Page));
+    }
+
+    private static byte[] Summary(Comparison c, string oldName, string newName, FontResolver fonts, string message, CancellationToken cancel)
+    {
+        int Of(ChangeKind kind) => c.Changes.Count(x => x.Kind == kind);
+        static GridCell Head(string t) => new(t, bold: true);
+        const int Most = 500;
+        var blocks = new List<Block>
+        {
+            new Words("Comparación de documentos") { Heading = 1 },
+            new Words([new Run("Antes: ") { Bold = true }, new Run(oldName)]) { After = 2 },
+            new Words([new Run("Ahora: ") { Bold = true }, new Run(newName)]) { After = 2 },
+            new Words([new Run("Fecha: ") { Bold = true }, new Run(DateTime.Now.ToString("d 'de' MMMM 'de' yyyy, H:mm", new System.Globalization.CultureInfo("es-ES")))]) { After = 10 },
+            new Words(message) { After = 10 },
+            new Grid([new GridRow([Head("Añadido"), Head("Quitado"), Head("Cambiado"), Head("Imágenes y dibujos"), Head("Páginas nuevas"), Head("Páginas quitadas")]) { Fill = "#E8ECF2" },
+                new GridRow([Number(Of(ChangeKind.Added), Green), Number(Of(ChangeKind.Removed), Red), Number(Of(ChangeKind.Replaced), Amber), Number(Of(ChangeKind.Look), Blue), Number(c.Pages.Count(p => p.Old is null), Green), Number(c.Pages.Count(p => p.New is null), Red)])]) { After = 14 },
+        };
+        var rows = new List<GridRow> { new([Head("N.º"), Head("Página"), Head("Cambio"), Head("Antes"), Head("Ahora")]) { Fill = "#E8ECF2" } };
+        foreach (var (x, n) in c.Changes.Take(Most).Select((x, n) => (x, n)))
+            rows.Add(new([Small($"{n + 1}"), Small(x.New.Count > 0 ? $"{x.New[0].Page + 1}" : $"{x.Old[0].Page + 1} (antes)"), Small(Says(x.Kind), Color(x.Kind)), Small(Short(x.Before)), Small(x.Kind == ChangeKind.Look && x.After.Length == 0 ? "Se ve distinto" : Short(x.After))]));
+        if (c.Changes.Count > 0) blocks.Add(new Grid(rows) { Header = 1, Widths = [0.6, 1.1, 1.2, 4, 4] });
+        if (c.Changes.Count > Most) blocks.Add(new Words($"Y {c.Changes.Count - Most:N0} cambios más, señalados en las páginas que siguen."));
+        return new Composer(fonts, new Sheet { Title = "Comparación de documentos", Foot = (p, t) => t == 1 ? [] : [new Words($"{p} / {t}") { Size = 8.5, Align = TextAlign.Center, Color = "#6B7280" }] }).Build(blocks, cancel);
+
+        static GridCell Number(int n, string color) => new($"{n:N0}", TextAlign.Center, true, n > 0 ? color : "#6B7280");
+        static GridCell Small(string t, string? color = null) => new([new Words(t) { Size = 9, Color = color, Bold = color is not null, After = 0 }]);
+        static string Short(string t) => t.Length > 300 ? t[..300].TrimEnd() + "…" : t;
+    }
+}

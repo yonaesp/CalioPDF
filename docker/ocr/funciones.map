@@ -1,0 +1,31 @@
+{
+  global:
+    TessVersion;
+    TessBaseAPICreate;
+    TessBaseAPIDelete;
+    CalioOcrInit;
+    TessMonitorSetCancelThis;
+    TessBaseAPISetVariable;
+    TessBaseAPISetPageSegMode;
+    TessBaseAPISetImage;
+    TessBaseAPISetSourceResolution;
+    TessBaseAPIRecognize;
+    TessBaseAPIGetIterator;
+    TessBaseAPIMeanTextConf;
+    TessBaseAPIClear;
+    TessBaseAPIEnd;
+    TessResultIteratorGetPageIterator;
+    TessResultIteratorNext;
+    TessResultIteratorGetUTF8Text;
+    TessResultIteratorConfidence;
+    TessResultIteratorDelete;
+    TessPageIteratorBoundingBox;
+    TessPageIteratorIsAtBeginningOf;
+    TessPageIteratorBaseline;
+    TessPageIteratorBlockType;
+    TessDeleteText;
+    TessMonitorCreate;
+    TessMonitorDelete;
+    TessMonitorSetCancelFunc;
+  local: *;
+};

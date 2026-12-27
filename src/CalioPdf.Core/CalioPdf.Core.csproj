@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>CalioPdf.Core</RootNamespace>
+    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="KillerPdf.Engine" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="Markdig" />
+    <PackageReference Include="BitMiracle.LibTiff.NET" />
+    <PackageReference Include="ZXing.Net" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" ExcludeAssets="native;build;buildTransitive" />
+    <!-- Binarios nativos de PDFium (BSD-3/Apache-2.0; empaquetado MIT). Solo el del sistema de destino. -->
+    <PackageReference Include="bblanchon.PDFium.Win32" Condition="'$(RuntimeIdentifier)' == '' Or $(RuntimeIdentifier.StartsWith('win'))" />
+    <PackageReference Include="bblanchon.PDFium.Linux" Condition="'$(RuntimeIdentifier)' == '' Or $(RuntimeIdentifier.StartsWith('linux'))" />
+  </ItemGroup>
+  <!-- El reconocedor de texto (Tesseract, scripts/compilar-ocr.sh) y sus tres idiomas. Al publicar, CalioPdf.App quita la biblioteca del otro sistema. -->
+  <ItemGroup>
+    <Content Include="../../native/ocr/*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../native/idiomas/*.traineddata" Link="idiomas/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

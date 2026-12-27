@@ -1,0 +1,198 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using CalioPdf.App.Windows;
+using CalioPdf.Core.Creation;
+using CalioPdf.Core.Documents;
+using CalioPdf.Core.Editing;
+using CalioPdf.Core.Tools;
+using Label = Avalonia.Controls.TextBlock;
+
+namespace CalioPdf.App.Views;
+
+/// <summary>Correo, escáner e impresora virtual.</summary>
+public sealed partial class MainWindow
+{
+    /// <summary>True si se pulsa el primer botón.</summary>
+    private async Task<bool> YesAsync(string title, string text, string yes, string no) => await Dialogs.AskAsync(this, title, text, yes, no) == yes;
+
+    // ───────────────────────── Correo ─────────────────────────
+
+    private async Task SendByMailAsync()
+    {
+        if (_session is not { } session) { SetStatus("Abre antes un PDF."); return; }
+        if (!await CommitAllAsync()) return;
+        string path;
+        try
+        {
+            // Va una copia tal como está ahora, aunque falte guardarla.
+            string folder = Directory.CreateDirectory(Path.Combine(Brand.TempFolder, Guid.NewGuid().ToString("N")[..8])).FullName;
+            path = Path.Combine(folder, Path.GetFileNameWithoutExtension(session.DisplayName) + ".pdf");
+            byte[] data = await Task.Run(() => session.BytesForSigning());
+            if (data.Length > 20 * 1024 * 1024 && !_testing)
+            {
+                string answer = $"Este PDF ocupa {data.Length / 1048576.0:0} MB, y muchos correos no admiten más de 20 o 25. Puedes comprimirlo antes, con Herramientas › Optimizar › Comprimir.";
+                if (!await YesAsync( "Enviar por correo", answer, "Enviar así", "Cancelar")) return;
+            }
+            await File.WriteAllBytesAsync(path, data);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus($"No se ha podido preparar: {Reason.Of(e)}", Paleta.Bad); return; }
+        if (!OperatingSystem.IsWindows()) { SetStatus($"Preparado {Path.GetFileName(path)} para el correo."); return; }
+        SetStatus("Abriendo el correo…");
+        if (await Mail.SendAsync(path, Path.GetFileNameWithoutExtension(path))) { SetStatus(""); return; }
+        SetStatus("");
+        if (await YesAsync( "Enviar por correo", "Tu correo no deja que otro programa adjunte ficheros (pasa con Gmail en el navegador y con el Outlook nuevo). Se abre la carpeta con el PDF ya marcado: arrástralo al mensaje.", "Abrir la carpeta", "Cancelar"))
+            Mail.ShowInFolder(path);
+    }
+
+    // ───────────────────────── Escáner ─────────────────────────
+
+    private IScanner? _scanner;
+    private IScanner? Scanner => _scanner ??= OperatingSystem.IsWindows() ? new WiaScanner() : null;
+
+    private async Task ScanAsync()
+    {
+        if (Scanner is not { } scanner) { SetStatus("El escáner solo se puede usar en Windows."); return; }
+        if (!await CommitAllAsync()) return;
+        SetStatus("Buscando escáneres…");
+        IReadOnlyList<ScanDevice> devices;
+        try { devices = await Task.Run(scanner.Devices); }
+        catch (ScanException e) { SetStatus($"No se puede escanear: {e.Message}", Paleta.Bad); return; }
+        SetStatus("");
+        if (devices.Count == 0)
+        {
+            await Dialogs.AskAsync(this, "Escanear", "No se ha encontrado ningún escáner. Mira que esté encendido y que salga en Configuración, «Impresoras y escáneres». Si es de red, puede hacer falta instalar el programa de su fabricante.", "Cerrar");
+            return;
+        }
+        Dictionary<string, string> last = _prefs.Tools.GetValueOrDefault("escanear") ?? [];
+        static ComboBox Combo(IEnumerable<string> items, int select) { var c = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = items.ToList() }; c.SelectedIndex = Math.Max(0, select); return c; }
+        int Last(string key, int fallback) => int.TryParse(last.GetValueOrDefault(key), out int v) ? v : fallback;
+        var device = Combo(devices.Select(d => d.Name), devices.ToList().FindIndex(d => d.Name == last.GetValueOrDefault("escáner")));
+        List<ScanSource> sources = [];
+        var source = Combo([], 0);
+        void Sources()
+        {
+            ScanDevice d = devices[Math.Max(0, device.SelectedIndex)];
+            sources = [.. d.HasGlass ? new[] { ScanSource.Glass } : [], .. d.HasFeeder ? new[] { ScanSource.Feeder } : [], .. d.HasDuplex ? new[] { ScanSource.FeederBothSides } : []];
+            source.ItemsSource = sources.Select(s => s switch { ScanSource.Glass => "Cristal", ScanSource.Feeder => "Alimentador, una cara", _ => "Alimentador, las dos caras" }).ToList();
+            source.SelectedIndex = Math.Clamp(sources.IndexOf((ScanSource)Last("origen", 0)), 0, sources.Count - 1);
+        }
+        device.SelectionChanged += (_, _) => Sources();
+        Sources();
+        (string Name, double W, double H)[] papers = [("A4", 8.27, 11.69), ("A5", 5.83, 8.27), ("Carta", 8.5, 11), ("Legal", 8.5, 14), ("Todo el cristal", 0, 0)];
+        ScanColor[] colors = [ScanColor.Color, ScanColor.Gray, ScanColor.Text];
+        int[] dpis = [150, 200, 300, 600];
+        var color = Combo(["Color", "Grises", "Blanco y negro"], Last("color", 0));
+        var dpi = Combo(["150: ocupa poco", "200: normal", "300: para reconocer texto", "600: fotos y detalle"], Last("ppp", 2));
+        var paper = Combo(papers.Select(p => p.Name), Last("papel", 0));
+        var clean = new CheckBox { Content = "Enderezar y limpiar el papel", IsChecked = last.GetValueOrDefault("limpiar") == "sí" };
+        var read = new CheckBox { Content = "Reconocer el texto, para poder buscar y copiar", IsChecked = last.GetValueOrDefault("leer") != "no" };
+        var append = new CheckBox { Content = "Añadir las hojas al final de este documento", IsVisible = _session is { CanModify: true } };
+        var body = new StackPanel
+        {
+            Spacing = 10,
+            Children = { FormatControls.Row("Escáner", device), FormatControls.Row("Desde", source), FormatControls.Row("Color", color), FormatControls.Row("Puntos por pulgada", dpi), FormatControls.Row("Papel", paper), clean, read, append }
+        };
+        if (!await Dialogs.FormAsync(this, "Escanear", 460, body, "Escanear")) return;
+        _prefs.Tools["escanear"] = new()
+        {
+            ["escáner"] = devices[device.SelectedIndex].Name, ["origen"] = ((int)sources[source.SelectedIndex]).ToString(), ["color"] = color.SelectedIndex.ToString(), ["ppp"] = dpi.SelectedIndex.ToString(),
+            ["papel"] = paper.SelectedIndex.ToString(), ["limpiar"] = clean.IsChecked == true ? "sí" : "no", ["leer"] = read.IsChecked == true ? "sí" : "no"
+        };
+        _prefs.Save();
+        var size = papers[paper.SelectedIndex];
+        var request = new ScanRequest(devices[device.SelectedIndex], sources[source.SelectedIndex], colors[color.SelectedIndex], dpis[dpi.SelectedIndex], size.W, size.H);
+        await ScanPagesAsync(scanner, request, clean.IsChecked == true, read.IsChecked == true, append.IsChecked == true);
+    }
+
+    private async Task ScanPagesAsync(IScanner scanner, ScanRequest request, bool clean, bool read, bool append)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(Brand.TempFolder, "escaneo-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+        var sheets = new List<string>();
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    sheets.AddRange(await Task.Run(() => scanner.Scan(request, folder, n => Dispatcher.UIThread.Post(() => SetStatus($"Escaneando la hoja {sheets.Count + n}…")), CancellationToken.None)));
+                }
+                catch (ScanException e)
+                {
+                    // Lo ya escaneado no se pierde por un atasco.
+                    if (!await YesAsync( "Escanear", char.ToUpper(e.Message[0]) + e.Message[1..] + (sheets.Count > 0 ? $" Llevas {Plural(sheets.Count, "hoja", "hojas")}." : ""), "Probar otra vez", sheets.Count > 0 ? "Terminar" : "Cancelar")) break;
+                    continue;
+                }
+                SetStatus($"{Plural(sheets.Count, "hoja escaneada", "hojas escaneadas")}.");
+                string more = request.Source == ScanSource.Glass ? "Pon la siguiente en el cristal, o termina." : "Pon más hojas en el alimentador, o termina.";
+                if (!await YesAsync( $"{Plural(sheets.Count, "hoja escaneada", "hojas escaneadas")}", more, "Escanear más", "Terminar")) break;
+            }
+            if (sheets.Count == 0) { SetStatus("No se ha escaneado nada."); return; }
+            var fonts = (await _editorReady).Fonts;
+            var (made, note) = await Task.Run(() =>
+            {
+                byte[] pdf = Importer.Pictures(sheets, new ImportOptions(request.Width > 0 ? request.Width switch { 8.27 => "a4", 5.83 => "a5", _ => request.Height > 12 ? "legal" : "carta" } : "imagen", "auto"));
+                string? problem = null;
+                foreach (string step in new[] { clean ? "mejorar-escaneo" : "", read ? "ocr" : "" }.Where(s => s.Length > 0))
+                {
+                    DocumentTool tool = ToolCatalog.Find(step)!;
+                    try { pdf = ToolCatalog.Run(tool, new ToolInput(pdf, "Escaneo.pdf", tool.Defaults(), fonts) { Progress = text => Dispatcher.UIThread.Post(() => SetStatus(text)) }).Document ?? pdf; }
+                    catch (Exception e) when (e is ToolError or IOException || TextEditService.IsEngineRefusal(e)) { problem = Reason.Of(e); }
+                }
+                return (pdf, problem);
+            });
+            if (append && _session is { } session)
+            {
+                int at = session.PageCount;
+                byte[] joined = await Task.Run(() => PageOperations.Combine([session.Bytes, made]));
+                session.Push(joined, new OtherChange(bytes => PageOperations.Combine([bytes, made])) { MovesPages = true });
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                GoToPage(at);
+            }
+            else OpenTab(DocumentSession.Unsaved(made, $"Escaneo {DateTime.Now:dd-MM-yyyy HH.mm}.pdf"), keep: true);
+            SetStatus($"{Plural(sheets.Count, "hoja escaneada", "hojas escaneadas")}. Guárdalo con Ctrl+S." + (note is null ? "" : $" Un paso no se ha podido hacer: {note}"), note is null ? Paleta.Good : Paleta.Warn);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException || TextEditService.IsEngineRefusal(e)) { SetStatus($"No se pudo hacer el PDF: {Reason.Of(e)}", Paleta.Bad); }
+        finally { foreach (string sheet in sheets) try { File.Delete(sheet); } catch (IOException) { } }
+    }
+
+    // ───────────────────────── Impresora virtual ─────────────────────────
+
+    private DispatcherTimer? _tray;
+
+    /// <summary>Recoge lo que se imprima en nuestra impresora: mientras la app está abierta y también al abrirla.</summary>
+    private void WatchTray()
+    {
+        if (_tray is not null || !VirtualPrinter.Installed && Environment.GetEnvironmentVariable("CALIOPDF_BANDEJA") is not { Length: > 0 }) return;
+        _tray = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) =>
+        {
+            if (VirtualPrinter.Take() is not { } printed) return;
+            string? title = null;
+            try { title = InfoTools.Current(TextEditService.OpenDocument(printed)).GetValueOrDefault("título"); }
+            catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { }
+            string name = string.Concat((title ?? "").Split(Path.GetInvalidFileNameChars())).Trim();
+            OpenTab(DocumentSession.Unsaved(printed, (name.Length > 0 ? Path.GetFileNameWithoutExtension(name) : $"Impreso {DateTime.Now:dd-MM-yyyy HH.mm}") + ".pdf"), keep: true);
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Activate();
+            SetStatus($"Recibido de la impresora «{Brand.Name}». Guárdalo con Ctrl+S.", Paleta.Good);
+        });
+        _tray.Start();
+    }
+
+    private async Task SetPrinterAsync()
+    {
+        bool there = VirtualPrinter.Installed;
+        string text = there
+            ? $"La impresora «{Brand.Name}» está puesta. Imprime en ella desde cualquier programa y el documento se abre aquí. ¿Quieres quitarla?"
+            : $"Pone en Windows una impresora llamada «{Brand.Name}». Al imprimir en ella desde cualquier programa, el documento se abre aquí como PDF. Si esta ventana está cerrada, lo encontrarás al abrirla.\n\nWindows pedirá permiso de administrador una vez.";
+        if (!await YesAsync($"Impresora «{Brand.Name}»", text, there ? "Quitarla" : "Ponerla", "Cancelar")) return;
+        if (!OperatingSystem.IsWindows()) return;
+        SetStatus(there ? "Quitando la impresora…" : "Poniendo la impresora…");
+        string? problem = await VirtualPrinter.ChangeAsync(!there);
+        if (problem is not null) { SetStatus(problem, Paleta.Bad); return; }
+        if (there) { _tray?.Stop(); _tray = null; } else WatchTray();
+        SetStatus(there ? "Impresora quitada." : $"Impresora «{Brand.Name}» puesta. Ya sale en la lista de cualquier programa.", Paleta.Good);
+    }
+}

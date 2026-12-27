@@ -1,0 +1,7 @@
+# Un guion de ejemplo: abre un PDF, enseña sus recuadros y saca una captura junto a este fichero.
+open docs/ejemplo/ejemplo.pdf
+wait 1500
+tool edit
+wait 1200
+screenshot docs/ejemplo/captura.png
+quit

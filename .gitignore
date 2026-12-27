@@ -1,0 +1,8 @@
+bin/
+obj/
+dist/
+cache/
+repos/
+docker/.env
+*.log
+docs/ejemplo/captura.png

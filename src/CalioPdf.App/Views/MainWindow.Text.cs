@@ -1,0 +1,316 @@
+using CalioPdf.Core.Documents;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using CalioPdf.Core.Overlay;
+using CalioPdf.Core.Rendering;
+using KillerPdf.Engine.Documents;
+using Label = Avalonia.Controls.TextBlock;
+
+namespace CalioPdf.App.Views;
+
+/// <summary>Seleccionar y copiar texto, buscar, y marcar lo seleccionado (resaltar, subrayar, tachar).</summary>
+public sealed partial class MainWindow
+{
+    // ───────────────────────── Selección ─────────────────────────
+
+    private (int Page, int Letter)? _textAnchor, _textFocus;
+    private bool HasTextSelection => _textAnchor is not null && _textFocus is not null;
+
+    /// <summary>El texto de una página; vacío si el documento se cierra o cambia mientras se lee.</summary>
+    private static async Task<PageText> PageTextAsync(DocumentSession session, int page)
+    {
+        try { return await Task.Run(() => session.Render.GetText(page)); }
+        catch (ObjectDisposedException) { return PageText.Empty; }
+    }
+
+    private async void BeginTextSelection(PageView page, Point point, int clicks)
+    {
+        ClearTextSelection();
+        if (_session is not { } session) return;
+        var drag = new Drag { Page = page, Mode = DragMode.Text, Start = point };
+        _drag = drag;
+        PageText text = session.TextIfLoaded(page.PageIndex) ?? await PageTextAsync(session, page.PageIndex);
+        if (session != _session) return;
+        var (x, y) = page.Geometry.ToUser(point.X, point.Y, page.Scale);
+        int hit = text.Hit(x, y, clicks > 1 ? 6 : 40);
+        if (hit < 0) return;
+        if (clicks == 1) { _pendingAnchor = (page.PageIndex, hit); return; }
+        var (from, to) = clicks == 2 ? text.WordAt(hit) : LineAt(text, hit);
+        _textAnchor = (page.PageIndex, from);
+        _textFocus = (page.PageIndex, to);
+        ShowTextSelection();
+    }
+
+    private (int Page, int Letter)? _pendingAnchor;
+
+    private static (int, int) LineAt(PageText text, int hit)
+    {
+        int a = hit, b = hit;
+        while (a > 0 && text.Letters[a - 1].Text is not ("\r" or "\n")) a--;
+        while (b < text.Letters.Count - 1 && text.Letters[b + 1].Text is not ("\r" or "\n")) b++;
+        return (a, b);
+    }
+
+    private void ExtendTextSelection(Point inPanel)
+    {
+        if (_session is not { } session || (_textAnchor ?? _pendingAnchor) is not { } anchor) return;
+        PageView? page = _pages.LastOrDefault(p => p.Bounds.Top <= inPanel.Y) ?? _pages.FirstOrDefault();
+        if (page is null) return;
+        // Con dos páginas a la vez, la de la columna donde está el puntero.
+        page = _pages.LastOrDefault(p => Math.Abs(p.Bounds.Top - page.Bounds.Top) < 1 && p.Bounds.Left <= inPanel.X) ?? page;
+        Point local = inPanel - page.Bounds.TopLeft;
+        PageText text = session.TextIfLoaded(page.PageIndex) ?? session.Render.GetText(page.PageIndex);
+        var (x, y) = page.Geometry.ToUser(local.X, local.Y, page.Scale);
+        int hit = text.Hit(x, y);
+        if (hit < 0) return;
+        _textAnchor = anchor;
+        _textFocus = (page.PageIndex, hit);
+        ShowTextSelection();
+    }
+
+    private IEnumerable<(int Page, int From, int To)> SelectedRanges()
+    {
+        if (_session is not { } session || _textAnchor is not { } a || _textFocus is not { } b) yield break;
+        if (a.CompareTo(b) > 0) (a, b) = (b, a);
+        for (int p = a.Page; p <= b.Page; p++)
+        {
+            int count = session.Render.GetText(p).Letters.Count;
+            if (count > 0) yield return (p, p == a.Page ? a.Letter : 0, p == b.Page ? b.Letter : count - 1);
+        }
+    }
+
+    private void ShowTextSelection()
+    {
+        if (_session is not { } session) return;
+        var ranges = SelectedRanges().ToDictionary(r => r.Page);
+        foreach (PageView page in _pages)
+        {
+            IReadOnlyList<PdfContentBounds> boxes = ranges.TryGetValue(page.PageIndex, out var r) ? session.Render.GetText(page.PageIndex).Boxes(r.From, r.To) : [];
+            if (boxes.Count == 0 && page.SelectedText.Count == 0) continue;
+            page.SelectedText = boxes;
+            page.Redraw();
+        }
+    }
+
+    private void ClearTextSelection()
+    {
+        _pendingAnchor = null;
+        if (!HasTextSelection) return;
+        _textAnchor = _textFocus = null;
+        foreach (PageView page in _pages.Where(p => p.SelectedText.Count > 0)) { page.SelectedText = []; page.Redraw(); }
+        UpdatePanel();
+    }
+
+    private async Task FinishTextSelectionAsync()
+    {
+        _pendingAnchor = null;
+        if (!HasTextSelection) return;
+        if (_placingSpec is { IsMarkup: true } spec) { await MarkSelectionAsync(spec); return; }
+        UpdatePanel();
+        SetStatus($"{SelectedText().Length} caracteres seleccionados · Ctrl+C los copia.");
+    }
+
+    private string SelectedText() => _session is not { } session ? "" : string.Join("\n", SelectedRanges().Select(r => session.Render.GetText(r.Page).Copy(r.From, r.To)));
+
+    private Task CopySelectionAsync() => HasTextSelection ? CopyToClipboardAsync(SelectedText()) : Task.CompletedTask;
+
+    private async Task CopyToClipboardAsync(string text)
+    {
+        if (Clipboard is not { } clipboard || text.Length == 0) return;
+        if (_session is { CanCopy: false }) { SetStatus("El autor de este PDF no permite copiar su texto.", Paleta.Bad); return; }
+        await clipboard.SetTextAsync(OperatingSystem.IsWindows() ? text.Replace("\n", "\r\n") : text);
+        SetStatus("Texto copiado.");
+    }
+
+    private async Task SelectPageTextAsync(PageView page)
+    {
+        if (_session is not { } session) return;
+        PageText text = await PageTextAsync(session, page.PageIndex);
+        if (text.Letters.Count == 0) { SetStatus("Esta página no tiene texto: será una imagen o un escaneado."); return; }
+        Pick(null);
+        _textAnchor = (page.PageIndex, 0);
+        _textFocus = (page.PageIndex, text.Letters.Count - 1);
+        ShowTextSelection();
+        UpdatePanel();
+    }
+
+    /// <summary>Una marca por página con todas las líneas seleccionadas.</summary>
+    private async Task MarkSelectionAsync(OverlaySpec spec)
+    {
+        if (_session is not { } session) return;
+        var ranges = SelectedRanges().ToList();
+        ClearTextSelection();
+        var marks = ranges.Select(r => (r.Page, Boxes: session.Render.GetText(r.Page).Boxes(r.From, r.To))).Where(m => m.Boxes.Count > 0).ToList();
+        if (marks.Count == 0) return;
+        var rotations = marks.ToDictionary(m => m.Page, m => _pages[m.Page].Geometry.Rotation);
+        string author = Environment.UserName;
+        await RunEditAsync(bytes =>
+        {
+            foreach (var (page, boxes) in marks)
+            {
+                OverlaySpec mark = spec with { Text = "", Quads = [.. boxes.Select(b => new[] { b.Left, b.Bottom, b.Right, b.Top })] };
+                var area = new PdfContentBounds(boxes.Min(b => b.Left), boxes.Min(b => b.Bottom), boxes.Max(b => b.Right), boxes.Max(b => b.Top));
+                // Las cajas de las letras van en el sentido del contenido: el dibujo no se gira.
+                bytes = Overlays.Add(bytes, page, 0, area, mark, null, author);
+            }
+            return bytes;
+        }, spec.Kind switch { OverlayKind.Highlight => "Resaltado.", OverlayKind.Underline or OverlayKind.Squiggly => "Subrayado.", _ => "Tachado." });
+        _prefs.Remember(spec);
+    }
+
+    // ───────────────────────── Buscar ─────────────────────────
+
+    private readonly TextBox _searchBox = new() { Width = 220, PlaceholderText = "Buscar en el documento", FontSize = 13, MinHeight = 30 };
+    private readonly Label _searchCount = new() { VerticalAlignment = VerticalAlignment.Center, Foreground = Paleta.TextMuted, FontSize = 12, MinWidth = 62 };
+    private Border? _searchBar;
+    private List<(int Page, IReadOnlyList<PdfContentBounds> Boxes)> _hits = [];
+    private int _hit = -1;
+    private CancellationTokenSource? _searchCancel;
+    private string _searchedFor = "";
+    private int _searchedVersion = -1;
+
+    private Border BuildSearchBar()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        timer.Tick += (_, _) => { timer.Stop(); _ = SearchAsync(); };
+        _searchBox.TextChanged += (_, _) => { timer.Stop(); timer.Start(); };
+        _searchBox.KeyDown += async (_, e) =>
+        {
+            if (e.Key == Key.Escape) { HideSearch(); e.Handled = true; }
+            else if (e.Key is Key.Enter or Key.F3)
+            {
+                e.Handled = true;
+                timer.Stop();
+                if (_searchedFor != (_searchBox.Text ?? "") || _searchedVersion != _session?.Version) await SearchAsync();
+                else StepHit((e.KeyModifiers & KeyModifiers.Shift) != 0 ? -1 : 1);
+            }
+        };
+        return _searchBar = new Border
+        {
+            IsVisible = false, Background = Paleta.Chrome, BorderBrush = Paleta.Divider, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(8, 6), Margin = new Thickness(0, 8, 24, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+            BoxShadow = BoxShadows.Parse("0 2 8 0 #33000000"),
+            Child = new StackPanel
+            {
+                Spacing = 6,
+                Children =
+                {
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal, Spacing = 4,
+                        Children =
+                        {
+                            _searchBox, _searchCount,
+                            ToolButton(Icons.Replace, "Reemplazar (Ctrl+H)", () => ShowReplace(!_replaceRow.IsVisible)),
+                            ToolButton(Icons.Close, "Cerrar (Esc)", HideSearch),
+                            ToolButton(Icons.Prev, "Anterior (Mayús+Intro)", () => StepHit(-1)),
+                            ToolButton(Icons.Next, "Siguiente (Intro)", () => StepHit(1))
+                        }
+                    },
+                    BuildReplaceRow()
+                }
+            }
+        };
+    }
+
+    private void ShowSearch()
+    {
+        if (_session is null || _searchBar is null) return;
+        if (_tool == Tool.Organize) SetTool(Tool.Select);
+        _searchBar.IsVisible = true;
+        if (HasTextSelection && SelectedText() is { Length: > 0 and < 80 } text && !text.Contains('\n')) _searchBox.Text = text;
+        _searchBox.Focus();
+        _searchBox.SelectAll();
+    }
+
+    private void HideSearch()
+    {
+        if (_searchBar is null || !_searchBar.IsVisible) return;
+        _searchBar.IsVisible = false;
+        _searchCancel?.Cancel();
+        _hits = [];
+        _hit = -1;
+        _searchedFor = "";
+        ShowHits();
+        _scroll.Focus();
+    }
+
+    /// <param name="keep">El documento ha cambiado con el buscador abierto: sigue en el mismo resultado, sin mover la vista.</param>
+    private async Task SearchAsync(bool keep = false)
+    {
+        int previous = _hit;
+        _searchCancel?.Cancel();
+        var cancel = _searchCancel = new CancellationTokenSource();
+        if (_session is not { } session) return;
+        string query = _searchBox.Text ?? "";
+        int version = session.Version, first = CurrentPage();
+        _searchedFor = query;
+        _searchedVersion = version;
+        _hits = [];
+        _hit = -1;
+        if (query.Trim().Length == 0) { _searchCount.Text = ""; ShowHits(); return; }
+        var hits = new List<(int, IReadOnlyList<PdfContentBounds>)>();
+        bool anyText = false;
+        for (int p = 0; p < session.PageCount; p++)
+        {
+            int page = p;
+            PageText text;
+            try { text = await Task.Run(() => session.Render.GetText(page)); }
+            catch (ObjectDisposedException) { return; }
+            if (cancel.IsCancellationRequested || session != _session || version != session.Version) return;
+            anyText |= text.Letters.Count > 0;
+            hits.AddRange(text.Find(query, _wholeWord.IsChecked == true).Select(f => (page, text.Boxes(f.From, f.To))).Where(h => h.Item2.Count > 0));
+            if (p % 50 == 49) _searchCount.Text = $"pág. {p + 1}…";
+        }
+        _hits = hits;
+        if (hits.Count == 0)
+        {
+            _searchCount.Text = "0";
+            if (!keep) SetStatus(anyText ? $"«{query}» no aparece en el documento." : "Este PDF es un escaneo y no tiene texto que buscar. Pasa antes «Reconocer texto».");
+            ShowHits();
+            return;
+        }
+        // Empieza por la página que se está viendo.
+        _hit = keep && previous >= 0 ? Math.Min(previous, hits.Count - 1) : Math.Max(0, hits.FindIndex(h => h.Item1 >= first));
+        ShowHits(scroll: !keep);
+    }
+
+    private void StepHit(int by)
+    {
+        if (_hits.Count == 0) return;
+        _hit = (_hit + by + _hits.Count) % _hits.Count;
+        ShowHits(scroll: true);
+    }
+
+    private void ShowHits(bool scroll = false)
+    {
+        var byPage = _hits.GroupBy(h => h.Page).ToDictionary(g => g.Key, g => g.SelectMany(h => h.Boxes).ToList());
+        PdfContentBounds? current = _hit >= 0 && _hit < _hits.Count ? _hits[_hit].Boxes[0] : null;
+        foreach (PageView page in _pages)
+        {
+            var found = byPage.GetValueOrDefault(page.PageIndex);
+            if (found is null && page.Found.Count == 0) continue;
+            page.Found = found ?? [];
+            page.CurrentFound = _hit >= 0 && _hits[_hit].Page == page.PageIndex ? current : null;
+            page.Redraw();
+        }
+        if (_hits.Count > 0) _searchCount.Text = $"{_hit + 1} de {_hits.Count}";
+        if (scroll && current is { } box) ScrollTo(_pages[_hits[_hit].Page], box);
+    }
+
+    /// <summary>Lleva a la vista una zona (espacio de usuario PDF), solo si no se ve ya.</summary>
+    private void ScrollTo(PageView page, PdfContentBounds box)
+    {
+        Rect r = page.FromUser(box);
+        double top = page.Bounds.Top + _pagesPanel.Margin.Top + r.Top, left = page.Bounds.Left + _pagesPanel.Margin.Left + r.Left;
+        double x = _scroll.Offset.X, y = _scroll.Offset.Y;
+        if (top < y + 60 || top + r.Height > y + _scroll.Viewport.Height - 40) y = Math.Max(0, top - _scroll.Viewport.Height / 3);
+        if (left < x + 20 || left + r.Width > x + _scroll.Viewport.Width - 20) x = Math.Max(0, left - _scroll.Viewport.Width / 3);
+        _scroll.Offset = new Vector(x, y);
+    }
+}

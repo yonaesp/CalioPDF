@@ -1,0 +1,34 @@
+# Compilar y probar en contenedor: no hace falta instalar .NET ni tener Windows. Vale con Docker o con Podman.
+#
+# Una vez, y cada vez que cambie el Dockerfile:   docker compose -f docker/docker-compose.yml build
+# Bajar los paquetes (con red):                   docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
+# Compilar y probar (sin red):                    docker compose -f docker/docker-compose.yml run --rm offline scripts/compilar.sh
+#
+# Lo que cambia de una máquina a otra va en docker/.env (no se publica): CALIO_IMAGEN, CALIO_CACHE, CALIO_USUARIO, CALIO_NUCLEOS y CALIO_CPUSET.
+name: caliopdf
+x-comun: &comun
+  image: ${CALIO_IMAGEN:-localhost/caliopdf/build:net10}
+  build:
+    context: .
+    dockerfile: Dockerfile
+  working_dir: /workspace
+  # El dueño de la carpeta: si no es el 1000, CALIO_USUARIO=$(id -u):$(id -g).
+  user: "${CALIO_USUARIO:-1000:1000}"
+  mem_limit: 4g
+  cpus: ${CALIO_NUCLEOS:-2}
+  cpuset: "${CALIO_CPUSET:-}"
+  cpu_shares: 128
+  tmpfs:
+    - /tmp:rw,exec,size=1g
+  environment:
+    HOME: /home/dev
+  volumes:
+    - ../:/workspace
+    - ${CALIO_CACHE:-../cache}/nuget:/nuget
+    - ${CALIO_CACHE:-../cache}/dotnet-home:/home/dev
+services:
+  build:
+    <<: *comun
+  offline:
+    <<: *comun
+    network_mode: none

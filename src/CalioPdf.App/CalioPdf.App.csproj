@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>$(AppId)</AssemblyName>
+    <RootNamespace>CalioPdf.App</RootNamespace>
+    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/app.ico</ApplicationIcon>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <AssemblyTitle>$(AppName)</AssemblyTitle>
+    <Description>Editor de PDF</Description>
+    <!-- Código nativo precompilado (ReadyToRun) para la app y sus dependencias: el primer arranque no espera al JIT.
+         El framework ya viene así. Necesita el paquete crossgen2 del host, que se baja al restaurar (con red). -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Sin recortar el framework a propósito: el instalador cabe (45 MB) y no hay riesgo de quitar algo que se use. -->
+  </PropertyGroup>
+  <!-- Fuera de la instalación: símbolos nativos de depuración (100 MB) y el OCR nativo del motor: se usa Tesseract (Core/Ocr). -->
+  <Target Name="QuitarSobrantes" AfterTargets="Publish">
+    <ItemGroup>
+      <Sobrante Include="$(PublishDir)*.pdb;$(PublishDir)onnxruntime*;$(PublishDir)*.lib" />
+      <!-- Solo sirven para depurar o volcar un proceso: el usuario no los necesita (6 MB). -->
+      <Sobrante Include="$(PublishDir)Microsoft.DiaSymReader.Native.*.dll;$(PublishDir)mscordaccore*.dll;$(PublishDir)mscordbi.dll;$(PublishDir)createdump.exe;$(PublishDir)createdump" />
+      <Sobrante Include="$(PublishDir)libcaliopdf-ocr.so" Condition="$(RuntimeIdentifier.StartsWith('win'))" />
+      <Sobrante Include="$(PublishDir)caliopdf-ocr.dll" Condition="$(RuntimeIdentifier.StartsWith('linux'))" />
+    </ItemGroup>
+    <Delete Files="@(Sobrante)" />
+  </Target>
+  <ItemGroup>
+    <!-- El motor precompilado pasa de 18 a 31 MB y el instalador de 50: se queda con JIT. Al arrancar solo se usa una
+         parte pequeña de él; lo que más tarda en compilarse al vuelo es Avalonia. -->
+    <PublishReadyToRunExclude Include="KillerPdf.Engine.dll" />
+    <!-- Se usan pocas veces y precompiladas ocupan el triple. -->
+    <PublishReadyToRunExclude Include="BitMiracle.LibTiff.NET.dll" />
+    <PublishReadyToRunExclude Include="zxing.dll" />
+    <PublishReadyToRunExclude Include="Markdig.dll" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="CalioPdf.Core" />
+    <ProjectReference Include="../CalioPdf.Core/CalioPdf.Core.csproj" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="System.Drawing.Common" />
+    <AvaloniaResource Include="Assets/**" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.sln text eol=crlf
+*.dll binary
+*.so binary
+*.traineddata binary
+*.ico binary
+*.pdf binary
+*.png binary
+*.webp binary

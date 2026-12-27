@@ -1,0 +1,93 @@
+<p align="center"><img src="docs/icono.svg" width="88" alt=""></p>
+<h1 align="center">Calio PDF</h1>
+<p align="center">Editor de PDF para Windows, gratis y de código abierto.<br>
+Pinchas en una palabra, la cambias y sigue con la letra del original.</p>
+<p align="center"><b><a href="https://github.com/yonaesp/CalioPDF/releases/latest">Descargar para Windows 10 y 11 (64 bits)</a></b> · <a href="https://caliopdf.com">caliopdf.com</a> · <a href="README.en.md">English</a></p>
+
+![Calio PDF con un programa de cursos abierto: cada texto tiene un recuadro que se puede editar](docs/capturas/editar.png)
+
+## Qué hace
+
+- **Edita el texto** que ya está en la página con su misma fuente o, si falta, con la más parecida. También mueve, cambia y borra imágenes.
+- **Comenta**: resalta, subraya, dibuja, pone notas, sellos y medidas, y exporta los comentarios.
+- **Tacha datos de verdad**: el texto se borra del fichero, no se tapa. Encuentra por su cuenta los DNI, IBAN, teléfonos, tarjetas y correos.
+- **Formularios**: los rellena, los crea y reconoce las casillas de los que no las tenían. Rellena uno por cada fila de un CSV.
+- **Firma** a mano o con un certificado digital instalado en Windows (PAdES), con sello de tiempo y validez a largo plazo. Comprueba las firmas de otros.
+- **Reconoce el texto escaneado** (OCR) en 17 idiomas, sin enviar nada a ningún sitio.
+- **Organiza páginas**: juntar, dividir, girar, extraer, numerar, recortar, varias por hoja, folleto y póster.
+- **Convierte** a Word, Excel, PowerPoint, imágenes, HTML, EPUB, Markdown y PDF/A, y crea PDF desde imágenes, texto y documentos.
+- **Compara** dos PDF, **comprime**, **protege** con contraseña, comprueba la accesibilidad y quita datos ocultos.
+- **Varios a la vez**: acciones encadenadas sobre muchos ficheros, desde la ventana, el menú del Explorador o la línea de órdenes.
+
+![Todas las herramientas, por grupos y con buscador](docs/capturas/herramientas.png)
+
+## Tus documentos no salen de tu ordenador
+
+No hay cuenta, ni publicidad, ni estadísticas de uso. El programa solo se conecta para lo que se explica en la [política de privacidad](docs/privacidad.md): firmar y comprobar firmas, bajar un idioma del OCR y guardar una página web como PDF.
+
+## Instalar
+
+1. Baja `CalioPDF-…-instalador.exe` de la [última versión](https://github.com/yonaesp/CalioPDF/releases/latest).
+2. Ábrelo. Se instala solo para tu usuario y no pide permisos de administrador.
+
+**Windows avisará de que no conoce el programa** («Windows protegió su PC»). Sale porque el instalador no lleva una firma digital de pago, no porque haya encontrado nada. Para seguir: *Más información* › *Ejecutar de todas formas*. Si quieres comprobar antes que el fichero es el que se publicó aquí, su huella SHA-256 está en la página de la versión:
+
+```powershell
+Get-FileHash .\CalioPDF-1.0.0-instalador.exe
+```
+
+## Lo que conviene saber
+
+- Es la primera versión pública. Guarda una copia de los documentos importantes antes de editarlos.
+- La interfaz está en español.
+- Las firmas se han comprobado con herramientas libres (`pdfsig`, `qpdf`). Si Adobe Reader te da por no válida una firma hecha con tu certificado, [cuéntalo](https://github.com/yonaesp/CalioPDF/issues).
+- Para pasar un Word, un Excel o un PowerPoint a PDF usa el Office o el LibreOffice que tengas instalado.
+- La impresora virtual y el escáner usan lo que ya trae Windows. La impresora pide permiso de administrador una vez, al ponerla.
+- Hace presupuestos, albaranes y recibos. No hace facturas: en España, para facturar hace falta un programa adaptado a Veri\*factu.
+
+## Línea de órdenes
+
+```
+CalioPDF.exe --lista
+CalioPDF.exe --ayuda comprimir
+CalioPDF.exe --herramienta comprimir --salida C:\hechos *.pdf
+```
+
+Los originales no se tocan. Devuelve 0 si todo ha ido bien.
+
+## Compilar
+
+Está hecho con .NET 10 y Avalonia. Se compila en Linux o en Windows; el instalador se arma en un contenedor, sin tener Windows:
+
+```sh
+mkdir -p cache/nuget cache/dotnet-home
+docker compose -f docker/docker-compose.yml build
+docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
+docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.0.0
+```
+
+Deja `dist/CalioPDF-1.0.0-instalador.exe`. Para compilar sin empaquetar: `scripts/compilar.sh`. Para probar la ventana en Linux, sin pantalla, con un guion que hace clics y saca capturas:
+
+```sh
+docker compose -f docker/docker-compose.yml run --rm offline scripts/probar-app.sh docs/ejemplo/guion.txt
+```
+
+| Carpeta | Qué hay |
+|---|---|
+| `src/CalioPdf.Core` | Todo lo que se hace con un PDF, sin ventana |
+| `src/CalioPdf.App` | La aplicación |
+| `tools` | Programas de prueba: pasan las funciones por una carpeta de PDF y miran que no se estropee nada |
+| `native` | Tesseract ya compilado y tres idiomas |
+| `packaging` | Instalador y licencias |
+
+## Por qué se llama así
+
+Se lee «Calío-pe-de-efe». Dentro está Calíope, la musa griega de la poesía épica, a la que se representa con una tablilla y un punzón para escribir.
+
+## Licencia
+
+Calio PDF es software libre con licencia [GPL-3.0](LICENSE), © 2026 yonaesp. Se ofrece sin ninguna garantía.
+
+Existe gracias a [KillerPdf.Engine](https://github.com/SteveTheKiller/KillerPDF) (MPL-2.0), [PDFium](https://pdfium.googlesource.com/pdfium/), [Avalonia](https://avaloniaui.net), [Tesseract](https://github.com/tesseract-ocr/tesseract) y las demás piezas de [docs/licencias.md](docs/licencias.md). No tiene relación con Adobe ni con ningún otro fabricante.
+
+Si te ahorra trabajo, puedes [invitar a un café](https://ko-fi.com/jonatanpn). No cambia nada: el programa es el mismo para todos.

@@ -1,0 +1,138 @@
+; Instalador (NSIS, se compila en Linux con makensis: packaging/empaquetar.sh, que le pasa el nombre y la versión).
+; Instala por usuario, sin pedir permisos de administrador, en %LOCALAPPDATA%\Programs.
+; Se añade a «Abrir con» de los PDF sin quitarle el sitio al programa que ya los abre.
+Unicode true
+SetCompressor /SOLID lzma
+SetCompressorDictSize 64
+; Sin la comprobación CRC previa: se ahorra leer los ~50 MB enteros antes de enseñar la primera página. Un fichero
+; dañado falla igualmente al descomprimir.
+CRCCheck off
+ManifestDPIAware true
+
+!define EXE "${APPID}.exe"
+!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}"
+!define PROGID "${APPID}.Documento"
+
+Name "${APPNAME}"
+OutFile "${OUTFILE}"
+InstallDir "$LOCALAPPDATA\Programs\${APPID}"
+InstallDirRegKey HKCU "Software\${APPID}" "InstallDir"
+RequestExecutionLevel user
+BrandingText "${APPNAME} ${VERSION}"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey /LANG=1034 "ProductName" "${APPNAME}"
+VIAddVersionKey /LANG=1034 "FileDescription" "Instalador de ${APPNAME}"
+VIAddVersionKey /LANG=1034 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=1034 "ProductVersion" "${VERSION}"
+VIAddVersionKey /LANG=1034 "LegalCopyright" "© 2026 yonaesp. GPL-3.0"
+
+!include "MUI2.nsh"
+!define MUI_ICON "${SRC}/app.ico"
+!define MUI_UNICON "${SRC}/app.ico"
+!define MUI_ABORTWARNING
+; El programa va en la subcarpeta app (empaquetar.sh comprueba que esta ruta existe).
+!define MUI_FINISHPAGE_RUN "$INSTDIR\app\${EXE}"
+!define MUI_FINISHPAGE_RUN_TEXT "Abrir ${APPNAME} ahora"
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "Spanish"
+
+Section "Instalar"
+  SetShellVarContext current
+  ; Una versión anterior se sustituye entera (sin dejar ficheros viejos).
+  RMDir /r "$INSTDIR\app"
+  SetOutPath "$INSTDIR\app"
+  File /r "${SRC}/app/*.*"
+  SetOutPath "$INSTDIR"
+  File "${SRC}/app.ico"
+  WriteUninstaller "$INSTDIR\Desinstalar.exe"
+
+  CreateShortCut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\app\${EXE}" "" "$INSTDIR\app.ico"
+  CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\app\${EXE}" "" "$INSTDIR\app.ico"
+
+  WriteRegStr HKCU "Software\${APPID}" "InstallDir" "$INSTDIR"
+  ; «Abrir con» para los PDF
+  WriteRegStr HKCU "Software\Classes\${PROGID}" "" "Documento PDF"
+  WriteRegStr HKCU "Software\Classes\${PROGID}\DefaultIcon" "" "$INSTDIR\app.ico"
+  WriteRegStr HKCU "Software\Classes\${PROGID}\shell\open\command" "" '"$INSTDIR\app\${EXE}" "%1"'
+  WriteRegStr HKCU "Software\Classes\.pdf\OpenWithProgids" "${PROGID}" ""
+  WriteRegStr HKCU "Software\Classes\Applications\${EXE}" "FriendlyAppName" "${APPNAME}"
+  WriteRegStr HKCU "Software\Classes\Applications\${EXE}\shell\open\command" "" '"$INSTDIR\app\${EXE}" "%1"'
+  WriteRegStr HKCU "Software\Classes\Applications\${EXE}\SupportedTypes" ".pdf" ""
+  ; El menú del botón derecho en el Explorador. En Windows 11 sale en «Mostrar más opciones».
+  !macro MENU KEY
+    DeleteRegKey HKCU "${KEY}"
+    WriteRegStr HKCU "${KEY}" "MUIVerb" "${APPNAME}"
+    WriteRegStr HKCU "${KEY}" "Icon" "$INSTDIR\app.ico"
+    WriteRegStr HKCU "${KEY}" "SubCommands" ""
+  !macroend
+  !macro ITEM KEY ID TEXT ARGS
+    WriteRegStr HKCU "${KEY}\shell\${ID}" "MUIVerb" "${TEXT}"
+    WriteRegStr HKCU "${KEY}\shell\${ID}\command" "" '"$INSTDIR\app\${EXE}" ${ARGS} "%1"'
+  !macroend
+  !define PDFMENU "Software\Classes\SystemFileAssociations\.pdf\shell\${APPID}"
+  !insertmacro MENU "${PDFMENU}"
+  !insertmacro ITEM "${PDFMENU}" "1juntar" "Combinar los elegidos" "--juntar"
+  !insertmacro ITEM "${PDFMENU}" "2comprimir" "Comprimir…" "--con comprimir"
+  !insertmacro ITEM "${PDFMENU}" "3word" "Convertir a Word…" "--con a-word"
+  !insertmacro ITEM "${PDFMENU}" "4proteger" "Proteger con contraseña…" "--con proteger"
+  !insertmacro ITEM "${PDFMENU}" "5firmar" "Firmar con certificado…" "--firmar"
+  !macro CONVERT EXT
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\${APPID}" "" "Convertir en PDF con ${APPNAME}"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\${APPID}" "Icon" "$INSTDIR\app.ico"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\${APPID}\command" "" '"$INSTDIR\app\${EXE}" --juntar "%1"'
+  !macroend
+  !macro ALLTYPES WHAT
+    !insertmacro ${WHAT} ".jpg"
+    !insertmacro ${WHAT} ".jpeg"
+    !insertmacro ${WHAT} ".png"
+    !insertmacro ${WHAT} ".tif"
+    !insertmacro ${WHAT} ".tiff"
+    !insertmacro ${WHAT} ".docx"
+    !insertmacro ${WHAT} ".xlsx"
+    !insertmacro ${WHAT} ".pptx"
+  !macroend
+  !insertmacro ALLTYPES CONVERT
+  ; Programas y características
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APPNAME}"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "yonaesp"
+  WriteRegStr HKCU "${UNINST_KEY}" "URLInfoAbout" "${APPSITE}"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\app.ico"
+  WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
+  WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
+  WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" ${SIZE_KB}
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+SectionEnd
+
+Section "Uninstall"
+  SetShellVarContext current
+  ; Nuestra impresora solo está si se puso desde la app, y quitarla pide permiso de administrador.
+  ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Control\Print\Printers\${APPNAME}" "Name"
+  StrCmp $0 "" sinimpresora
+  MessageBox MB_YESNO|MB_ICONQUESTION "También se quita la impresora «${APPNAME}» de Windows. Hace falta permiso de administrador. ¿Quitarla ahora?" /SD IDNO IDNO sinimpresora
+  ExecShellWait "runas" "$INSTDIR\app\${EXE}" "--quitar-impresora"
+  sinimpresora:
+  Delete "$SMPROGRAMS\${APPNAME}.lnk"
+  Delete "$DESKTOP\${APPNAME}.lnk"
+  RMDir /r "$INSTDIR\app"
+  Delete "$INSTDIR\app.ico"
+  Delete "$INSTDIR\Desinstalar.exe"
+  RMDir "$INSTDIR"
+  DeleteRegValue HKCU "Software\Classes\.pdf\OpenWithProgids" "${PROGID}"
+  DeleteRegKey HKCU "${PDFMENU}"
+  !macro UNCONVERT EXT
+    DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\${APPID}"
+  !macroend
+  !insertmacro ALLTYPES UNCONVERT
+  DeleteRegKey HKCU "Software\Classes\${PROGID}"
+  DeleteRegKey HKCU "Software\Classes\Applications\${EXE}"
+  DeleteRegKey HKCU "Software\${APPID}"
+  DeleteRegKey HKCU "${UNINST_KEY}"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+SectionEnd

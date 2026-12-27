@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <!-- El nombre sale de Brand.cs: solo se cambia allí. -->
+    <MarcaFichero>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)src/CalioPdf.Core/Brand.cs'))</MarcaFichero>
+    <AppName>$([System.Text.RegularExpressions.Regex]::Match($(MarcaFichero), '(?&lt;=string Name = ")[^"]+'))</AppName>
+    <AppId>$([System.Text.RegularExpressions.Regex]::Match($(MarcaFichero), '(?&lt;=string Id = ")[^"]+'))</AppId>
+    <MarcaFichero></MarcaFichero>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Version>1.0.0</Version>
+    <Authors>yonaesp</Authors>
+    <Company>$(AppName)</Company>
+    <Product>$(AppName)</Product>
+    <Copyright>© 2026 yonaesp. GPL-3.0</Copyright>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>es;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+</Project>

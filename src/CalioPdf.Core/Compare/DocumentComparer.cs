@@ -1,0 +1,336 @@
+using CalioPdf.Core.Rendering;
+using KillerPdf.Engine.Documents;
+
+namespace CalioPdf.Core.Compare;
+
+public enum ChangeKind { Added, Removed, Replaced, Look }
+
+/// <summary>Un cambio entre dos versiones: dónde está en cada una (en el espacio de usuario de su página) y qué decía.</summary>
+public sealed record Change(ChangeKind Kind, string Before, string After)
+{
+    public IReadOnlyList<(int Page, PdfContentBounds Box)> Old { get; init; } = [];
+    public IReadOnlyList<(int Page, PdfContentBounds Box)> New { get; init; } = [];
+    /// <summary>Lo quitado no está en la versión nueva: aquí va el sitio donde estaría.</summary>
+    public (int Page, double X, double Y)? At { get; init; }
+}
+
+/// <summary>Las páginas que se enseñan juntas: la antigua y la nueva; null si en esa versión no está.</summary>
+public sealed record PagePair(int? Old, int? New);
+
+public sealed record Comparison(IReadOnlyList<PagePair> Pages, IReadOnlyList<Change> Changes, bool OldHasText, bool NewHasText);
+
+/// <summary>Compara dos PDF: el texto, palabra a palabra y de corrido (lo que pasa a la página siguiente no cuenta como cambio), y el aspecto de lo que no es texto.</summary>
+public static class DocumentComparer
+{
+    private sealed record Token(string Text, string Key, int Page, PdfContentBounds Box);
+
+    public static Comparison Compare(PdfiumDocument old, PdfiumDocument now, bool ignoreCase, bool look, CancellationToken cancel, Action<string>? progress = null)
+    {
+        progress?.Invoke("Leyendo los dos documentos");
+        List<Token> a = Tokens(old, ignoreCase), b = Tokens(now, ignoreCase);
+        progress?.Invoke("Comparando el texto");
+        int[] match = Match(a, b, cancel);
+        List<PagePair> pairs = Pair(a, b, match, old, now);
+        List<Change> changes = Changes(a, b, match);
+        if (look)
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                if (pairs[i] is not { Old: { } p, New: { } q }) continue;
+                progress?.Invoke($"Mirando el aspecto: {i + 1} de {pairs.Count}");
+                changes.AddRange(Look(old, p, now, q));
+            }
+        return new Comparison(pairs, [.. changes.OrderBy(c => Order(c, pairs))], a.Count > 0, b.Count > 0);
+    }
+
+    private static double Order(Change c, List<PagePair> pairs)
+    {
+        var (page, box) = c.New.Count > 0 ? c.New[0] : c.Old[0];
+        int at = pairs.FindIndex(p => (c.New.Count > 0 ? p.New : p.Old) == page);
+        return at * 100_000.0 - box.Top;
+    }
+
+    private static List<Token> Tokens(PdfiumDocument document, bool ignoreCase)
+    {
+        var tokens = new List<Token>();
+        for (int page = 0; page < document.PageCount; page++)
+        {
+            var word = new List<PageLetter>();
+            void Flush()
+            {
+                if (word.Count == 0) return;
+                string text = string.Concat(word.Select(l => l.Text)).Normalize(System.Text.NormalizationForm.FormKC);
+                tokens.Add(new Token(text, ignoreCase ? text.ToLowerInvariant() : text, page, new PdfContentBounds(word.Min(l => l.Left), word.Min(l => l.Bottom), word.Max(l => l.Right), word.Max(l => l.Top))));
+                word.Clear();
+            }
+            foreach (PageLetter l in document.GetText(page).Letters)
+            {
+                if (!l.HasBox || string.IsNullOrWhiteSpace(l.Text)) { Flush(); continue; }
+                // Un salto de línea sin espacio, o un hueco de columna.
+                if (word.Count > 0 && (l.Left < word[^1].Left - (l.Top - l.Bottom) || l.Left - word[^1].Right > (l.Top - l.Bottom) * 0.8 || Math.Abs(l.Bottom - word[^1].Bottom) > (l.Top - l.Bottom))) Flush();
+                word.Add(l);
+            }
+            Flush();
+        }
+        return tokens;
+    }
+
+    /// <summary>Con qué palabra de <paramref name="b"/> se corresponde cada una de <paramref name="a"/>, o -1. Primero se buscan los tramos que solo salen una vez en cada lado
+    /// (así aguanta documentos largos y páginas cambiadas de sitio) y, entre ellos, la coincidencia más larga.</summary>
+    private static int[] Match(List<Token> a, List<Token> b, CancellationToken cancel)
+    {
+        var match = new int[a.Count];
+        Array.Fill(match, -1);
+        var ids = new Dictionary<string, int>();
+        int[] x = [.. a.Select(t => Id(t.Key))], y = [.. b.Select(t => Id(t.Key))];
+        int Id(string key) => ids.TryGetValue(key, out int id) ? id : ids[key] = ids.Count;
+        var work = new Stack<(int A0, int A1, int B0, int B1, int Size)>();
+        work.Push((0, x.Length, 0, y.Length, 5));
+        while (work.Count > 0)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var (a0, a1, b0, b1, size) = work.Pop();
+            while (a0 < a1 && b0 < b1 && x[a0] == y[b0]) match[a0++] = b0++;
+            while (a0 < a1 && b0 < b1 && x[a1 - 1] == y[b1 - 1]) match[--a1] = --b1;
+            int n = a1 - a0, m = b1 - b0;
+            if (n == 0 || m == 0) continue;
+            if ((long)n * m <= 4_000_000) { Longest(a0, a1, b0, b1); continue; }
+            if (size == 0) continue; // dos trozos enormes sin nada en común
+            var anchors = Anchors(a0, a1, b0, b1, size);
+            if (anchors.Count == 0) { work.Push((a0, a1, b0, b1, size - 1)); continue; }
+            int pa = a0, pb = b0;
+            foreach (var (i, j) in anchors) { work.Push((pa, i, pb, j, size)); for (int k = 0; k < size; k++) match[i + k] = j + k; (pa, pb) = (i + size, j + size); }
+            work.Push((pa, a1, pb, b1, size));
+        }
+        return match;
+
+        List<(int A, int B)> Anchors(int a0, int a1, int b0, int b1, int size)
+        {
+            Dictionary<long, int> Once(int[] v, int from, int to)
+            {
+                var seen = new Dictionary<long, int>();
+                for (int i = from; i + size <= to; i++)
+                {
+                    long h = 17;
+                    for (int k = 0; k < size; k++) h = h * 1_000_003 + v[i + k];
+                    seen[h] = seen.ContainsKey(h) ? -1 : i;
+                }
+                return seen;
+            }
+            var right = Once(y, b0, b1);
+            var pairs = Once(x, a0, a1).Where(p => p.Value >= 0 && right.TryGetValue(p.Key, out int j) && j >= 0).Select(p => (A: p.Value, B: right[p.Key])).OrderBy(p => p.A).ToList();
+            // La sucesión creciente más larga: lo que se ha cambiado de sitio queda fuera.
+            var tails = new List<int>();
+            var before = new int[pairs.Count];
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                int lo = 0, hi = tails.Count;
+                while (lo < hi) { int mid = (lo + hi) / 2; if (pairs[tails[mid]].B < pairs[i].B) lo = mid + 1; else hi = mid; }
+                before[i] = lo > 0 ? tails[lo - 1] : -1;
+                if (lo == tails.Count) tails.Add(i); else tails[lo] = i;
+            }
+            var chosen = new List<(int A, int B)>();
+            for (int i = tails.Count > 0 ? tails[^1] : -1; i >= 0; i = before[i]) chosen.Add(pairs[i]);
+            chosen.Reverse();
+            var kept = new List<(int A, int B)>();
+            foreach (var c in chosen) if (kept.Count == 0 || c.A >= kept[^1].A + size && c.B >= kept[^1].B + size) kept.Add(c);
+            return kept;
+        }
+
+        void Longest(int a0, int a1, int b0, int b1)
+        {
+            int n = a1 - a0, m = b1 - b0;
+            var table = new ushort[(n + 1) * (m + 1)];
+            for (int i = n - 1; i >= 0; i--)
+                for (int j = m - 1; j >= 0; j--)
+                    table[i * (m + 1) + j] = x[a0 + i] == y[b0 + j] ? (ushort)(table[(i + 1) * (m + 1) + j + 1] + 1) : Math.Max(table[(i + 1) * (m + 1) + j], table[i * (m + 1) + j + 1]);
+            for (int i = 0, j = 0; i < n && j < m;)
+                if (x[a0 + i] == y[b0 + j]) match[a0 + i++] = b0 + j++;
+                else if (table[(i + 1) * (m + 1) + j] >= table[i * (m + 1) + j + 1]) i++;
+                else j++;
+        }
+    }
+
+    private static List<Change> Changes(List<Token> a, List<Token> b, int[] match)
+    {
+        var changes = new List<Change>();
+        int i = 0, j = 0;
+        while (i < a.Count || j < b.Count)
+        {
+            if (i < a.Count && match[i] == j) { i++; j++; continue; }
+            int i0 = i, j0 = j;
+            while (true)
+            {
+                while (i < a.Count && match[i] < 0) i++;
+                int stop = i < a.Count ? match[i] : b.Count;
+                j = Math.Max(j, stop);
+                // Una sola palabra corta igual entre dos cambios («de», «la») no los separa: se leen mejor juntos.
+                if (i < a.Count && a[i].Text.Length <= 3 && i + 1 < a.Count && match[i + 1] < 0 && (i > i0 || j > j0) && a[i].Page == a[i0].Page) { i++; j++; continue; }
+                break;
+            }
+            Token[] gone = [.. a.Skip(i0).Take(i - i0)], fresh = [.. b.Skip(j0).Take(j - j0)];
+            if (gone.Length == 0 && fresh.Length == 0) break;
+            changes.Add(new Change(gone.Length == 0 ? ChangeKind.Added : fresh.Length == 0 ? ChangeKind.Removed : ChangeKind.Replaced, Join(gone), Join(fresh)) 
+            {
+                Old = Boxes(gone), New = Boxes(fresh),
+                At = fresh.Length > 0 || b.Count == 0 ? null : j0 > 0 && (j0 == b.Count || b[j0].Page != b[j0 - 1].Page) ? (b[j0 - 1].Page, b[j0 - 1].Box.Right + 2, b[j0 - 1].Box.Bottom) : (b[j0].Page, b[j0].Box.Left - 9, b[j0].Box.Top - 4)
+            });
+        }
+        return changes;
+
+        static string Join(Token[] t) => string.Join(' ', t.Select(w => w.Text));
+        static List<(int, PdfContentBounds)> Boxes(Token[] t)
+        {
+            var boxes = new List<(int Page, PdfContentBounds Box)>();
+            foreach (Token w in t)
+                if (boxes.Count > 0 && boxes[^1] is var (page, last) && page == w.Page && Math.Abs(last.Bottom - w.Box.Bottom) < last.Height * 0.5 && w.Box.Left >= last.Left && w.Box.Left - last.Right < last.Height * 1.5)
+                    boxes[^1] = (page, new PdfContentBounds(last.Left, Math.Min(last.Bottom, w.Box.Bottom), Math.Max(last.Right, w.Box.Right), Math.Max(last.Top, w.Box.Top)));
+                else boxes.Add((w.Page, w.Box));
+            return boxes;
+        }
+    }
+
+    private static List<PagePair> Pair(List<Token> a, List<Token> b, int[] match, PdfiumDocument old, PdfiumDocument now)
+    {
+        int oldPages = old.PageCount, newPages = now.PageCount;
+        var shared = new double[oldPages, newPages];
+        for (int i = 0; i < a.Count; i++) if (match[i] >= 0) shared[a[i].Page, b[match[i]].Page]++;
+        // Sin texto que las relacione (escaneos, planos), por lo que se parecen a la vista.
+        var oldWords = new int[oldPages]; foreach (Token t in a) oldWords[t.Page]++;
+        var newWords = new int[newPages]; foreach (Token t in b) newWords[t.Page]++;
+        byte[]?[] oldLooks = [.. oldWords.Select((n, p) => n < 5 ? Small(old, p) : null)], newLooks = [.. newWords.Select((n, q) => n < 5 ? Small(now, q) : null)];
+        for (int p = 0; p < oldPages; p++)
+            for (int q = 0; q < newPages; q++)
+                if (oldLooks[p] is { } u && newLooks[q] is { } v) shared[p, q] = Alike(u, v) is > 0.8 and var s ? 5 * s - Math.Abs(p - q) * 0.001 : 0;
+                else if (shared[p, q] < 0.15 * Math.Min(oldWords[p], newWords[q])) shared[p, q] = 0;
+        var best = new double[oldPages + 1, newPages + 1];
+        for (int p = oldPages - 1; p >= 0; p--)
+            for (int q = newPages - 1; q >= 0; q--)
+                best[p, q] = Math.Max(shared[p, q] > 0 ? shared[p, q] + best[p + 1, q + 1] : 0, Math.Max(best[p + 1, q], best[p, q + 1]));
+        var pairs = new List<PagePair>();
+        int x = 0, y = 0;
+        while (x < oldPages || y < newPages)
+        {
+            if (x < oldPages && y < newPages && shared[x, y] > 0 && best[x, y] <= shared[x, y] + best[x + 1, y + 1] + 1e-9) pairs.Add(new PagePair(x++, y++));
+            else if (x < oldPages && (y >= newPages || best[x + 1, y] >= best[x, y + 1])) pairs.Add(new PagePair(x++, null));
+            else pairs.Add(new PagePair(null, y++));
+        }
+        // Una página quitada seguida de una nueva: han cambiado enteras, se enseñan juntas.
+        for (int i = 0; i + 1 < pairs.Count; i++)
+        {
+            int k = i;
+            while (k < pairs.Count && pairs[k].New is null) k++;
+            int gone = k - i, n = 0;
+            while (gone > 0 && k + n < pairs.Count && pairs[k + n].Old is null && n < gone) n++;
+            if (gone == 0 || n == 0) continue;
+            var joined = Enumerable.Range(0, n).Select(m => new PagePair(pairs[i + m].Old, pairs[k + m].New)).Concat(pairs.Skip(i + n).Take(gone - n)).ToList();
+            pairs.RemoveRange(i, gone + n);
+            pairs.InsertRange(i, joined);
+            i += joined.Count - 1;
+        }
+        return pairs;
+    }
+
+    /// <summary>La página en 40 × 40 puntos grises.</summary>
+    private static byte[] Small(PdfiumDocument document, int page)
+    {
+        const int Side = 40;
+        var (w, h) = document.GetGeometry(page).Displayed;
+        PageBitmap map = document.Render(page, 400 / Math.Max(w, h));
+        var sums = new long[Side * Side]; var counts = new int[Side * Side];
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+            {
+                int at = y * map.Stride + x * 4, to = y * Side / map.Height * Side + x * Side / map.Width;
+                sums[to] += (map.Bgra[at] + map.Bgra[at + 1] + map.Bgra[at + 2]) / 3; counts[to]++;
+            }
+        return [.. sums.Select((v, i) => (byte)(v / Math.Max(1, counts[i])))];
+    }
+
+    /// <summary>De 0 a 1, cuánto coincide la tinta de dos páginas en pequeño. Dos páginas en blanco son iguales.</summary>
+    private static double Alike(byte[] a, byte[] b)
+    {
+        double same = 0, all = 0;
+        for (int i = 0; i < a.Length; i++) { int x = 255 - a[i], y = 255 - b[i]; same += Math.Min(x, y); all += Math.Max(x, y); }
+        return all < a.Length * 0.2 ? 1 : same / all;
+    }
+
+    /// <summary>Lo que se ve distinto y no es texto: fotos, dibujos, sellos, rayas.</summary>
+    private static IEnumerable<Change> Look(PdfiumDocument old, int p, PdfiumDocument now, int q)
+    {
+        PageGeometry g = old.GetGeometry(p), h = now.GetGeometry(q);
+        var (w, t) = g.Displayed;
+        if (Math.Abs(w - h.Displayed.Width) > 2 || Math.Abs(t - h.Displayed.Height) > 2)
+            return [new Change(ChangeKind.Look, $"{w / 72 * 2.54:0.0} × {t / 72 * 2.54:0.0} cm", $"{h.Displayed.Width / 72 * 2.54:0.0} × {h.Displayed.Height / 72 * 2.54:0.0} cm")
+                { Old = [(p, new(g.CropLeft, g.CropTop - 12, g.CropLeft + 12, g.CropTop))], New = [(q, new(h.CropLeft, h.CropTop - 12, h.CropLeft + 12, h.CropTop))] }];
+        double scale = Math.Min(1.4, 1600 / Math.Max(w, t));
+        PageBitmap x = old.Render(p, scale), y = now.Render(q, scale);
+        int width = Math.Min(x.Width, y.Width), height = Math.Min(x.Height, y.Height);
+        const int Cell = 8;
+        int cols = (width + Cell - 1) / Cell, rows = (height + Cell - 1) / Cell;
+        var different = new bool[cols * rows];
+        for (int cy = 0; cy < rows; cy++)
+            for (int cx = 0; cx < cols; cx++)
+            {
+                int strong = 0;
+                for (int j = cy * Cell; j < Math.Min(height, (cy + 1) * Cell); j++)
+                    for (int i = cx * Cell; i < Math.Min(width, (cx + 1) * Cell); i++)
+                    {
+                        int at = j * x.Stride + i * 4, bt = j * y.Stride + i * 4;
+                        if (Math.Abs(x.Bgra[at] - y.Bgra[bt]) + Math.Abs(x.Bgra[at + 1] - y.Bgra[bt + 1]) + Math.Abs(x.Bgra[at + 2] - y.Bgra[bt + 2]) > 90) strong++;
+                    }
+                different[cy * cols + cx] = strong >= 4;
+            }
+        // Donde hay letras en cualquiera de las dos ya lo dice el texto; pero un dibujo que pasa por debajo sigue siendo el mismo dibujo.
+        var under = new bool[cols * rows];
+        foreach (var (document, page, geometry) in new[] { (old, p, g), (now, q, h) })
+            foreach (PageLetter l in document.GetText(page).Letters)
+            {
+                if (!l.HasBox) continue;
+                var (ax, ay) = Shown(geometry, l.Left, l.Bottom);
+                var (bx, by) = Shown(geometry, l.Right, l.Top);
+                for (int cy = Math.Max(0, (int)((Math.Min(ay, by) - 1) * scale / Cell)); cy <= Math.Min(rows - 1, (int)((Math.Max(ay, by) + 1) * scale / Cell)); cy++)
+                    for (int cx = Math.Max(0, (int)((Math.Min(ax, bx) - 1) * scale / Cell)); cx <= Math.Min(cols - 1, (int)((Math.Max(ax, bx) + 1) * scale / Cell)); cx++) if (different[cy * cols + cx]) under[cy * cols + cx] = true;
+            }
+        var found = new List<Change>();
+        var seen = new bool[cols * rows];
+        for (int start = 0; start < different.Length; start++)
+        {
+            if (!different[start] || under[start] || seen[start]) continue;
+            var queue = new Queue<int>([start]);
+            seen[start] = true;
+            int l = cols, r = -1, u = rows, d = -1, n = 0;
+            while (queue.Count > 0)
+            {
+                int at = queue.Dequeue(), cx = at % cols, cy = at / cols;
+                (l, r, u, d) = (Math.Min(l, cx), Math.Max(r, cx), Math.Min(u, cy), Math.Max(d, cy));
+                if (!under[at]) n++;
+                // Con un hueco de hasta dos cuadros sigue siendo el mismo dibujo.
+                for (int j = Math.Max(0, cy - 3); j <= Math.Min(rows - 1, cy + 3); j++)
+                    for (int i = Math.Max(0, cx - 3); i <= Math.Min(cols - 1, cx + 3); i++)
+                        if (different[j * cols + i] && !seen[j * cols + i] && (!under[at] && !under[j * cols + i] || Math.Abs(i - cx) <= 1 && Math.Abs(j - cy) <= 1)) { seen[j * cols + i] = true; queue.Enqueue(j * cols + i); }
+            }
+            if (n < 3) continue;
+            double x0 = l * Cell / scale, x1 = (r + 1) * Cell / scale, y0 = u * Cell / scale, y1 = (d + 1) * Cell / scale;
+            found.Add(new Change(ChangeKind.Look, "", "") { Old = [(p, User(g, x0, y0, x1, y1))], New = [(q, User(h, x0, y0, x1, y1))] });
+        }
+        // Demasiados trozos: ha cambiado el fondo entero.
+        return found.Count <= 25 ? found : [new Change(ChangeKind.Look, "", "") { Old = [(p, new(g.CropLeft, g.CropBottom, g.CropRight, g.CropTop))], New = [(q, new(h.CropLeft, h.CropBottom, h.CropRight, h.CropTop))] }];
+    }
+
+    /// <summary>De la página a como se ve, con el origen arriba a la izquierda, en puntos.</summary>
+    internal static (double X, double Y) Shown(PageGeometry g, double x, double y)
+    {
+        var (ux, uy) = Pdf.Affine.Translate(-g.CropLeft, -g.CropBottom).Then(Tools.PageMarks.Upright(g.Width, g.Height, g.Rotation * 90)).Map(x, y);
+        return (ux, g.Displayed.Height - uy);
+    }
+
+    private static PdfContentBounds User(PageGeometry g, double x0, double y0, double x1, double y1)
+    {
+        Pdf.Affine back = Pdf.Affine.Translate(-g.CropLeft, -g.CropBottom).Then(Tools.PageMarks.Upright(g.Width, g.Height, g.Rotation * 90)).Inverse();
+        double t = g.Displayed.Height;
+        var (ax, ay) = back.Map(x0, t - y0);
+        var (bx, by) = back.Map(x1, t - y1);
+        return new PdfContentBounds(Math.Min(ax, bx), Math.Min(ay, by), Math.Max(ax, bx), Math.Max(ay, by));
+    }
+}

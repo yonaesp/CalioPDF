@@ -1,0 +1,217 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using CalioPdf.Core.Documents;
+using CalioPdf.Core.Rendering;
+using KillerPdf.Engine.Documents;
+
+namespace CalioPdf.App.Views;
+
+/// <summary>Leer: modo noche y en voz alta. Y recuperar lo que no se guardó si el programa se cerró de golpe.</summary>
+public sealed partial class MainWindow
+{
+    // ───────────────────────── Modo noche ─────────────────────────
+
+    private MenuItem? _nightItem;
+
+    private MenuItem NightItem()
+    {
+        PageView.Night = _prefs.Night;
+        _nightItem = new MenuItem { Header = "Modo _noche", ToggleType = MenuItemToggleType.CheckBox, IsChecked = _prefs.Night };
+        _nightItem.Click += (_, _) => SetNight(_nightItem.IsChecked);
+        return _nightItem;
+    }
+
+    /// <summary>Solo cambia cómo se ve: ni el documento, ni lo que se imprime. Al editar, las páginas vuelven a verse como son.</summary>
+    private void SetNight(bool on)
+    {
+        _prefs.Night = on;
+        _prefs.Save();
+        if (_nightItem is not null) _nightItem.IsChecked = on;
+        RefreshNight();
+    }
+
+    private void RefreshNight()
+    {
+        bool night = _prefs.Night && _tool != Tool.EditText;
+        if (PageView.Night == night) return;
+        PageView.Night = night;
+        foreach (PageView page in _pages) page.DropBitmap();
+        ScheduleVisibleWork();
+    }
+
+    // ───────────────────────── En voz alta ─────────────────────────
+
+    private CancellationTokenSource? _speaking;
+
+    private async Task ReadAloudAsync()
+    {
+        if (_speaking is { } now) { now.Cancel(); return; }
+        if (_session is not { } session) { SetStatus("Abre antes un PDF."); return; }
+        var cancel = _speaking = new CancellationTokenSource();
+        try
+        {
+            Speaker? voice = await Task.Run(Speaker.Create);
+            if (voice is null && !_testing) { SetStatus("Windows no tiene ninguna voz instalada (Configuración → Hora e idioma → Voz).", Paleta.Bad); return; }
+            // Desde lo elegido, y solo eso; si no hay nada elegido, desde esta página hasta el final.
+            var ranges = SelectedRanges().Select(r => (r.Page, r.From, r.To)).ToList();
+            int start = CurrentPage();
+            SetStatus("Leyendo en voz alta. Esc para parar.");
+            foreach (int page in ranges.Count > 0 ? ranges.Select(r => r.Page).Distinct() : Enumerable.Range(start, session.PageCount - start))
+            {
+                PageText text = await Task.Run(() => session.Render.GetText(page));
+                var (from, to) = ranges.Count > 0 ? (ranges.First(r => r.Page == page).From, ranges.First(r => r.Page == page).To) : (0, text.Letters.Count - 1);
+                foreach (var (a, b) in Sentences(text, from, to))
+                {
+                    if (cancel.IsCancellationRequested || session != _session) return;
+                    string words = string.Join(' ', text.Copy(a, b).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                    if (!words.Any(char.IsLetterOrDigit)) continue;
+                    var boxes = text.Boxes(a, b);
+                    foreach (PageView other in _pages.Where(p => p.Found.Count > 0)) { other.Found = []; other.Redraw(); }
+                    if (page < _pages.Count && boxes.Count > 0) { _pages[page].Found = boxes; _pages[page].Redraw(); ScrollTo(_pages[page], boxes[0]); }
+                    _spoken.Add(words);
+                    if (voice is not null) await Task.Run(() => voice.Speak(words, _prefs.VoiceRate, cancel.Token));
+                    else if (_spoken.Count > 7) return;
+                }
+            }
+        }
+        catch (Exception e) when (e is ObjectDisposedException or System.Runtime.InteropServices.COMException or System.Reflection.TargetInvocationException) { CrashLog.Write(e); }
+        finally
+        {
+            _speaking = null;
+            foreach (PageView page in _pages) if (page.Found.Count > 0) { page.Found = []; page.Redraw(); }
+            if (_status.Text?.StartsWith("Leyendo") == true) SetStatus("");
+        }
+    }
+
+    /// <summary>Lo leído, para las pruebas.</summary>
+    private readonly List<string> _spoken = [];
+
+    /// <summary>Trozos que se leen de una vez: hasta un punto, o hasta donde acaba el párrafo o el título si no lo hay.</summary>
+    private static IEnumerable<(int From, int To)> Sentences(PageText text, int from, int to)
+    {
+        int start = from, last = -1;
+        for (int i = from; i <= to; i++)
+        {
+            PageLetter letter = text.Letters[i];
+            if (letter.HasBox && !string.IsNullOrWhiteSpace(letter.Text))
+            {
+                // Otra línea que no sigue a la de antes: muy separada, más arriba (otra columna) o de otro tamaño.
+                if (last >= start && text.Letters[last] is var before && LineBreak(text, last, i))
+                {
+                    double height = Math.Max(before.Top - before.Bottom, 1), drop = before.Bottom - letter.Bottom;
+                    if (drop < 0 || drop > height * 2.6) { yield return (start, i - 1); start = i; }
+                }
+                last = i;
+            }
+            bool stop = letter.Text is "." or "?" or "!" or ":" or ";" && (i == to || string.IsNullOrWhiteSpace(text.Letters[i + 1].Text));
+            // «1.» es el número de una lista, no el final de una frase.
+            int digits = 0;
+            while (i - digits > start && text.Letters[i - digits - 1].Text is [>= '0' and <= '9']) digits++;
+            if (stop && digits is 1 or 2 && (i - digits == start || string.IsNullOrWhiteSpace(text.Letters[i - digits - 1].Text))) stop = false;
+            if (!stop && i - start < 600 && i < to) continue;
+            yield return (start, i);
+            start = i + 1;
+        }
+    }
+
+    private static bool LineBreak(PageText text, int from, int to)
+    {
+        for (int i = from + 1; i < to; i++) if (text.Letters[i].Text.AsSpan().IndexOfAny('\r', '\n') >= 0) return true;
+        return false;
+    }
+
+    // ───────────────────────── Recuperar ─────────────────────────
+
+    private sealed record Rescue(string Name, string? Path, DateTime Saved);
+
+    private static string RescueFolder => Path.Combine(CrashLog.Folder, "recuperar");
+    private readonly Dictionary<DocumentSession, (string File, int Version)> _rescued = [];
+
+    /// <summary>Cada medio minuto, una copia de lo que tenga cambios sin guardar. Un documento con contraseña no se copia: la copia iría sin ella.</summary>
+    private void StartRescue()
+    {
+        if (!_testing) _ = OfferRescueAsync();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        timer.Tick += async (_, _) => await SaveRescueAsync();
+        timer.Start();
+        Closed += (_, _) => { foreach (var (file, _) in _rescued.Values) DropRescue(file); };
+    }
+
+    private async Task SaveRescueAsync()
+    {
+        foreach (DocumentSession gone in _rescued.Keys.Where(s => !s.Dirty || _tabs.All(t => t.Session != s)).ToList()) { DropRescue(_rescued[gone].File); _rescued.Remove(gone); }
+        foreach (DocumentSession session in _tabs.Select(t => t.Session).Where(s => s is { Dirty: true, WasProtected: false, Protection: null }).ToList())
+        {
+            int version = session.Version;
+            string file = _rescued.TryGetValue(session, out var known) ? known.File : Path.Combine(RescueFolder, $"{Environment.ProcessId}-{Guid.NewGuid():N}");
+            if (known.File is not null && known.Version == version) continue;
+            byte[] bytes = session.Bytes;
+            var about = new Rescue(session.DisplayName, session.FilePath, DateTime.Now);
+            try
+            {
+                await Task.Run(() =>
+                {
+                    Directory.CreateDirectory(RescueFolder);
+                    File.WriteAllBytes(file + ".tmp", bytes);
+                    File.Move(file + ".tmp", file + ".pdf", overwrite: true);
+                    File.WriteAllText(file + ".json", JsonSerializer.Serialize(about));
+                });
+                _rescued[session] = (file, version);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { CrashLog.Write(e); return; }
+        }
+    }
+
+    private static void DropRescue(string file)
+    {
+        try { foreach (string end in new[] { ".pdf", ".json", ".tmp" }) File.Delete(file + end); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Las copias de un programa que ya no está en marcha son de un cierre inesperado.</summary>
+    private static List<(string File, Rescue About)> LostWork()
+    {
+        var found = new List<(string, Rescue)>();
+        if (!Directory.Exists(RescueFolder)) return found;
+        foreach (string json in Directory.EnumerateFiles(RescueFolder, "*.json"))
+        {
+            string file = json[..^5];
+            try
+            {
+                if (int.TryParse(Path.GetFileName(file).Split('-')[0], out int id) && id != Environment.ProcessId && Running(id)) continue;
+                if (File.Exists(file + ".pdf") && JsonSerializer.Deserialize<Rescue>(File.ReadAllText(json)) is { } about) found.Add((file, about));
+                else DropRescue(file);
+            }
+            catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { DropRescue(file); }
+        }
+        return found;
+    }
+
+    private static bool Running(int id)
+    {
+        try { using var other = Process.GetProcessById(id); using var own = Process.GetCurrentProcess(); return other.ProcessName == own.ProcessName; }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; }
+    }
+
+    private async Task OfferRescueAsync()
+    {
+        var lost = await Task.Run(LostWork);
+        if (lost.Count == 0) return;
+        string names = string.Join("\n", lost.Take(8).Select(l => $"• {l.About.Name}, {l.About.Saved:dd/MM HH:mm}"));
+        string answer = await Dialogs.AskAsync(this, "Cambios sin guardar", $"El programa se cerró sin guardar los cambios de:\n\n{names}", "Recuperar", "Borrarlos", "Decidir luego");
+        if (answer == "Decidir luego") return;
+        foreach (var (file, about) in lost)
+        {
+            if (answer == "Recuperar")
+            {
+                try { OpenTab(DocumentSession.Unsaved(await File.ReadAllBytesAsync(file + ".pdf"), $"{Path.GetFileNameWithoutExtension(about.Name)} (recuperado).pdf"), keep: true); }
+                catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException) { SetStatus($"No se pudo recuperar {about.Name}.", Paleta.Bad); continue; }
+            }
+            DropRescue(file);
+        }
+        // Lo recuperado sigue sin guardar: se vuelve a copiar ya, a nombre de este programa.
+        await SaveRescueAsync();
+    }
+}

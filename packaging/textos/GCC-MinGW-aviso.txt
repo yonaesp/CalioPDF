@@ -1,0 +1,6 @@
+La biblioteca caliopdf-ocr.dll (Tesseract y Leptonica) se ha compilado con GCC y MinGW-w64 y lleva dentro partes de sus
+bibliotecas de ejecución (libgcc, libstdc++ y winpthreads).
+
+- libgcc y libstdc++: GNU GPL versión 3 con la «GCC Runtime Library Exception» 3.1, que permite distribuir el programa
+  resultante con cualquier licencia. Código y textos: https://gcc.gnu.org/
+- winpthreads y el arranque de MinGW-w64: licencias MIT, BSD y ZPL 2.1, y dominio público. https://www.mingw-w64.org/
