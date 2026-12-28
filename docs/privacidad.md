@@ -21,12 +21,19 @@ Si pones la impresora virtual, lo que imprimas en ella pasa por `%PROGRAMDATA%\C
 
 Al desinstalar no se borran estas carpetas. Puedes borrarlas tú cuando quieras.
 
+## Si lo instalas desde la Microsoft Store
+
+- Lo anterior se guarda en la carpeta que Windows reserva para el programa, dentro de `%LOCALAPPDATA%\Packages`, y Windows la borra al desinstalarlo. Esa versión no tiene impresora virtual.
+- Microsoft enseña a quien publica un programa estadísticas de instalaciones y los informes de fallos que recoge Windows, sin decir quién eres. Los recoge Windows, no Calio PDF: se limitan en Configuración › Privacidad y seguridad › Diagnósticos y comentarios. Se aplica la [declaración de privacidad de Microsoft](https://privacy.microsoft.com/es-es/privacystatement).
+
 ## Cuándo se conecta a internet
 
-Solo cuando pides algo que lo necesita. Como en cualquier conexión, el servidor de destino ve tu dirección IP.
+Una vez al día, para mirar si hay una versión nueva, y cuando pides algo que lo necesita. Como en cualquier conexión, el servidor de destino ve tu dirección IP.
 
 | Cuándo | Con quién | Qué se envía |
 |---|---|---|
+| Una vez al día, con el programa abierto. Se apaga en Ayuda › Avisar de las versiones nuevas. La versión de la Microsoft Store no lo hace: la actualiza Windows | GitHub | La petición de cuál es la última versión, con el nombre y la versión del programa. Ni tus documentos ni nada que te identifique |
+| Pulsas «Actualizar» | GitHub | La petición del instalador nuevo |
 | Firmas con sello de tiempo | La autoridad que elijas: ACCV, DigiCert, Sectigo o GlobalSign | Una huella de la firma. De ella no se puede sacar el documento |
 | Firmas con validez a largo plazo, o miras las firmas de un PDF | Quien emitió los certificados | La petición de su lista de certificados anulados o el número del certificado |
 | Reconoces texto en un idioma que no viene incluido | GitHub | La petición de ese idioma. El documento, no |

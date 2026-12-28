@@ -10,9 +10,13 @@ public static class Brand
     public const string Id = "CalioPDF";
     public const string Site = "https://caliopdf.com";
     public const string Source = "https://github.com/yonaesp/CalioPDF";
+    /// <summary>Su ficha en la Microsoft Store: apps.microsoft.com/detail/…</summary>
+    public const string StoreId = "9PCQ2HDPR5WT";
 
     /// <summary>Donde se guardan los ajustes, las firmas y los idiomas descargados. No sale del equipo.</summary>
-    public static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Id);
+    public static string DataFolder => Store.Folder is { } own ? Path.Combine(own, "LocalState") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Id);
     /// <summary>Ficheros de paso, que Windows puede borrar.</summary>
-    public static string TempFolder => Path.Combine(Path.GetTempPath(), Id);
+    public static string TempFolder => Store.Folder is { } own ? Path.Combine(own, "TempState") : Path.Combine(Path.GetTempPath(), Id);
+    /// <summary>Una carpeta vacía dentro de la de paso.</summary>
+    public static string NewTempFolder() => Directory.CreateDirectory(Path.Combine(TempFolder, Guid.NewGuid().ToString("N")[..8])).FullName;
 }

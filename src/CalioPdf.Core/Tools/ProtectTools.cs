@@ -95,6 +95,32 @@ public static partial class ProtectTools
     [GeneratedRegex(@"(?<![\d\w])(?:(?:\+|00)34[ .\-]?)?[6789]\d{2}(?:[ .\-]?\d{3}[ .\-]?\d{3}|[ .\-]?\d{2}[ .\-]?\d{2}[ .\-]?\d{2})(?![\d\w])")]
     private static partial Regex SpanishPhone();
 
+    // Cuánto mide el IBAN de cada país. El motor lo busca sin saberlo: se lleva por delante la palabra corta de detrás («… 1332 los cinco»), no le cuadra y lo deja sin tachar.
+    private static readonly (int Length, string Countries)[] IbanLengths =
+    [
+        (15, "NO"), (16, "BE"), (18, "DK|FI|FO|GL|NL"), (19, "MK|SI"), (20, "AT|BA|EE|KZ|LT|LU|XK"), (21, "CH|HR|LI|LV"), (22, "BG|BH|CR|DE|GB|GE|IE|ME|RS|VA"), (23, "AE|GI|IL|IQ|TL"),
+        (24, "AD|CZ|ES|MD|PK|RO|SA|SE|SK|TN|VG"), (25, "PT|ST"), (26, "IS|TR"), (27, "FR|GR|IT|MC|MR|SM"), (28, "AL|AZ|BY|CY|DO|GT|HU|LB|PL|SV"), (29, "BR|EG|PS|QA|UA"), (30, "JO|KW|MU"), (31, "MT"), (32, "LC")
+    ];
+    private static readonly string Iban = "(?<![A-Z0-9])(?:" + string.Join('|', IbanLengths.Select(c => $@"(?:{c.Countries})\d{{2}}(?:[ .\-]?[A-Z0-9]){{{c.Length - 4}}}")) + ")(?![A-Z0-9])";
+    // Igual con las tarjetas: detrás suele ir la caducidad o el código.
+    private const string Card = @"(?<!\d)(?:[2-6]\d{3}(?:[ .\-]?\d{4}){3}|3[47]\d{2}[ .\-]?\d{6}[ .\-]?\d{5})(?!\d)";
+
+    public static bool IsIban(string text)
+    {
+        string iban = Regex.Replace(text, @"[^A-Za-z0-9]", "").ToUpperInvariant();
+        if (iban.Length < 15) return false;
+        int rest = 0;
+        foreach (char c in iban[4..] + iban[..4]) rest = char.IsAsciiDigit(c) ? (rest * 10 + c - '0') % 97 : (rest * 100 + c - 'A' + 10) % 97;
+        return rest == 1;
+    }
+
+    public static bool IsCard(string text)
+    {
+        int sum = 0, n = 0;
+        foreach (char c in text.Where(char.IsAsciiDigit).Reverse()) { int d = c - '0'; if (n++ % 2 == 1 && (d *= 2) > 9) d -= 9; sum += d; }
+        return n >= 13 && sum % 10 == 0;
+    }
+
     /// <summary>La letra tiene que cuadrar: así un número de pedido no se toma por un DNI.</summary>
     public static bool IsSpanishId(string text)
     {
@@ -119,17 +145,25 @@ public static partial class ProtectTools
         var found = new List<(int, string, IReadOnlyList<PdfContentBounds>)>();
         void Add(PdfRedactionSearchOptions options, Func<string, bool>? valid = null)
         {
-            foreach (PdfRedactionMatch m in PdfRedactionSearch.Find(pages, options with { Timeout = TimeSpan.FromSeconds(3) }, i.Cancel).Matches)
-                if (valid is null || valid(m.Text)) found.Add((m.PageIndex, m.Text, m.Areas.Count > 0 ? m.Areas : [m.Bounds]));
+            options = options with { Timeout = TimeSpan.FromSeconds(3) };
+            // Lo que se ve en la página, y lo que está en las casillas de un formulario o en una nota: de esas se quita la casilla o la nota entera.
+            PdfRedactionReview notes = PdfRedactionSearch.FindInAnnotations(document, options, i.Cancel);
+            foreach (PdfRedactionMatch m in PdfRedactionSearch.Find(pages, options, i.Cancel).Matches.Concat(notes.Matches.Where(m => wanted.Contains(m.PageIndex))))
+            {
+                IReadOnlyList<PdfContentBounds> areas = m.Areas.Count > 0 ? m.Areas : [m.Bounds];
+                // El mismo dato puede salir por dos caminos: se cuenta una vez.
+                if ((valid is null || valid(m.Text)) && !found.Any(f => f.Item1 == m.PageIndex && Same(f.Item3[0], areas[0]))) found.Add((m.PageIndex, m.Text, areas));
+            }
         }
+        static bool Same(PdfContentBounds a, PdfContentBounds b) => Math.Abs(a.Left - b.Left) < 1 && Math.Abs(a.Right - b.Right) < 1 && Math.Abs(a.Bottom - b.Bottom) < 1;
         foreach (string line in i.Text("texto").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             Add(i.On("palabras")
                 ? new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = @"(?<!\w)" + Regex.Replace(Regex.Escape(line), @"(\\ )+", @"\s+") + @"(?!\w)" }
                 : new() { Kind = PdfRedactionSearchKind.ExactText, Query = line });
         if (i.On("dni")) Add(new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = SpanishId().ToString() }, IsSpanishId);
         if (i.On("teléfono")) Add(new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = SpanishPhone().ToString() });
-        if (i.On("iban")) Add(new() { Kind = PdfRedactionSearchKind.InternationalBankAccountNumber });
-        if (i.On("tarjeta")) Add(new() { Kind = PdfRedactionSearchKind.PaymentCardNumber });
+        if (i.On("iban")) { Add(new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = Iban }, IsIban); Add(new() { Kind = PdfRedactionSearchKind.InternationalBankAccountNumber }); }
+        if (i.On("tarjeta")) { Add(new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = Card }, IsCard); Add(new() { Kind = PdfRedactionSearchKind.PaymentCardNumber }); }
         if (i.On("correo")) Add(new() { Kind = PdfRedactionSearchKind.EmailAddress });
         return found;
     }

@@ -28,7 +28,7 @@ public sealed partial class MainWindow
         try
         {
             // Va una copia tal como está ahora, aunque falte guardarla.
-            string folder = Directory.CreateDirectory(Path.Combine(Brand.TempFolder, Guid.NewGuid().ToString("N")[..8])).FullName;
+            string folder = Brand.NewTempFolder();
             path = Path.Combine(folder, Path.GetFileNameWithoutExtension(session.DisplayName) + ".pdf");
             byte[] data = await Task.Run(() => session.BytesForSigning());
             if (data.Length > 20 * 1024 * 1024 && !_testing)
@@ -109,7 +109,7 @@ public sealed partial class MainWindow
 
     private async Task ScanPagesAsync(IScanner scanner, ScanRequest request, bool clean, bool read, bool append)
     {
-        string folder = Directory.CreateDirectory(Path.Combine(Brand.TempFolder, "escaneo-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+        string folder = Brand.NewTempFolder();
         var sheets = new List<string>();
         try
         {
@@ -165,7 +165,7 @@ public sealed partial class MainWindow
     /// <summary>Recoge lo que se imprima en nuestra impresora: mientras la app está abierta y también al abrirla.</summary>
     private void WatchTray()
     {
-        if (_tray is not null || !VirtualPrinter.Installed && Environment.GetEnvironmentVariable("CALIOPDF_BANDEJA") is not { Length: > 0 }) return;
+        if (_tray is not null || !VirtualPrinter.Available || !VirtualPrinter.Installed && Environment.GetEnvironmentVariable("CALIOPDF_BANDEJA") is not { Length: > 0 }) return;
         _tray = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) =>
         {
             if (VirtualPrinter.Take() is not { } printed) return;

@@ -26,7 +26,7 @@ Click a word, change it, and it keeps the original typeface.</p>
 
 ## Your documents stay on your computer
 
-No account, no ads, no usage statistics. The program only goes online for what the [privacy policy](docs/privacy.md) explains: signing and checking signatures, downloading an OCR language, and saving a web page as a PDF.
+No account, no ads, no usage statistics. The program only goes online for what the [privacy policy](docs/privacy.md) explains: checking once a day for a new version (you can turn it off), signing and checking signatures, downloading an OCR language, and saving a web page as a PDF.
 
 ## Install
 
@@ -36,12 +36,12 @@ No account, no ads, no usage statistics. The program only goes online for what t
 **Windows will say it does not recognise the program** ("Windows protected your PC"). That is because the installer has no paid code-signing certificate, not because it found anything. To continue: *More info* › *Run anyway*. To check first that the file is the one published here, its SHA-256 hash is on the release page:
 
 ```powershell
-Get-FileHash .\CalioPDF-1.0.0-instalador.exe
+Get-FileHash .\CalioPDF-1.0.1-instalador.exe
 ```
 
 ## Good to know
 
-- This is the first public version. Keep a copy of important documents before editing them.
+- This is a new program. Keep a copy of important documents before editing them.
 - Signatures have been checked with free tools (`pdfsig`, `qpdf`). If Adobe Reader rejects a signature made with your certificate, [please report it](https://github.com/yonaesp/CalioPDF/issues).
 - Turning Word, Excel or PowerPoint files into PDF uses the Office or LibreOffice you have installed.
 - The virtual printer and the scanner rely on what Windows already includes. The printer asks for administrator rights once, when you add it.
@@ -55,10 +55,10 @@ It is written with .NET 10 and Avalonia. It builds on Linux or Windows; the inst
 mkdir -p cache/nuget cache/dotnet-home
 docker compose -f docker/docker-compose.yml build
 docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
-docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.0.0
+docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.0.1
 ```
 
-The result is `dist/CalioPDF-1.0.0-instalador.exe`. Code comments are in Spanish.
+The result is `dist/CalioPDF-1.0.1-instalador.exe`. Code comments are in Spanish.
 
 ## The name
 

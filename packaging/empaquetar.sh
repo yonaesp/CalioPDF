@@ -26,6 +26,8 @@ for RUTA in $RUTAS; do
   RUTA=$(printf '%s' "$RUTA" | sed 's#^$INSTDIR\\##; s#\\#/#g; s#${EXE}#'"$APPID"'.exe#')
   test -f "$STAGE/$RUTA" || { echo "ERROR: el instalador apunta a $RUTA, que no se instala"; exit 1; }
 done
+# Para la Store no hace falta el instalador: sigue packaging/store/preparar.sh.
+[ "${SIN_INSTALADOR:-}" != 1 ] || { echo "bien    $STAGE/app, sin hacer el instalador"; exit 0; }
 SIZE_KB=$(du -sk "$STAGE/app" | cut -f1)
 makensis -V2 -DVERSION="$VERSION" -DAPPNAME="$APPNAME" -DAPPID="$APPID" -DAPPSITE="$APPSITE" -DSRC="$PWD/$STAGE" -DSIZE_KB="$SIZE_KB" \
   -DOUTFILE="$PWD/$OUT/$APPID-$VERSION-instalador.exe" packaging/instalador.nsi

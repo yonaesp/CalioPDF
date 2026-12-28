@@ -151,6 +151,7 @@ public sealed partial class MainWindow : Window
         root.Children.Add(Docked(toolbar, Dock.Top));
         root.Children.Add(Docked(tabs, Dock.Top));
         root.Children.Add(Docked(statusBar, Dock.Bottom));
+        root.Children.Add(Docked(_updateBar, Dock.Bottom));
         // «Todas las herramientas» tapa también los paneles de los lados.
         root.Children.Add(new Panel { Children = { new DockPanel { Children = { Docked(_leftPanel, Dock.Left), Docked(right, Dock.Right), center } }, _toolsView } });
         Content = root;
@@ -158,6 +159,7 @@ public sealed partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         SetupShell();
         Closing += OnClosing;
+        WatchUpdates();
         PageView.Outlines = _prefs.ShowOutlines;
         SetTool(Tool.Select);
         UpdateChrome();
@@ -420,7 +422,7 @@ public sealed partial class MainWindow : Window
         foreach (DocTab tab in _tabs.Where(t => t.Session.Dirty).ToList())
         {
             if (tab != _tab) ShowTab(tab);
-            if (!await ConfirmDiscardAsync()) return;
+            if (!await ConfirmDiscardAsync()) { _installer = null; return; }
         }
         _closingConfirmed = true;
         Close();

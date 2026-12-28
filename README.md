@@ -23,7 +23,7 @@ Pinchas en una palabra, la cambias y sigue con la letra del original.</p>
 
 ## Tus documentos no salen de tu ordenador
 
-No hay cuenta, ni publicidad, ni estadísticas de uso. El programa solo se conecta para lo que se explica en la [política de privacidad](docs/privacidad.md): firmar y comprobar firmas, bajar un idioma del OCR y guardar una página web como PDF.
+No hay cuenta, ni publicidad, ni estadísticas de uso. El programa solo se conecta para lo que se explica en la [política de privacidad](docs/privacidad.md): mirar una vez al día si hay una versión nueva (se puede apagar), firmar y comprobar firmas, bajar un idioma del OCR y guardar una página web como PDF.
 
 ## Instalar
 
@@ -33,12 +33,12 @@ No hay cuenta, ni publicidad, ni estadísticas de uso. El programa solo se conec
 **Windows avisará de que no conoce el programa** («Windows protegió su PC»). Sale porque el instalador no lleva una firma digital de pago, no porque haya encontrado nada. Para seguir: *Más información* › *Ejecutar de todas formas*. Si quieres comprobar antes que el fichero es el que se publicó aquí, su huella SHA-256 está en la página de la versión:
 
 ```powershell
-Get-FileHash .\CalioPDF-1.0.0-instalador.exe
+Get-FileHash .\CalioPDF-1.0.1-instalador.exe
 ```
 
 ## Lo que conviene saber
 
-- Es la primera versión pública. Guarda una copia de los documentos importantes antes de editarlos.
+- Es un programa nuevo. Guarda una copia de los documentos importantes antes de editarlos.
 - La interfaz está en español.
 - Las firmas se han comprobado con herramientas libres (`pdfsig`, `qpdf`). Si Adobe Reader te da por no válida una firma hecha con tu certificado, [cuéntalo](https://github.com/yonaesp/CalioPDF/issues).
 - Para pasar un Word, un Excel o un PowerPoint a PDF usa el Office o el LibreOffice que tengas instalado.
@@ -63,10 +63,10 @@ Está hecho con .NET 10 y Avalonia. Se compila en Linux o en Windows; el instala
 mkdir -p cache/nuget cache/dotnet-home
 docker compose -f docker/docker-compose.yml build
 docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
-docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.0.0
+docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.0.1
 ```
 
-Deja `dist/CalioPDF-1.0.0-instalador.exe`. Para compilar sin empaquetar: `scripts/compilar.sh`. Para probar la ventana en Linux, sin pantalla, con un guion que hace clics y saca capturas:
+Deja `dist/CalioPDF-1.0.1-instalador.exe`. Para compilar sin empaquetar: `scripts/compilar.sh`. Para probar la ventana en Linux, sin pantalla, con un guion que hace clics y saca capturas:
 
 ```sh
 docker compose -f docker/docker-compose.yml run --rm offline scripts/probar-app.sh docs/ejemplo/guion.txt

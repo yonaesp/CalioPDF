@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plantilla: packaging/store/preparar.sh rellena lo que va entre @@. La identidad la da Partner Center y no está en el repositorio. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap2="http://schemas.microsoft.com/appx/manifest/uap/windows10/2"
+         xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap2 uap3 desktop rescap">
+  <Identity Name="@@NAME@@" Publisher="@@PUBLISHER@@" Version="@@VERSION@@.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>@@DISPLAY_NAME@@</DisplayName>
+    <PublisherDisplayName>@@PUBLISHER_NAME@@</PublisherDisplayName>
+    <Description>Editor de PDF</Description>
+    <Logo>iconos\Tienda.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="es" />
+  </Resources>
+  <Applications>
+    <Application Id="App" Executable="app\@@EXE@@" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="@@DISPLAY_NAME@@" Description="Editor de PDF" BackgroundColor="transparent"
+                          Square150x150Logo="iconos\Icono150.png" Square44x44Logo="iconos\Icono44.png" />
+      <Extensions>
+        <!-- «Abrir con» para los PDF, y los mismos menús que pone el instalador. Con varios elegidos, Windows lanza el programa una vez por cada uno. -->
+        <uap3:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="pdf" MultiSelectModel="Document" Parameters="&quot;%1&quot;">
+            <uap:DisplayName>Documento PDF</uap:DisplayName>
+            <uap:Logo>iconos\Icono44.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType ContentType="application/pdf">.pdf</uap:FileType>
+            </uap:SupportedFileTypes>
+            <uap2:SupportedVerbs>
+              <uap3:Verb Id="juntar" Parameters="--juntar &quot;%1&quot;">Combinar los elegidos</uap3:Verb>
+              <uap3:Verb Id="comprimir" Parameters="--con comprimir &quot;%1&quot;">Comprimir…</uap3:Verb>
+              <uap3:Verb Id="word" Parameters="--con a-word &quot;%1&quot;">Convertir a Word…</uap3:Verb>
+              <uap3:Verb Id="proteger" Parameters="--con proteger &quot;%1&quot;">Proteger con contraseña…</uap3:Verb>
+              <uap3:Verb Id="firmar" Parameters="--firmar &quot;%1&quot;">Firmar con certificado…</uap3:Verb>
+            </uap2:SupportedVerbs>
+          </uap3:FileTypeAssociation>
+        </uap3:Extension>
+        <!-- Para usarlo desde un terminal con su nombre, sin saber dónde está instalado. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="app\@@EXE@@" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="@@EXE@@" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

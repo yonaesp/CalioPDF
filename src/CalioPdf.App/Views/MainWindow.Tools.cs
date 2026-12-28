@@ -68,7 +68,7 @@ public sealed partial class MainWindow
             new("Convertir", "Varias acciones seguidas", Icons.Magic, "Unas cuantas herramientas sobre muchos ficheros de una vez", () => _ = RunBatchAsync(), "lote masivo automático acción asistente carpeta"),
             new("Crear", "Escanear", Icons.Scan, "Desde el escáner, con el texto ya reconocido", () => _ = ScanAsync(), "escáner digitalizar alimentador wia papel"),
             Mine("Documento", "Enviar por correo", Icons.Letter, "Un mensaje nuevo con el PDF adjunto", () => _ = SendByMailAsync(), "email mandar outlook adjuntar"),
-            new("Crear", $"Impresora «{Brand.Name}»", Icons.Print, "Para abrir aquí lo que imprimas desde cualquier programa", () => _ = SetPrinterAsync(), "virtual imprimir a pdf controlador"),
+            .. (CalioPdf.App.Windows.VirtualPrinter.Available ? new ToolEntry[] { new("Crear", $"Impresora «{Brand.Name}»", Icons.Print, "Para abrir aquí lo que imprimas desde cualquier programa", () => _ = SetPrinterAsync(), "virtual imprimir a pdf controlador") } : []),
             new("Crear", "Crear desde lo copiado", Icons.Paste, "El texto o la imagen del portapapeles, en un PDF", () => _ = NewFromClipboardAsync(), "pegar captura portapapeles nuevo"),
             Mine("Documento", "Leer en voz alta", Icons.Voice, "Con la voz de Windows, desde esta página", () => _ = ReadAloudAsync(), "voz audio escuchar"),
         ];

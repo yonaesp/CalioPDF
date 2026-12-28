@@ -39,6 +39,12 @@ public sealed class Preferences
     public bool Rulers { get; set; }
     /// <summary>La última carpeta en la que se buscó.</summary>
     public string? SearchFolder { get; set; }
+    /// <summary>Mirar una vez al día si hay una versión nueva, y avisar.</summary>
+    public bool UpdateNotices { get; set; } = true;
+    public DateTime UpdateChecked { get; set; }
+    /// <summary>La versión a la que se dijo «Ahora no», y cuándo.</summary>
+    public string? UpdateLater { get; set; }
+    public DateTime UpdateLaterSince { get; set; }
     /// <summary>Velocidad de la voz, de −10 a 10.</summary>
     public int VoiceRate { get; set; }
 

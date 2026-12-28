@@ -21,12 +21,19 @@ If you add the virtual printer, whatever you print to it goes through `%PROGRAMD
 
 Uninstalling does not delete these folders. You can delete them whenever you like.
 
+## If you install it from the Microsoft Store
+
+- All of the above is kept in the folder Windows sets aside for the program, inside `%LOCALAPPDATA%\Packages`, and Windows deletes it when you uninstall. That version has no virtual printer.
+- Microsoft shows whoever publishes a program its install statistics and the crash reports that Windows collects, without saying who you are. Windows collects them, not Calio PDF: you can limit them in Settings › Privacy & security › Diagnostics & feedback. The [Microsoft privacy statement](https://privacy.microsoft.com/en-us/privacystatement) applies.
+
 ## When it goes online
 
-Only when you ask for something that needs it. As with any connection, the server at the other end sees your IP address.
+Once a day, to see whether there is a new version, and when you ask for something that needs it. As with any connection, the server at the other end sees your IP address.
 
 | When | Who with | What is sent |
 |---|---|---|
+| Once a day, while the program is open. Turn it off in Ayuda › Avisar de las versiones nuevas. The Microsoft Store version does not do this: Windows updates it | GitHub | A request for the latest version number, with the program's name and version. Not your documents, nor anything that identifies you |
+| You click "Actualizar" (update) | GitHub | The request for the new installer |
 | You sign with a timestamp | The authority you choose: ACCV, DigiCert, Sectigo or GlobalSign | A hash of the signature. The document cannot be worked out from it |
 | You sign with long-term validation, or look at the signatures in a PDF | Whoever issued the certificates | A request for their list of revoked certificates, or the certificate's number |
 | You recognise text in a language that is not included | GitHub | The request for that language. Not the document |

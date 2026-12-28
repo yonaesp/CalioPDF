@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CalioPdf.Core;
 using CalioPdf.Core.Fonts;
 using CalioPdf.Core.Rendering;
 using CalioPdf.Core.Tools;
@@ -17,6 +18,7 @@ if (args[0] == "romper") return Break(args[1], args[2], int.Parse(args[3]));
 if (args[0] == "sesion") return LongSession(args[1], int.Parse(args[2]));
 if (args[0] == "comparar") return CompareAll(args[1], args[2]);
 if (args[0] == "motivos") return Reasons(args[1]);
+if (args[0] == "versiones") return Versions(args.Length > 1);
 if (args[0] == "anotaciones") return BadNotes(args[1], args[2]);
 string input = args[0], output = args[1];
 string[] only = args.Length > 2 && !args[2].Contains('=') && args[2] != "todas" ? args[2].Split(',') : [];
@@ -87,16 +89,64 @@ return bad == 0 ? 0 : 1;
 
 // Provoca errores de verdad y mira que el motivo salga en castellano: lo inglés solo puede ir como detalle, entre paréntesis.
 // Uso: Herramientas motivos <carpeta con PDF>
-static int Reasons(string folder)
+static // La versión nueva: qué se acepta de lo que contesta GitHub. Con «red» pregunta y descarga de verdad (servicio «build», que tiene red).
+int Versions(bool online)
 {
     int bad = 0;
-    void Try(string what, Action work, string expected)
+    if (online)
+    {
+        Update real = Updates.CheckAsync(new Version(0, 9, 0)).GetAwaiter().GetResult()!;
+        Console.WriteLine($"en GitHub: {real.Name}, {real.Size} bytes, {real.Installer}");
+        string at = Updates.DownloadAsync(real, null, default).GetAwaiter().GetResult();
+        Console.WriteLine($"bien    descargada y comprobada: {new FileInfo(at).Length} bytes"); Directory.Delete(Path.GetDirectoryName(at)!, true);
+    }
+    void Check(string what, bool good) { if (!good) bad++; Console.WriteLine($"{(good ? "bien   " : "FALLO  ")} {what}"); }
+    const string Hash = "ce6a9a9f46b4309734df58e3002d9afc91ad186daebb3da5cfa81a68794336d5";
+    static string Json(string v, string? url = null, string? digest = "sha256:" + Hash, long size = 5, string? name = null)
+    {
+        name ??= $"CalioPDF-{v}-instalador.exe";
+        return System.Text.Json.JsonSerializer.Serialize(new { tag_name = "v" + v, assets = new[] { new { name, size, digest, browser_download_url = url ?? $"https://github.com/yonaesp/CalioPDF/releases/download/v{v}/{name}" } } });
+    }
+    Update? At(string json, string mine = "1.0.1.0") => Updates.Parse(json, Version.Parse(mine));
+    Check("la misma", At(Json("1.0.1")) is null);
+    Check("una más vieja", At(Json("1.0.0")) is null);
+    Check("1.0.10 es más nueva que 1.0.9", At(Json("1.0.10"), "1.0.9.0") is { Name: "1.0.10", Installer: not null });
+    Check("la nueva trae instalador, tamaño y huella", At(Json("1.1.0")) is { Installer: not null, Size: 5, Hash: Hash });
+    Check("de otro repositorio, no se instala", At(Json("1.1.0", "https://github.com/otro/CalioPDF/releases/download/v1.1.0/CalioPDF-1.1.0-instalador.exe")) is { Installer: null });
+    Check("sin cifrar, no se instala", At(Json("1.1.0", "http://github.com/yonaesp/CalioPDF/releases/download/v1.1.0/CalioPDF-1.1.0-instalador.exe")) is { Installer: null });
+    Check("sin huella, no se instala", At(Json("1.1.0", digest: null)) is { Installer: null } && At(Json("1.1.0", digest: "sha256:abc")) is { Installer: null });
+    Check("con otro nombre, no se instala", At(Json("1.1.0", name: "virus.exe")) is { Installer: null });
+    Check("enorme o vacía, no se instala", At(Json("1.1.0", size: 900_000_000)) is { Installer: null } && At(Json("1.1.0", size: 0)) is { Installer: null });
+    foreach (string odd in (string[])["{}", "<html>", "[]", "{\"tag_name\":null}", "{\"tag_name\":\"beta\"}", "{\"tag_name\":\"v2\"}", "{\"tag_name\":\"v9.0.0\"}", "{\"tag_name\":\"v9.0.0\",\"assets\":{}}"])
+    {
+        Updates.Source = (_, _) => Task.FromResult<Stream>(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(odd)));
+        try { Updates.CheckAsync(new Version(1, 0, 1)).GetAwaiter().GetResult(); Check($"respuesta rara: {odd}", false); }
+        catch (Exception e) { Check($"respuesta rara, dice que no lo sabe: {odd}", e is ToolError); }
+    }
+    byte[] file = new byte[300_000]; new Random(1).NextBytes(file);
+    var update = new Update(new Version(1, 1, 0), "", "x", file.Length, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(file)));
+    foreach (var (what, sent, good) in ((string, byte[], bool)[])[("entero", file, true), ("cortado", file[..^1], false), ("con algo de más", [.. file, 1], false), ("cambiado", [.. file[..^1], (byte)(file[^1] ^ 1)], false)])
+    {
+        Updates.Source = (_, _) => Task.FromResult<Stream>(new MemoryStream(sent));
+        int before = Directory.Exists(Brand.TempFolder) ? Directory.GetDirectories(Brand.TempFolder).Length : 0;
+        try { string at = Updates.DownloadAsync(update, null, default).GetAwaiter().GetResult(); Check($"instalador {what}", good && File.ReadAllBytes(at).AsSpan().SequenceEqual(file)); Directory.Delete(Path.GetDirectoryName(at)!, true); }
+        catch (ToolError) { Check($"instalador {what}: se rechaza y no queda", !good && Directory.GetDirectories(Brand.TempFolder).Length == before); }
+    }
+    Console.WriteLine(bad == 0 ? "bien    versiones" : $"versiones: {bad} fallos");
+    return bad == 0 ? 0 : 1;
+}
+
+int Reasons(string folder)
+{
+    int bad = 0;
+    void Try(string what, Action work, string expected, bool ours = false)
     {
         try { work(); bad++; Console.WriteLine($"  FALLO {what}: no ha dado error"); }
         catch (Exception e)
         {
             string text = CalioPdf.Core.Documents.Reason.Of(e);
-            bool good = text.Contains(expected, StringComparison.Ordinal) && !System.Text.RegularExpressions.Regex.IsMatch(text.Split("(detalle:")[0], @"\b(the|is|not|was|does|cannot|could)\b");
+            bool good = text.Contains(expected, StringComparison.Ordinal) && !System.Text.RegularExpressions.Regex.IsMatch(text.Split("(detalle:")[0], @"\b(the|is|not|was|does|cannot|could)\b")
+                && (!ours || CalioPdf.Core.Documents.Reason.IsOurs(e) && !text.Contains("detalle:"));
             if (!good) bad++;
             Console.WriteLine($"  {(good ? "bien " : "FALLO")} {what} · {e.GetType().Name} · {e.Source} · {text}");
         }
@@ -113,8 +163,8 @@ static int Reasons(string folder)
     Try("dentro de otra", () => Task.Run(() => File.ReadAllBytes("/tmp/no-esta.pdf")).Wait(), "ya no está ahí");
     Try("índice", () => _ = new List<int>()[3], "por dentro");
     Try("no es un PDF", () => KillerPdf.Engine.Documents.PdfDocument.Open("hola, esto no es un PDF"u8.ToArray()), "el fichero");
-    Try("nuestro", () => PdfiumDocument.Open("hola"u8.ToArray()), "");
-    Try("xfdf", () => CalioPdf.Core.Overlay.CommentExchange.Import("<xfdf><a></xfdf>"u8.ToArray()), "XFDF");
+    Try("nuestro", () => PdfiumDocument.Open("hola"u8.ToArray()), "está dañado o no es un PDF", ours: true);
+    Try("xfdf", () => CalioPdf.Core.Overlay.CommentExchange.Import("<xfdf><a></xfdf>"u8.ToArray()), "XFDF", ours: true);
     Try("json", () => System.Text.Json.JsonDocument.Parse("{\n\"a\": ]"), "en la línea 2");
     if (archived is null) { bad++; Console.WriteLine("  FALLO herramienta: en la carpeta no hay ningún PDF/A-4 con el que probarlo"); }
     else Try("herramienta", () => ToolCatalog.Run(ToolCatalog.Find("adjuntar")!, new ToolInput(File.ReadAllBytes(archived), "f.pdf", new Dictionary<string, string> { ["fichero"] = sample }, null!)), "PDF/A-4");

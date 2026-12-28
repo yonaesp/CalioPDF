@@ -21,8 +21,8 @@ public static partial class Reason
     /// <summary>Con la primera letra en mayúscula, para cuando va solo.</summary>
     public static string Sentence(Exception e) => Of(e) is { Length: > 0 } text ? char.ToUpper(text[0]) + text[1..] : "";
 
-    /// <summary>La lanzó el código de la app, no una biblioteca.</summary>
-    public static bool IsOurs(Exception e) => e is Tools.ToolError || e.Source is null || e.Source.StartsWith("EditorP", StringComparison.OrdinalIgnoreCase);
+    /// <summary>La lanzó el código de la app, no una biblioteca. Los ensamblados empiezan por el nombre del programa: si se escribe aquí a mano y cambia, deja de pedirse la contraseña de los PDF (pasó en la 1.0.0).</summary>
+    public static bool IsOurs(Exception e) => e is Tools.ToolError || e.Source is null || e.Source.StartsWith(Brand.Id, StringComparison.OrdinalIgnoreCase);
 
     private static string? File(Exception e)
     {

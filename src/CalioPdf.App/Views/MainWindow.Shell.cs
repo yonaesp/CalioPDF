@@ -134,9 +134,11 @@ public sealed partial class MainWindow
             OutlinesItem(), RulersItem(), GridItem(), LoupeItem(), NightItem(),
             Item("Leer en _voz alta", "", () => _ = ReadAloudAsync()),
             Item("Pantalla _completa", "F11", ToggleFullScreen)));
-        menu.Items.Add(MenuGroup("Ay_uda",
-            Item($"Impresora «{Brand.Name}»…", "", () => _ = SetPrinterAsync()),
-            Item($"_Acerca de {Brand.Name}", "", () => _ = ShowAboutAsync())));
+        MenuItem help = MenuGroup("Ay_uda", Item($"_Acerca de {Brand.Name}", "", () => _ = ShowAboutAsync()));
+        if (CalioPdf.App.Windows.VirtualPrinter.Available) help.Items.Insert(0, Item($"Impresora «{Brand.Name}»…", "", () => _ = SetPrinterAsync()));
+        // Encima de «Acerca de», que va siempre la última.
+        foreach (Control item in UpdateItems()) help.Items.Insert(help.Items.Count - 1, item);
+        menu.Items.Add(help);
         return new Border { Child = menu, BorderBrush = Paleta.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
     }
 

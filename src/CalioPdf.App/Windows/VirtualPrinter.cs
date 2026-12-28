@@ -11,6 +11,9 @@ internal static class VirtualPrinter
     private static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Brand.Id);
     public static string Tray => Environment.GetEnvironmentVariable("CALIOPDF_BANDEJA") is { Length: > 0 } test ? test : Path.Combine(Folder, "impreso.pdf");
 
+    /// <summary>La de la Store no la ofrece: ponerla pide ser administrador, y al desinstalar se quedaría puesta.</summary>
+    public static bool Available => !Store.Packaged;
+
     public static bool Installed
     {
         get

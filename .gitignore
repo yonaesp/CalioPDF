@@ -3,6 +3,12 @@ obj/
 dist/
 cache/
 repos/
-docker/.env
+.env
+*.env
 *.log
 docs/ejemplo/captura.png
+*.msix
+*.pfx
+*.p12
+*.pem
+*.key

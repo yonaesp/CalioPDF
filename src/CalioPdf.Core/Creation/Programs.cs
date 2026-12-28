@@ -25,7 +25,7 @@ public static class Programs
         if (!OperatingSystem.IsWindows()) return null;
         string id = Word.Contains(ext) ? "Word.Application" : Excel.Contains(ext) ? "Excel.Application" : "PowerPoint.Application";
         if (Type.GetTypeFromProgID(id) is not { } type) return null;
-        string made = Path.Combine(Path.GetTempPath(), $"{Brand.Id}-{Guid.NewGuid():N}.pdf");
+        string folder = Brand.NewTempFolder(), made = Path.Combine(folder, "hecho.pdf");
         Exception? failed = null;
         // Office pide un hilo de los de ventana (STA).
         var thread = new Thread(() => { try { Work(type, id, path, made); } catch (Exception ex) { failed = ex; } });
@@ -37,7 +37,7 @@ public static class Programs
             if (failed is not null) throw failed;
             return File.ReadAllBytes(made);
         }
-        finally { try { File.Delete(made); } catch (IOException) { } }
+        finally { Clean(folder); }
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -90,7 +90,7 @@ public static class Programs
 
     private static byte[] Convert(string office, string path, CancellationToken cancel)
     {
-        string folder = Directory.CreateTempSubdirectory(Brand.Id + "-").FullName;
+        string folder = Brand.NewTempFolder();
         try
         {
             // Con su propio perfil, para no chocar con un LibreOffice que ya esté abierto.
@@ -110,7 +110,7 @@ public static class Programs
         string browser = Browser() ?? throw new NotSupportedException("hace falta Microsoft Edge o Google Chrome para convertir páginas web.");
         if (!Uri.TryCreate(File.Exists(address) ? Path.GetFullPath(address) : address.Contains("://") ? address : "https://" + address, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https" or "file"))
             throw new NotSupportedException("esa dirección no es de una página web.");
-        string folder = Directory.CreateTempSubdirectory(Brand.Id + "-").FullName, made = Path.Combine(folder, "pagina.pdf");
+        string folder = Brand.NewTempFolder(), made = Path.Combine(folder, "pagina.pdf");
         try
         {
             Launch(browser, ["--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", $"--user-data-dir={Path.Combine(folder, "perfil")}", "--no-pdf-header-footer", "--virtual-time-budget=10000", $"--print-to-pdf={made}", uri.AbsoluteUri], 90, cancel);

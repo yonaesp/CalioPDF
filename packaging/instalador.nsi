@@ -27,21 +27,76 @@ VIAddVersionKey /LANG=1034 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=1034 "LegalCopyright" "© 2026 yonaesp. GPL-3.0"
 
 !include "MUI2.nsh"
+!include "FileFunc.nsh"
 !define MUI_ICON "${SRC}/app.ico"
 !define MUI_UNICON "${SRC}/app.ico"
 !define MUI_ABORTWARNING
 ; El programa va en la subcarpeta app (empaquetar.sh comprueba que esta ruta existe).
 !define MUI_FINISHPAGE_RUN "$INSTDIR\app\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir ${APPNAME} ahora"
+; Con /ACTUALIZAR (lo pone la app al actualizarse) no pregunta nada: enseña cómo avanza, se cierra y vuelve a abrir el programa.
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SaltarSiActualiza
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SaltarSiActualiza
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Spanish"
 
+Var Actualiza
+
+Function .onInit
+  StrCpy $Actualiza 0
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/ACTUALIZAR" $1
+  IfErrors +2
+  StrCpy $Actualiza 1
+FunctionEnd
+
+Function SaltarSiActualiza
+  StrCmp $Actualiza 1 0 +2
+  Abort
+FunctionEnd
+
+Function .onInstSuccess
+  StrCmp $Actualiza 1 0 +2
+  Exec '"$INSTDIR\app\${EXE}"'
+FunctionEnd
+
+; Con el programa abierto no se puede sustituir: se borraría la mitad. Windows no deja escribir en un .exe en marcha, y así se sabe.
+Function EsperarCierre
+  StrCpy $1 0
+  otra:
+  IfFileExists "$INSTDIR\app\${EXE}" 0 libre
+  ClearErrors
+  FileOpen $0 "$INSTDIR\app\${EXE}" a
+  IfErrors ocupado
+  FileClose $0
+  Goto libre
+  ocupado:
+  IntOp $1 $1 + 1
+  ; Al actualizarse, la app se está cerrando: hasta 20 s sin preguntar.
+  StrCpy $2 4
+  StrCmp $Actualiza 1 0 +2
+  StrCpy $2 40
+  IntCmp $1 $2 preguntar 0 preguntar
+  Sleep 500
+  Goto otra
+  preguntar:
+  StrCpy $1 0
+  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${APPNAME} está abierto. Guarda lo que tengas a medias, ciérralo y pulsa «Reintentar»." /SD IDCANCEL IDRETRY otra
+  SetErrorLevel 2
+  Abort "No se ha cambiado nada: ${APPNAME} seguía abierto."
+  libre:
+FunctionEnd
+
 Section "Instalar"
   SetShellVarContext current
+  StrCmp $Actualiza 1 0 +2
+  SetAutoClose true
+  Call EsperarCierre
   ; Una versión anterior se sustituye entera (sin dejar ficheros viejos).
   RMDir /r "$INSTDIR\app"
   SetOutPath "$INSTDIR\app"

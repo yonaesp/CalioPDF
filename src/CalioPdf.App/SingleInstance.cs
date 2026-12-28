@@ -7,7 +7,8 @@ namespace CalioPdf.App;
 /// ficheros cuando se eligen varios y el Explorador lanza el programa una vez por cada uno.</summary>
 internal static class SingleInstance
 {
-    private static string Name => $"{Brand.Id}-{Environment.UserName}-{(OperatingSystem.IsWindows() ? System.Diagnostics.Process.GetCurrentProcess().SessionId : 0)}";
+    // La de la Store y la descargada pueden estar las dos: cada una, con su ventana.
+    private static string Name => $"{Brand.Id}{(Store.Packaged ? "-tienda" : "")}-{Environment.UserName}-{(OperatingSystem.IsWindows() ? System.Diagnostics.Process.GetCurrentProcess().SessionId : 0)}";
     private static Mutex? _owner;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int process);

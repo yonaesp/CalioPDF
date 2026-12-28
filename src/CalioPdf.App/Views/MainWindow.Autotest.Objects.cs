@@ -175,6 +175,23 @@ public sealed partial class MainWindow
             case "check":
                 foreach (SignatureReport r in SigningService.Check(_session!.Bytes)) log($"  firma de {r.Name}, emitida por {r.Issuer}, {r.When:dd/MM/yyyy}: {r.Summary}{(r.Intact ? "" : " FALLO ")}{r.Error}");
                 return true;
+            case "update":
+                // update <respuesta de GitHub.json> [<instalador>]: como «Buscar actualizaciones», con esa respuesta y ese fichero en vez de internet.
+                Updates.Source = (address, _) => Task.FromResult<Stream>(File.OpenRead(address.EndsWith(".exe", StringComparison.Ordinal) ? words[1] : words[0]));
+                await CheckUpdatesAsync(asked: true);
+                await Settle(400);
+                log($"  {_status.Text} · franja: {UpdateBarText()}");
+                return true;
+            case "updatebar":
+            {
+                // updatebar <botón>: pulsa un botón de la franja de versión nueva y dice qué pone después.
+                Button? button = (_updateBar.Child as DockPanel)?.Children.OfType<StackPanel>().First().Children.OfType<Button>().FirstOrDefault(b => (string?)b.Content == arg);
+                if (button is null || !_updateBar.IsVisible) { log($"  FALLO la franja no tiene «{arg}»: {UpdateBarText()}"); return true; }
+                button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                await Settle(1500);
+                log($"  {_status.Text} · franja: {UpdateBarText()}");
+                return true;
+            }
             case "openpw":
                 LoadFile(arg.Split('|')[0], arg.Split('|')[1]);
                 await Settle(1200);
