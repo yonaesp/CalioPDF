@@ -182,6 +182,24 @@ public sealed partial class MainWindow
                 await Settle(400);
                 log($"  {_status.Text} · franja: {UpdateBarText()}");
                 return true;
+            case "fail":
+                // fail <mensaje>: un fallo que nadie esperaba, como si lo diera un botón.
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => throw new InvalidOperationException(arg, new IOException(arg)));
+                await Settle(600);
+                log($"  {_status.Text} · franja: {UpdateBarText()}");
+                return true;
+            case "dialogpress":
+            {
+                // dialogpress <botón>: pulsa ese botón del diálogo abierto. Si abre una dirección, la dice.
+                if (Dialogs.Current is not { } asked) { log("  FALLO no hay diálogo"); return true; }
+                Button? wanted = asked.Window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => (string?)b.Content == arg);
+                if (wanted is null) { log($"  FALLO el diálogo no tiene «{arg}»"); return true; }
+                _launched = "";
+                wanted.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Settle(600);
+                log($"  {_status.Text} · {_launched.Length} letras: {Uri.UnescapeDataString(_launched).Replace("\r\n", " ⏎ ").Replace("\n", " ⏎ ")}");
+                return true;
+            }
             case "updatebar":
             {
                 // updatebar <botón>: pulsa un botón de la franja de versión nueva y dice qué pone después.
@@ -204,7 +222,7 @@ public sealed partial class MainWindow
                 // Abre un diálogo sin esperar a que se cierre: después, dialogshot, dialogok o dialogcancel.
                 _ = arg switch
                 {
-                    "signature" => AskSignatureAsync(), "cert" => SignWithCertificateAsync(), "signatures" => CheckSignaturesAsync(), "stamp" => AddStampAsync(), "props" => ShowPropertiesAsync(),
+                    "signature" => AskSignatureAsync(), "cert" => SignWithCertificateAsync(), "signatures" => CheckSignaturesAsync(), "stamp" => AddStampAsync(), "report" => ShowReportAsync(), "props" => ShowPropertiesAsync(),
                     "print" => AskPrintAsync(_session!, ["Impresora de prueba", "Otra impresora"], "Impresora de prueba"),
                     "printpage" => AskPrintAsync(_session!, ["Impresora de prueba"], "Impresora de prueba", CurrentPage()),
                     "printview" => AskPrintAsync(_session!, ["Impresora de prueba"], "Impresora de prueba", CurrentPage(), VisiblePart(_pages[CurrentPage()])),

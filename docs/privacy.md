@@ -15,7 +15,7 @@ In the folder `%LOCALAPPDATA%\CalioPDF`, only so that the program can work:
 - your settings, the last values used in each tool (for example, your name and address if you make a quote) and the list of recent documents;
 - the handwritten signatures you save, and the fonts and languages you add;
 - a copy of unsaved changes, to recover them if the program closes unexpectedly;
-- `errores.log`, with any errors. It is not sent: you decide whether to share it.
+- `errores.log`, with any errors. It is never sent on its own (see "Suggestions and errors").
 
 If you add the virtual printer, whatever you print to it goes through `%PROGRAMDATA%\CalioPDF` until the program opens it.
 
@@ -42,10 +42,16 @@ Once a day, to see whether there is a new version, and when you ask for somethin
 
 "Send by email" opens your email program with the PDF attached. You are the one who sends it.
 
+## Suggestions and errors
+
+Nothing is sent on its own. "Ayuda › Sugerencias y fallos…" shows you a report and opens your email program, or GitHub, with it already written: you complete it and send it yourself, or not. It has the program's version, the Windows version and, if something failed that week, the date, the type of error and the program's functions it went through. It does not have your documents, their names or their folders.
+
+If you write to soporte@caliopdf.com, Cloudflare forwards the email to the mailbox of the person who makes the program, on Gmail. Your address and what you write are used only to answer you and fix the problem; you can ask for them to be deleted. What you write on GitHub is public.
+
 ## The website and downloads
 
 [caliopdf.com](https://caliopdf.com) sets no cookies and has no analytics. Its traffic goes through Cloudflare. The program is downloaded from GitHub, which has its own [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## Questions and changes
 
-Ask on [GitHub](https://github.com/yonaesp/CalioPDF/issues) (it is a public place: do not post personal data). If this policy changes, the change will be in this file's history.
+Write to soporte@caliopdf.com or ask on [GitHub](https://github.com/yonaesp/CalioPDF/issues) (it is a public place: do not post personal data). If this policy changes, the change will be in this file's history.

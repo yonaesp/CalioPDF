@@ -7,7 +7,7 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write(e.ExceptionObject as Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write(e.ExceptionObject as Exception, crash: true);
         TaskScheduler.UnobservedTaskException += (_, e) => { CrashLog.Write(e.Exception); e.SetObserved(); };
         if (args is ["--poner-impresora"] or ["--quitar-impresora"]) return Windows.VirtualPrinter.RunElevated(args[0] == "--poner-impresora");
         if (CommandLine.Wants(args)) return CommandLine.Run(args);
@@ -20,7 +20,7 @@ internal static class Program
         }
         catch (Exception e)
         {
-            CrashLog.Write(e);
+            CrashLog.Write(e, crash: true);
             throw;
         }
     }
@@ -42,13 +42,23 @@ internal static class CrashLog
 {
     public static string Folder => CalioPdf.Core.Brand.DataFolder;
 
-    public static void Write(Exception? e)
+    /// <summary>Está si el programa se cerró de golpe; se quita al volver a abrirlo.</summary>
+    private static string Mark => Path.Combine(Folder, "cierre-de-golpe");
+
+    public static bool TakeCrash()
+    {
+        try { if (!File.Exists(Mark)) return false; File.Delete(Mark); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    public static void Write(Exception? e, bool crash = false)
     {
         if (e is null) return;
         try
         {
             Directory.CreateDirectory(Folder);
             File.AppendAllText(Path.Combine(Folder, "errores.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {e}\n\n");
+            if (crash) File.WriteAllText(Mark, "");
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

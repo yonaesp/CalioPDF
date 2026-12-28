@@ -93,7 +93,7 @@ public sealed partial class MainWindow
     /// <summary>Algo ha fallado sin que nadie lo esperase: el documento sigue abierto, pero que no parezca que el botón no hace nada.</summary>
     internal void SayFailure(Exception e)
     {
-        try { SetStatus($"Eso no ha salido bien: {Reason.Of(e)} El documento sigue abierto.", Paleta.Bad); }
+        try { SetStatus($"Eso no ha salido bien: {Reason.Of(e)} El documento sigue abierto.", Paleta.Bad); OfferReport("Algo ha fallado. Puedes contarlo para que se arregle."); }
         catch (Exception) { }
     }
 

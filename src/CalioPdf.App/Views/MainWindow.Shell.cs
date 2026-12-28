@@ -137,6 +137,7 @@ public sealed partial class MainWindow
         MenuItem help = MenuGroup("Ay_uda", Item($"_Acerca de {Brand.Name}", "", () => _ = ShowAboutAsync()));
         if (CalioPdf.App.Windows.VirtualPrinter.Available) help.Items.Insert(0, Item($"Impresora «{Brand.Name}»…", "", () => _ = SetPrinterAsync()));
         // Encima de «Acerca de», que va siempre la última.
+        help.Items.Insert(help.Items.Count - 1, Item("_Sugerencias y fallos…", "", () => _ = ShowReportAsync()));
         foreach (Control item in UpdateItems()) help.Items.Insert(help.Items.Count - 1, item);
         menu.Items.Add(help);
         return new Border { Child = menu, BorderBrush = Paleta.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };

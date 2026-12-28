@@ -160,6 +160,7 @@ public sealed partial class MainWindow : Window
         SetupShell();
         Closing += OnClosing;
         WatchUpdates();
+        WatchCrash();
         PageView.Outlines = _prefs.ShowOutlines;
         SetTool(Tool.Select);
         UpdateChrome();

@@ -1,25 +1,22 @@
-name: Algo falla · Something is broken
-description: Un error al abrir, editar, guardar o firmar un PDF. Spanish or English.
-labels: [bug]
+name: Sugerencia o fallo · Suggestion or bug
+description: Algo que falla o que echas de menos. Spanish or English.
 body:
   - type: markdown
     attributes:
       value: |
         **No adjuntes un PDF con datos personales**: todo lo que pongas aquí es público. Si solo falla con un documento privado, cuéntalo sin adjuntarlo.
         *Do not attach a PDF with personal data: everything here is public.*
+
+        ¿Sin cuenta de GitHub? Escribe a **soporte@caliopdf.com** · *No GitHub account? Write to the same address.*
   - type: textarea
+    id: que
     attributes:
-      label: Qué hacías y qué ha pasado · What you did and what happened
-    validations:
-      required: true
-  - type: input
-    attributes:
-      label: Versión de Calio PDF y de Windows · Calio PDF and Windows version
-      description: "La de Calio PDF está en Ayuda › Acerca de."
+      label: Qué hacías y qué ha pasado, o qué echas de menos · What happened, or what you miss
     validations:
       required: true
   - type: textarea
+    id: detalles
     attributes:
-      label: errores.log
-      description: "Si existe, lo último de %LOCALAPPDATA%\\CalioPDF\\errores.log. Míralo antes: puede llevar el nombre de tus ficheros."
+      label: Versión y detalles · Version and details
+      description: "Desde Ayuda › Sugerencias y fallos… se rellena solo. Si no, la versión está en Ayuda › Acerca de."
       render: text

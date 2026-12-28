@@ -10,6 +10,8 @@ public static class Brand
     public const string Id = "CalioPDF";
     public const string Site = "https://caliopdf.com";
     public const string Source = "https://github.com/yonaesp/CalioPDF";
+    /// <summary>Adonde llegan las sugerencias y los informes de fallo. Es un reenvío: no hay buzón.</summary>
+    public const string Mail = "soporte@caliopdf.com";
     /// <summary>Su ficha en la Microsoft Store: apps.microsoft.com/detail/…</summary>
     public const string StoreId = "9PCQ2HDPR5WT";
 

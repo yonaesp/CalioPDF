@@ -15,7 +15,7 @@ En la carpeta `%LOCALAPPDATA%\CalioPDF`, solo para que el programa funcione:
 - tus ajustes, los últimos valores de cada herramienta (por ejemplo, tu nombre y tu dirección si haces un presupuesto) y la lista de documentos recientes;
 - las firmas manuscritas que guardes y las fuentes e idiomas que añadas;
 - una copia de los cambios sin guardar, para recuperarlos si el programa se cierra de golpe;
-- `errores.log`, con los fallos. No se envía: tú decides si lo compartes.
+- `errores.log`, con los fallos. No se envía nunca solo (mira «Sugerencias y fallos»).
 
 Si pones la impresora virtual, lo que imprimas en ella pasa por `%PROGRAMDATA%\CalioPDF` hasta que el programa lo abre.
 
@@ -42,10 +42,16 @@ Una vez al día, para mirar si hay una versión nueva, y cuando pides algo que l
 
 «Enviar por correo» abre tu programa de correo con el PDF adjunto. Lo envías tú.
 
+## Sugerencias y fallos
+
+Nada se manda solo. «Ayuda › Sugerencias y fallos…» te enseña un informe y abre tu programa de correo, o GitHub, con él ya escrito: lo completas y lo envías tú, o no. Lleva la versión del programa, la de Windows y, si algo ha fallado esa semana, la fecha, el tipo de error y las funciones del programa por las que pasó. No lleva tus documentos, sus nombres ni sus carpetas.
+
+Si escribes a soporte@caliopdf.com, Cloudflare reenvía el correo al buzón de quien hace el programa, en Gmail. Tu dirección y lo que cuentes se usan solo para contestarte y arreglar el fallo; puedes pedir que se borren. Lo que escribas en GitHub es público.
+
 ## La página web y las descargas
 
 [caliopdf.com](https://caliopdf.com) no pone cookies ni lleva analítica. El tráfico pasa por Cloudflare. El programa se descarga de GitHub, que tiene su propia [política de privacidad](https://docs.github.com/es/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## Preguntas y cambios
 
-Las preguntas, en [GitHub](https://github.com/yonaesp/CalioPDF/issues) (es un sitio público: no pongas datos personales). Si esta política cambia, el cambio quedará en el historial de este fichero.
+Las preguntas, a soporte@caliopdf.com o en [GitHub](https://github.com/yonaesp/CalioPDF/issues) (es un sitio público: no pongas datos personales). Si esta política cambia, el cambio quedará en el historial de este fichero.

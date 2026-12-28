@@ -19,6 +19,7 @@ if (args[0] == "sesion") return LongSession(args[1], int.Parse(args[2]));
 if (args[0] == "comparar") return CompareAll(args[1], args[2]);
 if (args[0] == "motivos") return Reasons(args[1]);
 if (args[0] == "versiones") return Versions(args.Length > 1);
+if (args[0] == "informe") return ReportTest();
 if (args[0] == "anotaciones") return BadNotes(args[1], args[2]);
 string input = args[0], output = args[1];
 string[] only = args.Length > 2 && !args[2].Contains('=') && args[2] != "todas" ? args[2].Split(',') : [];
@@ -89,8 +90,39 @@ return bad == 0 ? 0 : 1;
 
 // Provoca errores de verdad y mira que el motivo salga en castellano: lo inglés solo puede ir como detalle, entre paréntesis.
 // Uso: Herramientas motivos <carpeta con PDF>
-static // La versión nueva: qué se acepta de lo que contesta GitHub. Con «red» pregunta y descarga de verdad (servicio «build», que tiene red).
-int Versions(bool online)
+// El informe de fallo: nada del documento ni del equipo, y que quepa en una dirección.
+static int ReportTest()
+{
+    int bad = 0;
+    void Check(string what, bool good) { if (!good) bad++; Console.WriteLine($"{(good ? "bien   " : "FALLO  ")} {what}"); }
+    DateTime now = new(2026, 12, 28, 12, 0, 0);
+    string[] secret = ["Zutana", "Nómina", "12345678Z", "Users", "servidor", "secreto", ".pdf", ".cs", "Program Files"];
+    static Exception Real(Exception inner) { try { try { throw inner; } catch (Exception e) { throw new InvalidOperationException("No se abre «Nómina de Zutana.pdf»\n   en C:\\Users\\Zutana (secreto)\nSystem.secreto: 12345678Z", e); } } catch (Exception e) { return e; } }
+    string Entry(string when, string text) => $"[{when}] {text}\n\n";
+    string real = Real(new IOException(@"The process cannot access the file 'C:\Users\Zutana\Nómina 12345678Z.pdf'")).ToString();
+    foreach (var (what, text) in ((string, string)[])[("de verdad", real),
+        ("con ficheros y líneas", "System.IO.IOException: \\\\servidor\\Zutana\\Nómina.pdf\n   at CalioPdf.App.Views.MainWindow.<>c__DisplayClass3_0.<<SaveAsync>b__0>d.MoveNext() in C:\\Users\\Zutana\\x.cs:line 4\n--- End of stack trace from previous location ---\n   at System.IO.File.Open(String path)"),
+        ("en español", "System.IO.FileNotFoundException: No se encuentra «C:\\Program Files\\Nómina.pdf»\n   en System.IO.File.Open(String path) en C:\\Users\\Zutana\\y.cs:línea 5"),
+        ("un mensaje que imita una función", "System.Exception: x\n   at C:\\Users\\Zutana(secreto)\n   at Zutana's file(12345678Z.pdf)\n   at A.B()")])
+    {
+        string said = Report.LastFailure(Entry("2026-12-20 10:00:00", "System.Exception: viejo Zutana") + Entry("2026-12-28 10:00:00", text), now), sent = Report.Details(new Version(1, 0, 3), said);
+        string mail = Uri.UnescapeDataString(Report.Mail(sent)), issue = Uri.UnescapeDataString(Report.Issue(sent));
+        Check($"{what}: dice el error y dónde", said.Contains("Exception") && said.Split('\n').Any(l => l.StartsWith("  ", StringComparison.Ordinal) && l.EndsWith(')')));
+        string? leak = secret.FirstOrDefault(s => (sent + issue + mail).Contains(s, StringComparison.OrdinalIgnoreCase));
+        Check($"{what}: no se escapa nada" + (leak is null ? "" : $" («{leak}» en {said})"), leak is null);
+    }
+    Check("con dos fallos anidados, los dos tipos", Report.LastFailure(Entry("2026-12-28 10:00:00", real), now) is var two && two.Contains("InvalidOperationException") && two.Contains("IOException"));
+    Check("uno de hace un mes no se manda", Report.LastFailure(Entry("2026-11-20 10:00:00", real), now) == "");
+    foreach (string odd in (string[])["", "basura", "[2026-99-99 10:00:00] x", "[2026-12-28 10:00:00] ", "[2026-12-28 10:00:00] sin tipo\n   at"]) Check($"registro raro: «{odd.Split('\n')[0]}»", Report.LastFailure(odd, now) == "");
+    string huge = Report.LastFailure(Entry("2026-12-28 10:00:00", "System.Exception: x\n" + string.Concat(Enumerable.Range(0, 400).Select(i => $"   at CalioPdf.App.Views.MainWindow.<>c__DisplayClass{i}_0.<<UnaFunciónConUnNombreLarguísimo{i}Async>b__0>d.MoveNext()\n"))), now);
+    foreach (string address in (string[])[Report.Mail(Report.Details(new Version(1, 0, 3), huge)), Report.Issue(Report.Details(new Version(1, 0, 3), huge))])
+        Check($"uno enorme cabe: {address.Length} letras", address.Length is <= Report.Longest and > 1000 && Uri.TryCreate(address, UriKind.Absolute, out _) && address.Contains("1.0.3"));
+    Console.WriteLine(bad == 0 ? "bien    informe" : $"informe: {bad} fallos");
+    return bad == 0 ? 0 : 1;
+}
+
+// La versión nueva: qué se acepta de lo que contesta GitHub. Con «red» pregunta y descarga de verdad (servicio «build», que tiene red).
+static int Versions(bool online)
 {
     int bad = 0;
     if (online)
