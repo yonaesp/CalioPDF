@@ -14,6 +14,7 @@ public static partial class Reason
         while (e is AggregateException or TargetInvocationException && e.InnerException is { } inner) e = inner;
         if (IsOurs(e)) return e.Message;
         if (File(e) is { } file) return file;
+        if (e is RegexMatchTimeoutException) return "lleva un texto demasiado enrevesado para analizarlo.";
         if (e.Source!.StartsWith("KillerPdf", StringComparison.Ordinal)) return Engine(e.Message);
         return e is OutOfMemoryException ? "no queda memoria suficiente." : $"ha fallado algo por dentro (detalle: {Detail(e.Message)}).";
     }

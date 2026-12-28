@@ -81,14 +81,19 @@ public sealed partial class MainWindow
     private async Task OpenToolAsync(DocumentTool tool, IReadOnlyDictionary<string, string>? start = null)
     {
         if (_session is null && !tool.Creates || !await CommitAllAsync()) return;
+        DocumentSession? session = _session;
         FontResolver fonts = (await _editorReady).Fonts;
         if (tool.Fields.Count == 0 && !tool.Preview)
         {
             SetStatus("Trabajando…");
-            if (await RunToolAsync(tool, new Dictionary<string, string>(), text => Avalonia.Threading.Dispatcher.UIThread.Post(() => SetStatus(text)), CancellationToken.None) is { } problem) SetStatus($"No se pudo: {problem}", Paleta.Bad);
+            if (await RunToolAsync(tool, new Dictionary<string, string>(), text => Avalonia.Threading.Dispatcher.UIThread.Post(() => SetStatus(text)), CancellationToken.None, session) is { } problem) SetStatus($"No se pudo: {problem}", Paleta.Bad);
+            if (_afterTool is { } then) { _afterTool = null; await then(); }
             return;
         }
-        var form = new ToolForm(tool, _session, Math.Min(CurrentPage(), Math.Max(0, (_session?.PageCount ?? 1) - 1)), fonts, start ?? await StartValuesAsync(tool), (values, say, cancel) => RunToolAsync(tool, values, say, cancel), this);
+        IReadOnlyDictionary<string, string>? first = start ?? await StartValuesAsync(tool);
+        // Entretanto ha podido llegar otro documento: la herramienta se pidió para el de antes.
+        if (session != _session && !tool.Creates) return;
+        var form = new ToolForm(tool, _session, Math.Min(CurrentPage(), Math.Max(0, (_session?.PageCount ?? 1) - 1)), fonts, first, (values, say, cancel) => RunToolAsync(tool, values, say, cancel, session), this);
         Dialogs.Current = (form, form.OkButton);
         _toolForm = form;
         await form.ShowDialog(this);
@@ -121,11 +126,12 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Aplica una herramienta. Devuelve el motivo si no se ha podido, o null.</summary>
-    private async Task<string?> RunToolAsync(DocumentTool tool, IReadOnlyDictionary<string, string> values, Action<string> say, CancellationToken cancel)
+    private async Task<string?> RunToolAsync(DocumentTool tool, IReadOnlyDictionary<string, string> values, Action<string> say, CancellationToken cancel, DocumentSession? asked = null)
     {
-        DocumentSession? session = _session;
+        DocumentSession? session = _session, fresh = null;
         if (!tool.Creates)
         {
+            if (asked is not null && asked != session) return "El documento ha cambiado mientras tanto.";
             if (session is null) return "Abre antes un PDF.";
             // Convertir no cambia el documento: lo que hace falta es poder copiar.
             bool converts = tool.Group == "Convertir";
@@ -145,33 +151,34 @@ public sealed partial class MainWindow
                 SetStatus("Listo: la contraseña se pone al guardar el documento.", Paleta.Good);
                 return null;
             }
-            if (tool.Id == "desproteger" && session!.CanModify)
+            // Con lo que deja hacer el autor no basta: quitar sus límites pide su contraseña.
+            bool limited = tool.Id == "desproteger" && session!.CanModify && !(session.CanPrint && session.CanCopy);
+            if (tool.Id == "desproteger" && session!.CanModify && !limited)
             {
                 session.Protect(null);
                 _unprotectAccepted = true;
                 SetStatus("Al guardarlo quedará sin contraseña ni límites.", Paleta.Good);
                 return null;
             }
-            byte[] source = session?.Bytes ?? [];
+            byte[] source = limited && session!.FilePath is { } original && File.Exists(original) ? await File.ReadAllBytesAsync(original, cancel) : session?.Bytes ?? [];
             string name = session?.DisplayName ?? "";
             ToolInput Input(byte[] bytes, CancellationToken token, Action<string>? progress) => new(bytes, name, clean, fonts) { Cancel = token, Progress = progress };
             ToolResult result = await Task.Run(() => ToolCatalog.Run(tool, Input(source, cancel, say)), cancel);
             if (session != _session) return "El documento ha cambiado mientras tanto.";
             if (tool.Id == "desproteger" && result.Document is { } open)
             {
-                OpenTab(DocumentSession.Unsaved(open, name));
+                fresh = DocumentSession.Unsaved(open, name);
                 SetStatus("Abierta una copia sin contraseña. Guárdala con Ctrl+S.", Paleta.Good);
                 return null;
             }
             if (result.Document is { } made && (result.OpensNew || tool.Creates))
             {
-                OpenTab(DocumentSession.Unsaved(made, result.Title is { } title ? title + ".pdf" : tool.Creates ? $"{tool.Name}.pdf" : $"{Path.GetFileNameWithoutExtension(name)} ({tool.Name.ToLowerInvariant()}).pdf"), keep: true);
-                if (_tool is Tool.EditText or Tool.Organize) SetTool(Tool.Select);
+                fresh = DocumentSession.Unsaved(made, result.Title is { } title ? title + ".pdf" : tool.Creates ? $"{tool.Name}.pdf" : $"{Path.GetFileNameWithoutExtension(name)} ({tool.Name.ToLowerInvariant()}).pdf");
             }
             else if (result.Document is { } changed)
                 session!.Push(changed, new OtherChange(bytes => ToolCatalog.Run(tool, Input(bytes, CancellationToken.None, null)).Document ?? bytes) { MovesPages = tool.MovesPages });
             SetStatus(result.Message, result.Document is not null || result.Files.Count > 0 ? Paleta.Good : null);
-            if (result.Files.Count > 0) _afterTool = () => SaveFilesAsync(result.Files, result.Message);
+            if (result.Files.Count > 0) _afterTool = () => SavePartsAsync(tool.Creates ? null : session, result.Files, result.Message);
             LastReport = result.Report;
             if (result.Files.Count == 0 && result.Report.Count > 0) _afterTool = () => ShowRowsAsync(tool.Name, result.Report);
             return null;
@@ -179,11 +186,32 @@ public sealed partial class MainWindow
         catch (OperationCanceledException) { SetStatus("Cancelado."); return "Cancelado."; }
         catch (ToolError e) { return Reason.Sentence(e); }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is IOException or UnauthorizedAccessException or InvalidDataException) { return Reason.Sentence(e); }
-        finally { _editGate.Release(); }
+        finally
+        {
+            _editGate.Release();
+            // Con el formulario abierto no hay nada a medio escribir. Sin él, se espera a que no lo haya.
+            if (fresh is not null)
+            {
+                if (_toolForm is not null || _testing) OpenTab(fresh, keep: tool.Id != "desproteger"); else await ShowNewAsync(fresh);
+                if (_tool is Tool.EditText or Tool.Organize) SetTool(Tool.Select);
+            }
+        }
+    }
+
+    /// <summary>Los PDF que salen de un documento con contraseña llevan la suya, o se avisa de que irán sin ella.</summary>
+    private async Task SavePartsAsync(DocumentSession? session, IReadOnlyList<(string Name, byte[] Data)> files, string message)
+    {
+        static bool IsPdf(string name) => Path.GetExtension(name).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
+        if (session is not null && files.Any(f => IsPdf(f.Name)))
+        {
+            if (!await UnprotectedOutAsync(session, files.Count == 1 ? "lo que se guarda" : "cada parte")) { SetStatus("Sin guardar."); return; }
+            files = await Task.Run(() => files.Select(f => IsPdf(f.Name) ? (f.Name, session.Locked(f.Data)) : f).ToList());
+        }
+        await SaveFilesAsync(files, message);
     }
 
     /// <summary>Uno solo se guarda donde se diga; varios, en una carpeta. Nunca se pisa un fichero que ya esté.</summary>
-    private async Task<bool> SaveFilesAsync(IReadOnlyList<(string Name, byte[] Data)> files, string message)
+    private async Task<bool> SaveFilesAsync(IReadOnlyList<(string Name, byte[] Data)> files, string message, bool foreign = false)
     {
         string? folder = _testing ? _filesFolder : null;
         try
@@ -194,6 +222,7 @@ public sealed partial class MainWindow
                 var target = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Guardar", SuggestedFileName = files[0].Name, DefaultExtension = extension, ShowOverwritePrompt = true });
                 if (target?.TryGetLocalPath() is not { } path) { SetStatus("Sin guardar."); return false; }
                 await File.WriteAllBytesAsync(path, files[0].Data);
+                if (foreign) ForeignFile.Mark(path);
                 SetStatus($"{message} Guardado en {Path.GetFileName(path)}.", Paleta.Good);
                 return true;
             }
@@ -284,7 +313,7 @@ public sealed partial class MainWindow
             case "batchform": _ = RunBatchAsync(null, [new("comprimir", []), new("números", [])]); await Settle(800); return true;
             case "receive": Receive(arg.Split('|')); await Settle(2500); return true;
             case "side": ShowSide(Enum.Parse<Side>(arg)); await Settle(300); return true;
-            case "nav": await LoadNavAsync(); await Settle(200); log($"  marcadores: {string.Join(" | ", _nav.Bookmarks.Select(b => new string('>', b.Level) + b.Title + "→" + (b.PageIndex + 1)))} · adjuntos: {_nav.Files.Count} · capas: {_nav.Layers.Count} · enlaces: {_nav.Links.Sum(l => l.Value.Count)}"); return true;
+            case "nav": await LoadNavAsync(); await Settle(200); log($"  marcadores: {string.Join(" | ", _nav.Bookmarks.Select(b => new string('>', b.Level) + b.Title + "→" + (b.PageIndex + 1)))} · adjuntos: {(_nav.HasFiles ? ReadFiles(_session!).Count : 0)} · capas: {_nav.Layers.Count} · enlaces: {_nav.Links.Sum(l => l.Value.Count)}"); return true;
             case "bookmark": await AddBookmarkAsync(arg); await Settle(400); return true;
             case "gobookmark": GoToBookmark(int.Parse(arg)); await Settle(400); log($"  página {CurrentPage() + 1} · desplazamiento {_scroll.Offset.Y:0}"); return true;
             case "bookmarkmenu":

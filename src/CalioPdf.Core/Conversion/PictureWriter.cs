@@ -135,6 +135,7 @@ public static class PictureWriter
     {
         byte[] data = image.Jpeg ?? PageLayout.Png(image.Pixels!);
         if (data.Length < 3_000_000) return (data, image.Jpeg is not null);
+        using (var peek = SKCodec.Create(new SKMemoryStream(data))) if (peek is null || (long)peek.Info.Width * peek.Info.Height > 60_000_000) return (data, image.Jpeg is not null);
         using SKBitmap? big = SKBitmap.Decode(data);
         if (big is null) return (data, image.Jpeg is not null);
         bool clear = false;

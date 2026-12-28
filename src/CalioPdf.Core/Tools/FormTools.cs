@@ -64,7 +64,7 @@ public static class FormTools
     private static ToolResult Detect(ToolInput input)
     {
         int total = PdfDocumentInformation.Read(TextEditService.OpenDocument(input.Bytes)).PageCount;
-        byte[] made = FormService.Detect(input.Bytes, input.Pages(total).ToHashSet(), out int count);
+        byte[] made = FormService.Detect(input.Bytes, input.Pages(total).ToHashSet(), out int count, input.Cancel);
         return new ToolResult(count == 0 ? null : made, count == 0 ? "No se ha encontrado ningún hueco que rellenar. Puedes poner las casillas a mano con «Preparar formulario»."
             : $"{Many(count, "casilla puesta", "casillas puestas")}. Repásalas: puedes moverlas, cambiarlas o quitarlas.");
     }
@@ -102,8 +102,7 @@ public static class FormTools
     /// <summary>Un texto que empieza como una fórmula no puede ejecutarse al abrirlo en Excel.</summary>
     private static string Csv(string text)
     {
-        if (text.Length > 0 && "=+-@\t\r".Contains(text[0]) && FormService.ParseNumber(text) is null) text = "'" + text;
-        return text.AsSpan().IndexOfAny(";\"\r\n,") < 0 ? text : "\"" + text.Replace("\"", "\"\"") + "\"";
+        return Conversion.SheetWriter.Cell(text);
     }
 
     /// <summary>Las filas de un fichero de datos: por cada una, qué va en cada columna.</summary>
@@ -117,12 +116,34 @@ public static class FormTools
                 ".fdf" => [PdfDataRecordReader.FromFdf(data)],
                 ".xfdf" => [PdfDataRecordReader.FromXfdf(data)],
                 ".json" => Json(data),
-                ".xlsx" => PdfDataRecordReader.FromXlsx(data),
+                ".xlsx" => PdfDataRecordReader.FromXlsx(Sound(data)),
                 _ => CsvRows(data)
             };
             return rows.Count > 0 ? rows : throw new ToolError("el fichero no tiene ninguna fila de datos.");
         }
-        catch (Exception e) when (e is FormatException or JsonException or InvalidDataException or ArgumentException) { throw new ToolError($"no se entiende el fichero de datos: {Documents.Reason.Of(e)}"); }
+        catch (Exception e) when (e is FormatException or JsonException or InvalidDataException or ArgumentException or System.Xml.XmlException) { throw new ToolError($"no se entiende el fichero de datos: {Documents.Reason.Of(e)}"); }
+    }
+
+    /// <summary>Una hoja con una sola letra en la última columna vale por filas de 16.384 casillas: se cuenta antes de leerla.</summary>
+    private static byte[] Sound(byte[] data)
+    {
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(data));
+        foreach (var sheet in zip.Entries.Where(e => e.FullName.StartsWith("xl/worksheets/", StringComparison.OrdinalIgnoreCase) && e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
+        {
+            long rows = 0;
+            int widest = 0;
+            using Stream open = sheet.Open();
+            using var reader = System.Xml.XmlReader.Create(open, new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
+            while (reader.Read())
+            {
+                if (reader.NodeType != System.Xml.XmlNodeType.Element) continue;
+                if (reader.LocalName == "row") rows++;
+                else if (reader.LocalName == "c" && reader.GetAttribute("r") is { } place) widest = Math.Max(widest, place.TakeWhile(char.IsAsciiLetter).Take(4).Aggregate(0, (n, c) => n * 26 + (c & 31)));
+                if (widest > 5000) throw new InvalidDataException("tiene demasiadas columnas.");
+                if (rows * widest > 5_000_000) throw new InvalidDataException("tiene demasiadas filas: pártelo en varios.");
+            }
+        }
+        return data;
     }
 
     private static IReadOnlyList<IReadOnlyDictionary<string, string?>> Json(byte[] data)
@@ -148,8 +169,19 @@ public static class FormTools
             char c = text[i];
             if (quoted) { if (c != '"') cell.Append(c); else if (i + 1 < text.Length && text[i + 1] == '"') { cell.Append('"'); i++; } else quoted = false; }
             else if (c == '"' && cell.Length == 0) quoted = true;
-            else if (c == comma) { table[^1].Add(cell.ToString()); cell.Clear(); }
-            else if (c == '\n') { table[^1].Add(cell.ToString().TrimEnd('\r')); cell.Clear(); table.Add([]); }
+            else if (c == comma)
+            {
+                table[^1].Add(cell.ToString());
+                cell.Clear();
+                if (table[^1].Count > 5000) throw new InvalidDataException("tiene demasiadas columnas.");
+            }
+            else if (c == '\n')
+            {
+                table[^1].Add(cell.ToString().TrimEnd('\r'));
+                cell.Clear();
+                table.Add([]);
+                if (table.Count > 100_000 || (long)table.Count * table[0].Count > 5_000_000) throw new InvalidDataException("tiene demasiadas filas: pártelo en varios.");
+            }
             else cell.Append(c);
         }
         table[^1].Add(cell.ToString().TrimEnd('\r'));

@@ -18,7 +18,12 @@ public sealed class Preferences
 
     public Dictionary<OverlayKind, OverlaySpec> Defaults { get; set; } = [];
     public List<string> Recent { get; set; } = [];
+    /// <summary>El último tamaño de cada cosa que se añade, en puntos. El de un sello, respecto a lo que pide su texto.</summary>
+    public Dictionary<OverlayKind, double[]> Sizes { get; set; } = [];
     public List<SavedSignature> Signatures { get; set; } = [];
+    /// <summary>Los sellos propios: un texto, o el nombre de una imagen de <see cref="StampsFolder"/>.</summary>
+    public List<string> Stamps { get; set; } = [];
+    public static string StampsFolder => Path.Combine(Folder, "sellos");
     public string? LastCertificateFile { get; set; }
     public List<string> FavoriteFonts { get; set; } = [];
     public List<string> RecentFonts { get; set; } = [];
@@ -28,6 +33,10 @@ public sealed class Preferences
     public Dictionary<string, List<CalioPdf.Core.Tools.BatchStep>> Actions { get; set; } = [];
     /// <summary>En «Editar», los recuadros de todos los textos e imágenes. Sin ellos solo se marca lo que hay bajo el ratón.</summary>
     public bool ShowOutlines { get; set; } = true;
+    /// <summary>El marco, según hacia dónde se arrastra, como en AutoCAD. Si no, manda la tecla Ctrl.</summary>
+    public bool FrameByDirection { get; set; }
+    /// <summary>Elegir herramientas con una sola tecla: H, V, T…</summary>
+    public bool SingleKeys { get; set; } = true;
     public bool Night { get; set; }
     /// <summary>El panel derecho, abierto en las ventanas anchas.</summary>
     public bool ToolsPanel { get; set; } = true;
@@ -100,6 +109,14 @@ public sealed class Preferences
         OverlaySpec style = spec with { Text = "", Strokes = null, Path = null, Quads = null, Fill = spec.Kind == OverlayKind.Text ? null : spec.Fill };
         if (Defaults.TryGetValue(spec.Kind, out OverlaySpec? known) && known == style) return;
         Defaults[spec.Kind] = style;
+        Save();
+    }
+
+    public void RememberSize(OverlayKind kind, double width, double height)
+    {
+        double[] size = [Math.Round(width, 2), Math.Round(height, 2)];
+        if (Sizes.TryGetValue(kind, out double[]? known) && known.SequenceEqual(size)) return;
+        Sizes[kind] = size;
         Save();
     }
 

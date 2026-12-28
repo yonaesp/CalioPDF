@@ -21,6 +21,8 @@ public static class ArchiveTools
         var notes = new List<string>();
         if (made.Fonts > 0) notes.Add(made.Fonts == 1 ? "se ha metido dentro la fuente que faltaba" : $"se han metido dentro las {made.Fonts} fuentes que faltaban");
         if (made.Pictures.Count > 0) notes.Add(made.Pictures.Count == 1 ? $"la página {made.Pictures[0] + 1} va como imagen, con su texto detrás" : $"{made.Pictures.Count} páginas van como imagen, con su texto detrás");
+        if (made.Hidden > 0) notes.Add(made.Hidden == 1 ? "se ha quitado una anotación oculta o un fichero pegado" : $"se han quitado {made.Hidden} anotaciones ocultas o ficheros pegados");
+        if (made.Shown > 0) notes.Add(made.Shown == 1 ? "1 casilla que estaba oculta ahora se ve: mira que no diga nada que sobre" : $"{made.Shown} casillas que estaban ocultas ahora se ven: mira que no digan nada que sobre");
         if (made.Code) notes.Add("se ha quitado el código (JavaScript y acciones), que no se admite");
         if (made.Attachments > 0) notes.Add(made.Attachments == 1 ? "lleva 1 adjunto" : $"lleva {made.Attachments} adjuntos");
         return new ToolResult(null, $"PDF/A-{made.Part}b{(notes.Count > 0 ? ": " + string.Join("; ", notes) : "")}.") { Files = [($"{stem}-PDFA.pdf", made.Document)] };

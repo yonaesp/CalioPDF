@@ -26,6 +26,8 @@ public static partial class ToolCatalog
         {
             try
             {
+                // Rehacerlo lo dejaría sin contraseña ni límites, y sin avisar.
+                if (DocumentSession.IsProtected(input.Bytes)) throw new ToolError($"está protegido, y así no se puede: {Reason.Of(first)} Quítale antes la contraseña.");
                 using PdfiumDocument render = PdfiumDocument.Open(input.Bytes);
                 return tool.Run(input.With(DocumentRepair.Fix(DocumentRepair.DropDangling(render.SaveCopy(removeSecurity: true)))));
             }

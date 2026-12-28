@@ -167,11 +167,45 @@ public sealed record TextDelete(EditableBlock Block) : TextChange(Block)
     internal override TextChange WithoutFont() => this;
 }
 
+/// <summary>Varias cosas de una página llevadas a su sitio de una vez. <paramref name="Rest"/> hace lo mismo con los objetos añadidos.</summary>
+public sealed record GroupMove(int PageIndex, IReadOnlyList<Moved> Pieces, Func<byte[], byte[]>? Rest) : DocumentChange
+{
+    public byte[] Run(byte[] bytes)
+    {
+        if (Pieces.Count > 0) bytes = PageSurgeon.MoveAll(bytes, PageIndex, Pieces);
+        return Rest?.Invoke(bytes) ?? bytes;
+    }
+
+    internal override byte[] Repeat(byte[] bytes)
+    {
+        if (!Pieces.Any(p => p.Text is not null)) return Run(bytes);
+        // Los textos se vuelven a buscar: uno anterior puede haber cambiado de sitio o de letra.
+        IReadOnlyList<EditableBlock> blocks = TextEditService.GetBlocks(TextEditService.OpenDocument(bytes), PageIndex);
+        return (this with { Pieces = [.. Pieces.Select(p => p.Text is not { } old ? p : TextEditService.FindAgain(blocks, old) is { } now
+            ? new Moved(now, null, Affine.Fit(p.From, p.To) is var f && f.Map(now.Bounds.Left, now.Bounds.Bottom) is var a && f.Map(now.Bounds.Right, now.Bounds.Top) is var b ? new(a.X, a.Y, b.X, b.Y) : p.To)
+            : throw new NotSupportedException("otro cambio posterior depende de este texto."))] }).Run(bytes);
+    }
+
+    /// <summary>Dónde quedan las líneas de un texto del grupo.</summary>
+    internal static IEnumerable<PdfContentBounds> Landed(Moved piece)
+    {
+        Affine fit = Affine.Fit(piece.From, piece.To);
+        foreach (TextRow row in piece.Text!.Rows)
+        {
+            var (l, b) = fit.Map(row.Bounds.Left, row.Bounds.Bottom);
+            var (r, t) = fit.Map(row.Bounds.Right, row.Bounds.Top);
+            yield return new(l, b, r, t);
+        }
+    }
+}
+
 /// <summary>Los cambios que ha tenido un texto desde que se abrió el documento, y cómo era.</summary>
 public sealed record TextHistory
 {
     internal DocumentVersion Version { get; init; } = null!;
     internal IReadOnlyList<int> Chain { get; init; } = [];
+    /// <summary>De los cambios de varias cosas a la vez, cuáles son de este texto.</summary>
+    internal IReadOnlyDictionary<int, HashSet<Moved>> Shares { get; init; } = new Dictionary<int, HashSet<Moved>>();
     internal IReadOnlyList<PdfContentBounds> Zones { get; init; } = [];
     internal EditableBlock Current { get; init; } = null!;
     public string OriginalText { get; init; } = "";
@@ -186,8 +220,26 @@ public sealed record TextHistory
         var rows = block.Rows.Select(r => r.Bounds).ToList();
         var zones = new List<PdfContentBounds>(rows);
         var chain = new List<int>();
+        var shares = new Dictionary<int, HashSet<Moved>>();
         for (int i = version.Log.Count - 1; i >= 0; i--)
         {
+            if (version.Log[i] is GroupMove group && group.Before.PageIds[group.PageIndex] == page)
+            {
+                // De dónde venía cada uno se suma al acabar: si no, el que ha caído donde estaba su vecino se tomaría por él.
+                var origins = new List<PdfContentBounds>();
+                foreach (Moved piece in group.Pieces.Where(p => p.Text is not null))
+                {
+                    List<PdfContentBounds> landed = [.. GroupMove.Landed(piece)];
+                    if (rows.RemoveAll(r => landed.Any(a => TextChange.Near(a, r))) == 0) continue;
+                    if (!shares.TryGetValue(i, out HashSet<Moved>? own)) { shares[i] = own = new(ReferenceEqualityComparer.Instance); chain.Insert(0, i); }
+                    own.Add(piece);
+                    origins.AddRange(piece.Text!.Rows.Select(r => r.Bounds));
+                    zones.AddRange(landed);
+                    zones.AddRange(piece.Text.Rows.Select(r => r.Bounds));
+                }
+                rows.AddRange(origins);
+                continue;
+            }
             if (version.Log[i] is not TextChange change || change.Before.PageIds[change.Block.PageIndex] != page) continue;
             var (removed, added) = change.Rows;
             if (rows.RemoveAll(r => added.Any(a => TextChange.Near(a, r))) == 0) continue;
@@ -199,8 +251,8 @@ public sealed record TextHistory
         if (chain.Count == 0) return null;
         return new TextHistory
         {
-            Version = version, Chain = chain, Zones = zones, Current = block,
-            OriginalText = ((TextChange)version.Log[chain[0]]).Block.Text,
+            Version = version, Chain = chain, Shares = shares, Zones = zones, Current = block,
+            OriginalText = shares.TryGetValue(chain[0], out HashSet<Moved>? first) ? first.First().Text!.Text : ((TextChange)version.Log[chain[0]]).Block.Text,
             OriginalStyle = chain.Select(i => version.Log[i]).OfType<TextEdit>().FirstOrDefault()?.Style
         };
     }
@@ -215,8 +267,14 @@ public sealed record TextHistory
         {
             DocumentChange change = Version.Log[i];
             bool own = Chain.Contains(i);
-            if (own && !onlyFont) continue;
-            if (own) change = ((TextChange)change).WithoutFont();
+            // De un cambio de varias cosas se quita solo lo de este texto: las demás se quedan donde se pusieron. Y mover no cambia la letra.
+            if (own && change is GroupMove group)
+            {
+                if (!onlyFont && group.Pieces.Count == Shares[i].Count && group.Rest is null) continue;
+                if (!onlyFont) change = group with { Pieces = [.. group.Pieces.Where(p => !Shares[i].Contains(p))] };
+            }
+            else if (own && !onlyFont) continue;
+            else if (own) change = ((TextChange)change).WithoutFont();
             byte[] now = state.Bytes, bytes = change.Repeat(now);
             // Era solo un cambio de fuente: ya no hay nada que apuntar.
             if (ReferenceEquals(bytes, now)) continue;

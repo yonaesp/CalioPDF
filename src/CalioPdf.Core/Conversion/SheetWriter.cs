@@ -105,11 +105,22 @@ public static partial class SheetWriter
 
     // ───────────────────────── CSV ─────────────────────────
 
+    /// <summary>Un texto que empieza como una fórmula no puede ejecutarse al abrir el fichero en Excel. Va siempre entre comillas si lleva algo que otro
+    /// programa podría tomar por un separador: si no, la fórmula empezaría en la celda siguiente.</summary>
+    public static string Cell(string text, char separator = ';')
+    {
+        string start = text.TrimStart(' ', '\u00a0');
+        if (start.Length > 0 && "=+-@\t\r\n".Contains(start[0]) && Forms.FormService.ParseNumber(text) is null
+            // Un guion suelto o «-15 kg» no hacen nada: una fórmula que llame a algo lleva paréntesis, barra, admiración o corchete.
+            && !(start[0] is '+' or '-' && start.IndexOfAny(['(', '|', '!', '[', '=', '@']) < 0)) text = "'" + text;
+        return text.IndexOfAny([separator, ';', ',', '\t', '"', '\r', '\n']) < 0 ? text : "\"" + text.Replace("\"", "\"\"") + "\"";
+    }
+
     public static byte[] Csv(SheetBlock block, char separator)
     {
         var s = new StringBuilder();
         foreach (var row in block.Rows)
-            s.AppendJoin(separator, row.Select(c => c?.Text is not { Length: > 0 } t ? "" : t.IndexOfAny([separator, '"', '\n']) >= 0 ? $"\"{t.Replace("\"", "\"\"")}\"" : t)).Append("\r\n");
+            s.AppendJoin(separator, row.Select(c => Cell(c?.Text ?? "", separator))).Append("\r\n");
         // Con la marca del principio Excel lee bien los acentos.
         return [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(s.ToString())];
     }

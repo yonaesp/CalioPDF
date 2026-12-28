@@ -87,8 +87,10 @@ public sealed partial class MainWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
-        _scroll.ScrollChanged += (_, _) => { ScheduleVisibleWork(); UpdatePageLabel(); };
+        _scroll.ScrollChanged += (_, _) => { ScheduleVisibleWork(); UpdatePageLabel(); PlaceTextBar(); NoteView(); };
         _scroll.SizeChanged += (_, _) => { if (_fitWidth) ApplyZoom(FitZoom(), keepFit: true); ScheduleVisibleWork(); };
+        // Al pasar la ventana a otro monitor cambian los píxeles por DIP.
+        ScalingChanged += (_, _) => { foreach (PageView page in _pages) page.SetScale(_zoom * PointsToDip, RenderScaling); ShowPicked(); ScheduleVisibleWork(); };
         _scroll.AddHandler(PointerWheelChangedEvent, OnWheel, RoutingStrategies.Tunnel);
         _scroll.AddHandler(PointerPressedEvent, OnWorkspacePressed, RoutingStrategies.Tunnel);
         _scroll.AddHandler(PointerMovedEvent, OnWorkspaceMoved, RoutingStrategies.Tunnel);
@@ -96,7 +98,7 @@ public sealed partial class MainWindow : Window
 
         _welcome = BuildWelcome();
         SetupOrganizer();
-        var center = new Panel { Children = { _scroll, _organizer, _welcome, BuildSearchBar(), BuildLoupe(), _fullScreenHint } };
+        var center = new Panel { Children = { _scroll, _organizer, _welcome, BuildSearchBar(), BuildTextBar(), BuildLoupe(), _fullScreenHint } };
         _scroll.Focusable = true;
 
         _thumbs = new StackPanel { Spacing = 2, Margin = new Thickness(6) };
@@ -157,8 +159,11 @@ public sealed partial class MainWindow : Window
         Content = root;
 
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) => { if (e.Key is Key.LeftShift or Key.RightShift) EndPlacingMany(); FrameKey(e.Key, false); if (e.Key == Key.Space) ReleaseSpace(); }, RoutingStrategies.Tunnel);
         SetupShell();
         Closing += OnClosing;
+        // Al irse a otra ventana, soltar la tecla ya no llega aquí.
+        Deactivated += (_, _) => { ReleaseSpace(); EndPlacingMany(); };
         WatchUpdates();
         WatchCrash();
         PageView.Outlines = _prefs.ShowOutlines;
@@ -188,6 +193,9 @@ public sealed partial class MainWindow : Window
         if (gesture.Length > 0 && gesture != "Ctrl++" && gesture != "Ctrl+-")
         {
             try { item.InputGesture = KeyGesture.Parse(gesture); } catch (Exception) { }
+            // Avalonia lo escribe en inglés («Shift», «Delete»).
+            string shown = gesture.Replace("Shift", "Mayús").Replace("Left", "←").Replace("Right", "→").Replace("Delete", "Supr");
+            item.TemplateApplied += (_, e) => { if (e.NameScope.Find<Label>("PART_InputGestureText") is { } keys) keys.Text = shown; };
         }
         item.Click += (_, _) => action();
         return item;
@@ -252,7 +260,7 @@ public sealed partial class MainWindow : Window
         });
         foreach (var file in files)
         {
-            if (file.TryGetLocalPath() is { } path) LoadFile(path);
+            if (file.TryGetLocalPath() is { } path) await OpenFileAsync(path);
             else SetStatus("No se puede abrir un fichero que no está en el disco.", Paleta.Bad);
         }
     }
@@ -294,6 +302,15 @@ public sealed partial class MainWindow : Window
 
     private void SetSession(DocumentSession? session, DocTab? tab = null)
     {
+        // Lo elegido es del documento que se deja: en el nuevo tocaría lo que hubiera en el mismo sitio.
+        _groupTimer?.Stop();
+        _nudgeTimer?.Stop();
+        _nudge = default;
+        ClearGroup();
+        _viewsOf = null;
+        _view = null;
+        _viewsBack.Clear();
+        _viewsNext.Clear();
         _session = session;
         _items = [];
         _fields = [];
@@ -349,10 +366,11 @@ public sealed partial class MainWindow : Window
         for (int i = 0; i < session.PageCount; i++)
         {
             PageGeometry geometry = session.Render.GetGeometry(i);
-            var page = new PageView(i, geometry, _zoom * PointsToDip) { HorizontalAlignment = HorizontalAlignment.Center };
+            var page = new PageView(i, geometry, _zoom * PointsToDip, RenderScaling) { HorizontalAlignment = HorizontalAlignment.Center };
             page.PointerMoved += OnPagePointerMoved;
             page.PointerMoved += (_, e) => _ = MoveLoupeAsync(page, e);
             page.PointerExited += (_, _) => { if (_loupe is not null) _loupe.IsVisible = false; };
+            page.PointerExited += (_, _) => { if (_placing is not null && _drag is null && _vertices is null && page.Preview is not null) { page.Preview = null; page.Redraw(); } };
             page.PointerPressed += OnPagePointerPressed;
             page.PointerReleased += OnPagePointerReleased;
             page.PointerExited += (_, _) => { if (page.Hover is not null || page.HoverImage is not null) { page.Hover = null; page.HoverImage = null; page.Redraw(); } };
@@ -382,13 +400,14 @@ public sealed partial class MainWindow : Window
         {
             page.Blocks = null;
             page.Hover = null;
-            page.Images = [];
+            page.Images = page.Paths = [];
             page.ImagesLoaded = false;
             page.HoverImage = null;
             PageGeometry geometry = _session.Render.GetGeometry(page.PageIndex);
             if (geometry != page.Geometry) page.SetGeometry(geometry);
         }
-        if (_picked?.Image is not null) { _picked = null; ShowPicked(); UpdatePanel(); }
+        // Si lo que cambia es el propio grupo, él mismo se vuelve a buscar al acabar.
+        if (_picked?.Image is not null || _groupPage is not null && _groupWork.IsCompleted) { _picked = null; ClearGroup(); ShowPicked(); UpdatePanel(); }
         ClearTextSelection();
         _ = LoadOverlaysAsync();
         _ = LoadNavAsync();
@@ -401,9 +420,10 @@ public sealed partial class MainWindow : Window
 
     private async Task<bool> ConfirmDiscardAsync()
     {
-        if (_session is not { Dirty: true }) return true;
+        if (_session is not { Dirty: true } session) return true;
         string answer = await Dialogs.AskAsync(this, "Cambios sin guardar",
-            $"«{_session.DisplayName}» tiene cambios sin guardar. ¿Quieres guardarlos?", "Guardar", "No guardar", "Cancelar");
+            $"«{session.DisplayName}» tiene cambios sin guardar. ¿Quieres guardarlos?", "Guardar", "No guardar", "Cancelar");
+        if (session != _session) return false;
         if (answer == "Guardar") return await SaveAsync(false);
         return answer == "No guardar";
     }
@@ -417,8 +437,29 @@ public sealed partial class MainWindow : Window
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (_closingConfirmed || !_tabs.Any(t => t.Session.Dirty)) return;
+        bool writing = WritingOnPage || _filling is not null || _nudge != default || _groupTimer is { IsEnabled: true } || !_groupWork.IsCompleted || _editGate.CurrentCount == 0;
+        if (_closingConfirmed || !writing && !_tabs.Any(t => t.Session.Dirty)) return;
         e.Cancel = true;
+        if (_closingAsked) return;
+        _closingAsked = true;
+        try { await CloseAfterAskingAsync(writing); }
+        finally { _closingAsked = false; }
+    }
+
+    private bool _closingAsked;
+
+    private async Task CloseAfterAskingAsync(bool writing)
+    {
+        if (writing)
+        {
+            // Lo que se está escribiendo aún no es un cambio del documento: primero entra, y luego se pregunta si se guarda.
+            await SettledAsync();
+            if (!await CommitAllAsync() && !await YesAsync("Hay un texto sin aplicar", "Lo que estabas escribiendo no se ha podido poner en la página. Si cierras ahora, se pierde.", "Cerrar sin ese texto", "Seguir escribiendo")) { _installer = null; return; }
+            CloseEditor();
+            CloseOverlayText();
+            await _editGate.WaitAsync();
+            _editGate.Release();
+        }
         // De uno en uno, enseñando cada documento con cambios.
         foreach (DocTab tab in _tabs.Where(t => t.Session.Dirty).ToList())
         {
@@ -431,9 +472,10 @@ public sealed partial class MainWindow : Window
 
     private async Task<bool> SaveAsync(bool saveAs)
     {
-        if (_session is null) return false;
         if (!await CommitAllAsync() || !await ConfirmUnprotectAsync()) return false;
-        string? path = _session.FilePath;
+        // El que se guarda es el de ahora, aunque al cerrar el diálogo haya otro delante.
+        if (_session is not { } session) return false;
+        string? path = session.FilePath;
         if (saveAs || path is null)
         {
             var file = await StorageProvider.SaveFilePickerAsync(SaveOptions());
@@ -443,10 +485,14 @@ public sealed partial class MainWindow : Window
         }
         try
         {
-            bool clean = await Task.Run(() => _session.Save(path));
+            bool clean;
+            await _editGate.WaitAsync();
+            try { clean = await Task.Run(() => session.Save(path)); }
+            finally { _editGate.Release(); }
             SetStatus(clean
                 ? $"Guardado en {Path.GetFileName(path)} · reescrito limpio: el texto cambiado no queda dentro del fichero."
-                : $"Guardado en {Path.GetFileName(path)}" + (_session.IsSigned ? " · añadido al final para no romper las firmas." : "."), Paleta.Good);
+                : session.NotCleanBecause is { } why && why != DocumentSession.KeepsSignature ? $"Guardado en {Path.GetFileName(path)}, pero lo que has borrado o cambiado sigue dentro del fichero: no se ha podido rehacer limpio ({why})"
+                : $"Guardado en {Path.GetFileName(path)}" + (session.IsSigned ? " · añadido al final para no romper la firma: lo de antes sigue dentro del fichero." : "."), clean || session.NotCleanBecause is null ? Paleta.Good : session.NotCleanBecause == DocumentSession.KeepsSignature ? Paleta.Warn : Paleta.Bad);
             UpdateChrome();
             return true;
         }
@@ -470,12 +516,25 @@ public sealed partial class MainWindow : Window
     {
         if (_editorBox is not null) { CloseEditor(); return; }
         if (_textEditor is not null) { CloseOverlayText(); ShowPicked(); return; }
-        if (_session?.Undo() == true) SetStatus("Deshecho.");
+        CancelDrag();
+        _ = StepHistoryAsync(s => s.Undo(), "Deshecho.");
     }
 
     private void Redo()
     {
-        if (_session?.Redo() == true) SetStatus("Rehecho.");
+        CancelDrag();
+        _ = StepHistoryAsync(s => s.Redo(), "Rehecho.");
+    }
+
+    /// <summary>Deshacer espera al cambio que esté en marcha: si se adelantara, ese cambio volvería a poner lo deshecho.</summary>
+    private async Task StepHistoryAsync(Func<DocumentSession, bool> step, string done)
+    {
+        if (_session is not { } session) return;
+        if (_nudge != default || _groupPage is { } page && page.PicksShift != default) await FlushNudgesAsync();
+        if (_editGate.CurrentCount == 0) await _editGate.WaitAsync();
+        else _editGate.Wait();
+        try { if (session == _session && step(session)) SetStatus(done); }
+        finally { _editGate.Release(); }
     }
 
     private void UpdateChrome()
@@ -542,10 +601,11 @@ public sealed partial class MainWindow : Window
         zoom = Math.Clamp(zoom, 0.1, 6);
         double anchor = _scroll.Extent.Height > 0 ? (_scroll.Offset.Y + _scroll.Viewport.Height / 2) / _scroll.Extent.Height : 0;
         bool changed = Math.Abs(zoom - _zoom) > 0.0005;
+        if (changed && (_nudge != default || _groupTimer is { IsEnabled: true })) _ = FlushNudgesAsync();
         _zoom = zoom;
         if (changed && _editorBox is not null) CloseEditor();
         if (changed && _textEditor is not null) _ = CommitOverlayTextAsync();
-        foreach (PageView page in _pages) page.SetScale(_zoom * PointsToDip);
+        foreach (PageView page in _pages) page.SetScale(_zoom * PointsToDip, RenderScaling);
         ShowPicked();
         _syncingZoomBox = true;
         int index = keepFit ? ZoomSteps.Length + (_fitPage ? 1 : 0) : Array.FindIndex(ZoomSteps, z => Math.Abs(z - zoom) < 0.001);
@@ -651,7 +711,7 @@ public sealed partial class MainWindow : Window
                 foreach (PageView page in visible)
                 {
                     if (session != _session) break;
-                    double scale = page.Scale * renderScaling / PointsToDip; // píxeles por punto
+                    double scale = page.Scale * renderScaling; // píxeles por punto: Scale ya son DIP por punto
                     if (page.BitmapVersion == session.Version && Math.Abs(page.BitmapScale - scale) < 0.001) continue;
                     int version = session.Version;
                     PageBitmap bitmap;
@@ -684,7 +744,9 @@ public sealed partial class MainWindow : Window
                 page.Blocks = blocks;
                 IReadOnlyList<PageObject> images = await Task.Run(() => session.GetImages(page.PageIndex));
                 if (session != _session || version != session.Version) return;
-                page.Images = images;
+                IReadOnlyList<PageObject> paths = await Task.Run(() => session.GetPaths(page.PageIndex));
+                if (session != _session || version != session.Version) return;
+                (page.Images, page.Paths) = (images, paths);
                 page.ImagesLoaded = true;
             }
             catch (Exception e) when (e is not OutOfMemoryException)
@@ -709,6 +771,7 @@ public sealed partial class MainWindow : Window
         {
             page.Blocks ??= session.GetBlocks(page.PageIndex);
             page.Images = session.GetImages(page.PageIndex);
+            page.Paths = session.GetPaths(page.PageIndex);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -761,8 +824,10 @@ public sealed partial class MainWindow : Window
         StopPreparing();
         if (_filling is not null) _ = CommitFieldAsync();
         if (HasTextSelection) SetStatus("");
+        CancelDrag();
         ClearTextSelection();
-        if (_picked is not null) { _picked = null; ShowPicked(); }
+        ClearGroup();
+        if (_picked is not null) { _ = FlushNudgeAsync(); _picked = null; ShowPicked(); }
         bool wasOrganizing = _tool == Tool.Organize;
         _tool = tool;
         RefreshNight();
@@ -786,7 +851,7 @@ public sealed partial class MainWindow : Window
 
     private void OnWorkspacePressed(object? sender, PointerPressedEventArgs e)
     {
-        if (_tool == Tool.Hand && e.GetCurrentPoint(_scroll).Properties.IsLeftButtonPressed)
+        if ((_tool == Tool.Hand || _spaceHand) && e.GetCurrentPoint(_scroll).Properties.IsLeftButtonPressed)
         {
             _panStart = e.GetPosition(_scroll);
             _panOffset = _scroll.Offset;
@@ -829,6 +894,7 @@ public sealed partial class MainWindow : Window
     {
         _status.Text = text;
         _status.Foreground = brush ?? Paleta.TextMuted;
+        if (_placingHint is { } hint && _placing is not null) hint.Text = text;
     }
 
     private async Task ShowAboutAsync()
@@ -847,6 +913,7 @@ public sealed partial class MainWindow : Window
     {
         bool ctrl = (e.KeyModifiers & KeyModifiers.Control) != 0;
         bool shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
+        FrameKey(e.Key, true);
         if (_editorBox is not null && _editorBox.IsKeyboardFocusWithin)
         {
             if (e.Key == Key.Escape) { CloseEditor(); SetStatus("Edición cancelada."); e.Handled = true; }
@@ -869,12 +936,18 @@ public sealed partial class MainWindow : Window
         if (_toolsView.IsVisible && e.Key == Key.Escape) { HideTools(); e.Handled = true; return; }
         // Escribiendo en el panel o en el buscador, las teclas sueltas y Ctrl+C/V/Z son de ese cuadro.
         bool typing = FocusManager?.GetFocusedElement() is TextBox;
-        if (typing && !(ctrl && e.Key is Key.S or Key.O or Key.P or Key.F)) return;
+        if (typing && !(ctrl && e.Key is Key.S or Key.O or Key.P or Key.F || e.Key == Key.F1)) return;
         if (ctrl && e.Key == Key.Tab) { StepTab(shift ? -1 : 1); e.Handled = true; return; }
+        if (e.Key == Key.F1) { ShowGuide(); e.Handled = true; return; }
         if (e.Key == Key.F11 || e.Key == Key.Escape && _beforeFullScreen is not null) { ToggleFullScreen(); e.Handled = true; return; }
         if (_beforeFullScreen is not null && !ctrl && FullScreenKey(e.Key)) { e.Handled = true; return; }
         if (_tool == Tool.Organize && _session is not null && OrganizeKey(e.Key, ctrl)) { e.Handled = true; return; }
+        // Con el foco en un botón del panel, el cuadro de la página sigue abierto.
+        if (WritingOnPage && !ctrl && e.Key == Key.Escape) { Undo(); SetStatus("Cancelado."); e.Handled = true; return; }
+        // Alt y las flechas vuelven a la vista de antes, aunque haya algo elegido.
+        if (e.KeyModifiers == KeyModifiers.Alt && e.Key is Key.Left or Key.Right && _session is not null && _tool != Tool.Organize) { StepView(e.Key == Key.Left); e.Handled = true; return; }
         if (_tool != Tool.Organize && _session is not null && ObjectKey(e.Key, ctrl, shift)) { e.Handled = true; return; }
+        if (ShortcutKey(e.Key, e.KeyModifiers)) { e.Handled = true; return; }
         if (!ctrl)
         {
             if (e.Key == Key.F4) { ToggleSide(); e.Handled = true; }
@@ -891,6 +964,7 @@ public sealed partial class MainWindow : Window
             case Key.F: ShowSearch(); break;
             case Key.H: ShowReplace(true); break;
             case Key.C when HasTextSelection: _ = CopySelectionAsync(); break;
+            case Key.A when _tool == Tool.EditText && _pages.Count > 0: PickAll(); break;
             case Key.A when _pages.Count > 0: SetTool(Tool.Select); _ = SelectPageTextAsync(_pages[CurrentPage()]); break;
             case Key.Z: if (shift) Redo(); else Undo(); break;
             case Key.Y: Redo(); break;
@@ -901,6 +975,7 @@ public sealed partial class MainWindow : Window
             case Key.D0 or Key.NumPad0: FitTo(wholePage: true); break;
             case Key.G: FocusPageBox(); break;
             case Key.T: ShowTools(); break;
+            case Key.K: _ = ShowPreferencesAsync(); break;
             case Key.B: _ = AddBookmarkAsync(); break;
             default: return;
         }

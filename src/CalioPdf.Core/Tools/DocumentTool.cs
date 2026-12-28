@@ -87,6 +87,8 @@ public sealed record ToolResult(byte[]? Document, string Message)
     public IReadOnlyList<(string Name, string Value)> Report { get; init; } = [];
     /// <summary>El nombre del documento que se abre, sin extensión.</summary>
     public string? Title { get; init; }
+    /// <summary>No había nada que hacer. En un lote se avisa: quien tacha datos tiene que saber que ese fichero sale igual.</summary>
+    public bool NothingDone { get; init; }
     public static ToolResult Of(byte[] document, string message) => new(document, message);
 }
 

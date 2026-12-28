@@ -22,10 +22,10 @@ public sealed partial class MainWindow
 {
     private enum Side { Pages, Bookmarks, Files, Layers }
 
-    private sealed record NavInfo(IReadOnlyList<PdfBookmarkOutlineItem> Bookmarks, IReadOnlyList<PdfAttachmentInfo> Files, IReadOnlyList<PdfOptionalContentGroupInfo> Layers,
+    private sealed record NavInfo(IReadOnlyList<PdfBookmarkOutlineItem> Bookmarks, bool HasFiles, IReadOnlyList<PdfOptionalContentGroupInfo> Layers,
         IReadOnlyDictionary<int, IReadOnlyList<PdfLinkInfo>> Links)
     {
-        public static readonly NavInfo Empty = new([], [], [], new Dictionary<int, IReadOnlyList<PdfLinkInfo>>());
+        public static readonly NavInfo Empty = new([], false, [], new Dictionary<int, IReadOnlyList<PdfLinkInfo>>());
     }
 
     private Side _side = Side.Pages;
@@ -66,7 +66,7 @@ public sealed partial class MainWindow
 
     private void RefreshSide()
     {
-        if (_side == Side.Files && _nav.Files.Count == 0 || _side == Side.Layers && _nav.Layers.Count == 0) _side = Side.Pages;
+        if (_side == Side.Files && !_nav.HasFiles || _side == Side.Layers && _nav.Layers.Count == 0) _side = Side.Pages;
         _sideTabs.Children.Clear();
         void Tab(Side side, string icon, string tip)
         {
@@ -76,7 +76,7 @@ public sealed partial class MainWindow
         }
         Tab(Side.Pages, Icons.Pages, "Miniaturas de página");
         Tab(Side.Bookmarks, Icons.Bookmark, "Marcadores");
-        if (_nav.Files.Count > 0) Tab(Side.Files, Icons.Attach, "Ficheros adjuntos");
+        if (_nav.HasFiles) Tab(Side.Files, Icons.Attach, "Ficheros adjuntos");
         if (_nav.Layers.Count > 0) Tab(Side.Layers, Icons.Layers, "Capas");
         _leftPanel.Width = _side == Side.Pages ? 168 : 264;
         _thumbScroll.IsVisible = _side == Side.Pages;
@@ -129,7 +129,7 @@ public sealed partial class MainWindow
             if (Try(() => new PdfLinkReader(document), null!) is { } reader)
                 for (int p = 0; p < session.PageCount; p++)
                     if (Try(() => reader.ReadPage(p), []) is { Count: > 0 } found) links[p] = found;
-            return new NavInfo(Try(() => InfoTools.ReadBookmarks(document), []), Try(() => PdfAttachmentReader.Read(document), []), Try(() => PdfOptionalContentReader.Read(document).Groups, []), links);
+            return new NavInfo(Try(() => InfoTools.ReadBookmarks(document), []), Try(() => InfoTools.HasAttachments(document), false), Try(() => PdfOptionalContentReader.Read(document).Groups, []), links);
         }
     }
 
@@ -294,13 +294,34 @@ public sealed partial class MainWindow
 
     // ───────────────────────── Adjuntos ─────────────────────────
 
-    private void BuildFiles()
+    /// <summary>Los ficheros que lleva dentro. Se descomprimen al pedirlos y no al abrir el documento: pueden ocupar muchísimo.</summary>
+    private static IReadOnlyList<PdfAttachmentInfo> ReadFiles(DocumentSession session)
     {
+        lock (session.EngineLock)
+            try { return PdfAttachmentReader.Read(session.Engine); }
+            catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return []; }
+    }
+
+    private async void BuildFiles()
+    {
+        if (_session is not { } session) return;
+        int version = session.Version;
+        var reading = new Border { Padding = new Thickness(12, 4), Child = Muted("Leyendo…") };
+        _sideContent.Children.Add(reading);
+        IReadOnlyList<PdfAttachmentInfo> files;
+        try { files = await Task.Run(() => ReadFiles(session)); }
+        catch (Exception e) when (e is ObjectDisposedException or OutOfMemoryException) { files = []; }
+        // Mientras tanto se ha podido cambiar de panel, de documento o de versión.
+        if (session != _session || version != session.Version || _side != Side.Files || !_sideContent.Children.Contains(reading)) return;
+        _sideContent.Children.Clear();
+        if (files.Count == 0) { _sideContent.Children.Add(new Border { Padding = new Thickness(12, 4), Child = Muted("No se pueden leer los ficheros adjuntos.") }); return; }
         var list = new StackPanel { Spacing = 2, Margin = new Thickness(8, 0) };
-        foreach (PdfAttachmentInfo file in _nav.Files)
+        foreach (PdfAttachmentInfo file in files)
         {
             PdfAttachmentInfo own = file;
-            var save = ToolButton(Icons.Save, "Guardar en el disco", () => _ = SaveFilesAsync([(SafeName(own.FileName), own.Data.ToArray())], "Adjunto guardado."));
+            // El nombre lo pone quien hizo el PDF: sin letras que se lean al revés ni rutas.
+            string named = ForeignFile.SafeName(own.FileName);
+            var save = ToolButton(Icons.Save, "Guardar en el disco", () => _ = SaveForeignAsync(own.FileName, own.Data.ToArray()));
             var row = new DockPanel { Children = { Docked(save, Dock.Right) } };
             if (_session is { CanModify: true })
                 row.Children.Add(Docked(ToolButton(Icons.Trash, "Quitar del documento", () => _ = RemoveFileAsync(own)), Dock.Right));
@@ -309,30 +330,30 @@ public sealed partial class MainWindow
                 VerticalAlignment = VerticalAlignment.Center,
                 Children =
                 {
-                    new Label { Text = own.FileName, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis },
+                    new Label { Text = named, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis },
                     new Label { Text = own.Data.Length > 1 << 20 ? $"{own.Data.Length / 1048576.0:0.0} MB" : $"{Math.Max(1, own.Data.Length / 1024.0):0} KB", FontSize = 11, Foreground = Paleta.TextMuted }
                 }
             });
-            ToolTip.SetTip(row, own.Description is { Length: > 0 } note ? $"{own.FileName}\n{note}" : own.FileName);
+            ToolTip.SetTip(row, own.Description is { Length: > 0 } note ? $"{named}\n{note}" : named);
             row.DoubleTapped += (_, _) =>
             {
                 // Un PDF adjunto se abre aquí mismo. Lo demás se guarda: un adjunto puede ser un programa.
                 if (Path.GetExtension(own.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-                    try { OpenTab(DocumentSession.Unsaved(own.Data.ToArray(), own.FileName), keep: true); }
+                    try { _ = ShowNewAsync(DocumentSession.Unsaved(own.Data.ToArray(), named)); }
                     catch (Exception e) when (e is InvalidDataException or NotSupportedException or IOException) { SetStatus("No se puede abrir ese adjunto.", Paleta.Bad); }
-                else _ = SaveFilesAsync([(SafeName(own.FileName), own.Data.ToArray())], "Adjunto guardado.");
+                else _ = SaveForeignAsync(own.FileName, own.Data.ToArray());
             };
             list.Children.Add(row);
         }
         _sideContent.Children.Add(new ScrollViewer { Content = list });
     }
 
-    /// <summary>El nombre lo pone quien hizo el PDF: sin carpetas ni signos que Windows no admita.</summary>
-    private static string SafeName(string name)
+    /// <summary>Guarda fuera un fichero que venía dentro del PDF. Si es de los que se ejecutan, se avisa antes.</summary>
+    private async Task SaveForeignAsync(string named, byte[] data)
     {
-        string only = name.Replace('\\', '/').Split('/')[^1];
-        only = string.Concat(only.Select(c => c < 32 || "<>:\"|?*".Contains(c) ? '_' : c)).TrimEnd('.', ' ');
-        return only.Length == 0 ? "adjunto" : only;
+        string name = ForeignFile.SafeName(named);
+        if (ForeignFile.CanRun(name) && !await YesAsync("Este adjunto puede ser peligroso", $"«{name}» puede ejecutar cosas en tu ordenador al abrirlo. Guárdalo solo si sabes quién lo manda y lo esperabas.", "Guardarlo de todas formas", "Cancelar")) { SetStatus("Sin guardar."); return; }
+        await SaveFilesAsync([(name, data)], "Adjunto guardado.", foreign: true);
     }
 
     private async Task RemoveFileAsync(PdfAttachmentInfo file)
@@ -393,7 +414,10 @@ public sealed partial class MainWindow
         string site = uri.Scheme == "mailto" ? uri.OriginalString : uri.Host;
         if (!_trustedSites.Contains(site))
         {
-            if (await Dialogs.AskAsync(this, "Abrir un enlace", $"Se va a abrir fuera del programa:\n\n{uri.OriginalString}", "Abrir", "Cancelar") != "Abrir") return;
+            // El sitio de verdad, aparte: con «https://banco.es», una arroba y «otro.com», se va a otro.com.
+            string where = uri.Scheme == "mailto" ? "" : $"Sitio: {uri.IdnHost}\n\n", whole = uri.AbsoluteUri is { Length: > 400 } far ? far[..400] + "…" : uri.AbsoluteUri;
+            string odd = uri.Scheme != "mailto" && uri.UserInfo.Length > 0 ? "\n\nCuidado: la dirección está escrita para que parezca de otro sitio." : "";
+            if (await Dialogs.AskAsync(this, "Abrir un enlace", $"Se va a abrir fuera del programa:\n\n{where}{whole}{odd}", "Abrir", "Cancelar") != "Abrir") return;
             _trustedSites.Add(site);
         }
         if (_testing) { SetStatus($"Se abriría {uri}"); return; }

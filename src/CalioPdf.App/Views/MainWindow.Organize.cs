@@ -17,7 +17,8 @@ namespace CalioPdf.App.Views;
 public sealed partial class MainWindow
 {
     private IReadOnlyCollection<int>? _selectAfterChange;
-    private bool _signedPagesAccepted;
+    /// <summary>El documento firmado que ya se ha dicho que se quiere cambiar. En otro se vuelve a preguntar.</summary>
+    private DocumentSession? _signedAccepted;
     private bool _organizerThumbsRunning;
     private bool _organizerThumbsAgain;
 
@@ -131,12 +132,12 @@ public sealed partial class MainWindow
     {
         DocumentSession? session = _session;
         if (session is null) return false;
-        if (session.IsSigned && !_signedPagesAccepted)
+        if (session.IsSigned && _signedAccepted != session)
         {
             string answer = await Dialogs.AskAsync(this, "Documento firmado",
                 "Este PDF lleva firma digital. Si cambias sus páginas, la firma deja de valer. ¿Seguir?", "Seguir", "Cancelar");
             if (answer != "Seguir") return false;
-            _signedPagesAccepted = true;
+            _signedAccepted = session;
         }
         if (!session.CanModify) { SetStatus(LockedMessage, Paleta.Bad); return false; }
         SetStatus("Trabajando…");
@@ -226,18 +227,18 @@ public sealed partial class MainWindow
     private async Task ExtractAsync(IReadOnlyList<int> pages)
     {
         if (_session is null) { SetStatus("Abre antes un PDF."); return; }
-        if (!await CommitAllAsync()) return;
+        if (!await CommitAllAsync() || _session is null || !await UnprotectedOutAsync(_session, "lo que se extrae")) return;
         if (await PickSaveAsync(pages.Count == 1 ? "Extraer la página a un PDF nuevo" : "Extraer páginas a un PDF nuevo",
                 $"{Path.GetFileNameWithoutExtension(_session.DisplayName)}_{PageRange(pages)}.pdf", ("Documento PDF", "pdf")) is { } path) await ExtractToAsync(pages, path);
     }
 
     private async Task<bool> ExtractToAsync(IReadOnlyList<int> pages, string path)
     {
-        if (_session is null) return false;
-        byte[] source = _session.Bytes;
+        if (_session is not { } session) return false;
+        byte[] source = session.Bytes;
         try
         {
-            byte[] extracted = await Task.Run(() => PageOperations.Extract(source, pages));
+            byte[] extracted = await Task.Run(() => session.Locked(PageOperations.Extract(source, pages)));
             await File.WriteAllBytesAsync(path, extracted);
             SetStatus($"{Plural(pages.Count, "página extraída", "páginas extraídas")} a {Path.GetFileName(path)}.", Paleta.Good);
             return true;
@@ -256,7 +257,7 @@ public sealed partial class MainWindow
         if (pages < 2) { SetStatus("Un PDF de una página no se puede dividir."); return; }
         int? every = await Dialogs.AskNumberAsync(this, "Dividir el documento",
             $"El documento tiene {pages} páginas. ¿Cuántas páginas quieres en cada parte?", 1, pages - 1, Math.Max(1, pages / 2));
-        if (every is null) return;
+        if (every is null || _session is null || !await UnprotectedOutAsync(_session, "cada parte")) return;
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Carpeta para las partes", AllowMultiple = false });
         if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } folder) return;
         await SplitToAsync(every.Value, folder);
@@ -264,14 +265,19 @@ public sealed partial class MainWindow
 
     private async Task<bool> SplitToAsync(int every, string folder)
     {
-        if (_session is null) return false;
-        byte[] source = _session.Bytes;
-        string stem = Path.GetFileNameWithoutExtension(_session.DisplayName);
+        if (_session is not { } session) return false;
+        byte[] source = session.Bytes;
+        string stem = Path.GetFileNameWithoutExtension(session.DisplayName);
         try
         {
             var parts = await Task.Run(() => PageOperations.SplitEvery(source, every));
+            // Sin pisar lo que haya: en la carpeta puede haber partes de otra vez, y solo se ha elegido la carpeta.
             for (int i = 0; i < parts.Count; i++)
-                await File.WriteAllBytesAsync(Path.Combine(folder, $"{stem}_parte{i + 1}.pdf"), parts[i].Bytes);
+            {
+                byte[] part = parts[i].Bytes;
+                string to = Free(Path.Combine(folder, $"{stem}_parte{i + 1}.pdf"));
+                await Task.Run(() => File.WriteAllBytes(to, session.Locked(part)));
+            }
             SetStatus($"Dividido en {parts.Count} partes de hasta {every} páginas, en {folder}.", Paleta.Good);
             return true;
         }
@@ -306,9 +312,9 @@ public sealed partial class MainWindow
                 foreach (string p in paths) data.Add(DocumentSession.Readable(await File.ReadAllBytesAsync(p)));
                 return PageOperations.Combine(data);
             });
-            CloseEditor();
-            OpenTab(DocumentSession.Unsaved(combined, "Combinado.pdf"));
-            SetStatus($"Combinados {paths.Count} archivos ({_session!.PageCount} páginas). Guárdalo con Ctrl+S.", Paleta.Good);
+            DocumentSession made = DocumentSession.Unsaved(combined, "Combinado.pdf");
+            await ShowNewAsync(made);
+            SetStatus($"Combinados {paths.Count} archivos ({made.PageCount} páginas). Guárdalo con Ctrl+S.", Paleta.Good);
             return true;
         }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is IOException or UnauthorizedAccessException)

@@ -84,6 +84,7 @@ public static partial class TextReaders
     public static Grid Table(IReadOnlyList<string[]> rows, double size, bool header = true)
     {
         int columns = rows.Max(r => r.Length);
+        if ((long)columns * rows.Count > 2_000_000 || columns > 2000) throw new NotSupportedException("la tabla es demasiado grande para pasarla a PDF.");
         bool[] numeric = [.. Enumerable.Range(0, columns).Select(c => rows.Skip(header ? 1 : 0).Select(r => c < r.Length ? r[c].Trim() : "").Where(v => v.Length > 0).Take(200).ToList() is { Count: > 0 } v && v.All(x => Number().IsMatch(x)))];
         return new Grid([.. rows.Select((r, n) => new GridRow([.. Enumerable.Range(0, columns).Select(c =>
             new GridCell([new Words(c < r.Length ? r[c] : "") { Size = size, After = 0, Align = numeric[c] ? TextAlign.Right : TextAlign.Left }]))]) { Fill = header && n == 0 ? "#E8ECF2" : n % 2 == 0 ? "#F8F9FB" : null })])
@@ -104,6 +105,7 @@ public static partial class TextReaders
 
     private static void Add(Markdig.Syntax.Block block, double indent, List<Block> to, string? folder, double width, string? bar)
     {
+        Limits.Deep();
         switch (block)
         {
             case HeadingBlock h: to.Add(new Words(Inline(h.Inline)) { Heading = Math.Clamp(h.Level, 1, 6), Indent = indent, Bar = bar }); break;
@@ -162,7 +164,8 @@ public static partial class TextReaders
         try
         {
             string path = Path.GetFullPath(Path.Combine(folder, Uri.UnescapeDataString(url).Replace('/', Path.DirectorySeparatorChar)));
-            if (!File.Exists(path)) return null;
+            // Una dirección a otro equipo (\\servidor\…) haría que Windows se identificase allí con la cuenta del usuario.
+            if (!string.Equals(Path.GetPathRoot(path), Path.GetPathRoot(Path.GetFullPath(folder)), StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) return null;
             PageImage image = PictureReader.Read(File.ReadAllBytes(path))[0];
             double k = 72 / (image.Dpi > 0 ? image.Dpi : 96), w = Math.Min(width, image.Width * k);
             return new Picture(image.Image, w, w * image.Height / image.Width) { After = 8, Alt = link.FirstChild?.ToString() is { Length: > 0 } alt ? alt : "Imagen" };
@@ -178,6 +181,7 @@ public static partial class TextReaders
 
         void Walk(ContainerInline inside, Run style)
         {
+            Limits.Deep();
             foreach (Inline i in inside)
                 switch (i)
                 {

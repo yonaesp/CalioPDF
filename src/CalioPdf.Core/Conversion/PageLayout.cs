@@ -46,7 +46,7 @@ public sealed record FlowPage(int Index, double Width, double Height, IReadOnlyL
 /// <summary>Entiende la página para convertirla: párrafos, columnas, tablas, imágenes y dibujos. Es la base de Word, Excel, PowerPoint, HTML…</summary>
 public static partial class PageLayout
 {
-    public static FlowPage Read(PdfDocument document, PdfiumDocument render, int page)
+    public static FlowPage Read(PdfDocument document, PdfiumDocument render, int page, CancellationToken cancel = default)
     {
         PageGeometry g = render.GetGeometry(page);
         PageBitmap? picture = null;
@@ -54,6 +54,7 @@ public static partial class PageLayout
         var items = new List<FlowItem>();
         var (across, down, color, boxes) = PageRules.Visible(render, page);
         List<FlowText> texts = Texts(document, render, page, g, Picture, across.ConvertAll(a => (a.X0 - g.CropLeft, a.X1 - g.CropLeft, a.Y - g.CropBottom)));
+        cancel.ThrowIfCancellationRequested();
         List<FlowImage> images = Images(render, page, g, texts, Picture);
         for (int i = 0; i < images.Count; i++)
         {
@@ -68,6 +69,7 @@ public static partial class PageLayout
             foreach (FlowImage i in images.ToArray())
                 if ((i.Box.Left + i.Box.Right) / 2 is var x && (i.Box.Top + i.Box.Bottom) / 2 is var y && x > cell.Left && x < cell.Right && y > cell.Bottom && y < cell.Top && i.Box.Width < cell.Width * 1.05 && i.Box.Height < cell.Height * 1.05) { images.Remove(i); yield return i; }
         }
+        cancel.ThrowIfCancellationRequested();
         List<FlowTable> tables = Tables(across, down, texts, g, Picture, color, Photos);
         // Un recuadro con fondo o con marco y texto dentro (un aviso, un trozo de código): una tabla de una celda.
         foreach (var (at, fill, framed) in boxes.OrderByDescending(b => b.Box.Width * b.Box.Height))
@@ -79,6 +81,7 @@ public static partial class PageLayout
             string? paper = Paper(Picture(), box, g);
             tables.Add(new FlowTable(box, [box.Left, box.Right], [box.Top, box.Bottom], [new FlowCell(0, 0, 1, 1, Order([.. inside.Select(t => Plain(t, paper)), .. Photos(box)], 1), paper)], framed ? TableLines.Grid : TableLines.None, color));
         }
+        cancel.ThrowIfCancellationRequested();
         bool Taken(PdfContentBounds b) => tables.Any(t => Covered(b, t.Box) > 0.6);
         items.AddRange(tables);
         items.AddRange(images);
@@ -297,6 +300,8 @@ public static partial class PageLayout
     /// <summary>Junta en un párrafo las líneas sueltas que claramente siguen: misma letra, mismo margen y la anterior llega hasta el borde.</summary>
     private static List<FlowText> Paragraphs(List<FlowText> texts, List<(double X0, double X1, double Y)> across)
     {
+        // Una página con decenas de miles de textos sueltos es un plano, o algo peor: no hay párrafos que juntar.
+        if (texts.Count > 8000) return [.. texts];
         var joined = new List<FlowText>();
         // Con una raya en medio son dos filas de una tabla.
         bool Apart(FlowText p, FlowText t) => across.Any(a => a.X0 < t.Box.Right && a.X1 > t.Box.Left && a.Y > (t.Box.Top + t.Box.Bottom) / 2 && a.Y < (p.Box.Top + p.Box.Bottom) / 2 && a.Y < p.Box.Bottom + 3 && a.Y > t.Box.Top - 3);

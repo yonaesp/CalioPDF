@@ -24,9 +24,13 @@ public partial class MainWindow
             yield return Item("Copiar la imagen", "", () => _ = CopyImageAsync(image));
             yield return Item("Guardar la imagen…", "", () => _ = SaveImageAsync(image));
         }
-        yield return Item("Describir imagen…", "", () => _ = DescribeImageAsync(image));
-        yield return new Separator();
-        yield return Item(image.Kind == PageObjectKind.Image ? "Eliminar la imagen" : "Eliminar el dibujo", "Delete", () => _ = DeletePickedAsync());
+        if (image.Kind != PageObjectKind.Path)
+        {
+            yield return MenuGroup("Girar y recortar", [.. TurnItems()]);
+            yield return Item("Describir imagen…", "", () => _ = DescribeImageAsync(image));
+            yield return new Separator();
+        }
+        yield return Item(image.Kind switch { PageObjectKind.Image => "Eliminar la imagen", PageObjectKind.Path => "Eliminar el recuadro", _ => "Eliminar el dibujo" }, "Delete", () => _ = DeletePickedAsync());
     }
 
     private async Task SwapImageAsync(PageObject image, string? path = null)
@@ -45,7 +49,7 @@ public partial class MainWindow
         {
             picture = await Task.Run(() => Pictures.Load(path));
             using SKCodec? codec = SKCodec.Create(path);
-            if (codec is { EncodedFormat: SKEncodedImageFormat.Jpeg, EncodedOrigin: SKEncodedOrigin.TopLeft }) jpeg = await File.ReadAllBytesAsync(path);
+            if (codec is { EncodedFormat: SKEncodedImageFormat.Jpeg, EncodedOrigin: SKEncodedOrigin.TopLeft }) jpeg = Core.Tools.JpegInfo.WithoutPrivate(await File.ReadAllBytesAsync(path));
         }
         catch (Exception e) when (e is not OutOfMemoryException) { SetStatus($"No se puede abrir esa imagen: {Reason.Of(e)}", Paleta.Bad); return; }
         Pick(null);
@@ -89,7 +93,7 @@ public partial class MainWindow
 
         static byte[] Convert(PdfiumImage read, bool jpg)
         {
-            using SKBitmap bitmap = SKBitmap.Decode(read.Jpeg ?? PageLayout.Png(read.Pixels!));
+            using SKBitmap bitmap = Decode(read);
             // El JPG no tiene transparencia: el fondo, blanco.
             using var flat = new SKBitmap(new SKImageInfo(bitmap.Width, bitmap.Height, SKColorType.Bgra8888, SKAlphaType.Opaque));
             using (var canvas = new SKCanvas(flat)) { canvas.Clear(SKColors.White); canvas.DrawBitmap(bitmap, 0, 0); }
@@ -97,12 +101,21 @@ public partial class MainWindow
         }
     }
 
+    private static SKBitmap Decode(PdfiumImage read)
+    {
+        using SKData data = SKData.CreateCopy(read.Pixels is { } p ? PageLayout.Png(p) : read.Jpeg!);
+        using SKCodec codec = SKCodec.Create(data) ?? throw new InvalidDataException("la imagen está dañada.");
+        // El tamaño lo dice la cabecera, y puede ser mentira: se mira antes de pedir la memoria.
+        if ((long)codec.Info.Width * codec.Info.Height > Pictures.MaxPixels) throw new InvalidDataException("la imagen es demasiado grande.");
+        return SKBitmap.Decode(codec) ?? throw new InvalidDataException("la imagen está dañada.");
+    }
+
     private async Task CopyImageAsync(PageObject image)
     {
         if (await ReadImageAsync(image) is not { } read) return;
         try
         {
-            using SKBitmap bitmap = await Task.Run(() => SKBitmap.Decode(read.Pixels is { } p ? PageLayout.Png(p) : read.Jpeg!, new SKImageInfo(0, 0)) ?? SKBitmap.Decode(read.Jpeg ?? PageLayout.Png(read.Pixels!)));
+            using SKBitmap bitmap = await Task.Run(() => Decode(read));
             using SKBitmap plain = bitmap.Copy(SKColorType.Bgra8888);
             var pixels = new PageBitmap(plain.Width, plain.Height, plain.GetPixelSpan().ToArray());
             if (await ToClipboardAsync(pixels, AlphaFormat.Premul)) SetStatus($"Imagen copiada ({pixels.Width} × {pixels.Height}).", Paleta.Good);

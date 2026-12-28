@@ -65,6 +65,7 @@ public static partial class GrayConverter
 
         void Form(PdfIndirectReference reference, PdfDictionary inherited)
         {
+            Limits.Deep();
             if (!forms.Add(reference.ObjectNumber) || Resolve(document, reference) is not PdfStream stream
                 || Get(document, stream.Dictionary, "Subtype") is not PdfName type || type.ValueAsLatin1() != "Form") return;
             PdfDictionary own = Get(document, stream.Dictionary, "Resources") as PdfDictionary ?? inherited;
@@ -116,7 +117,7 @@ public static partial class GrayConverter
         }, 4);
     }
 
-    [GeneratedRegex(@"(?:(?<![\w.+-])([-+]?(?:\d+\.?\d*|\.\d+))\s+){3,4}(?:rg|k)(?!\w)")] private static partial Regex TextColor();
+    [GeneratedRegex(@"(?:(?<![\w.+-])([-+]?(?>\d+(?:\.\d*)?|\.\d+))(?>\s+)){3,4}(?:rg|k)(?!\w)")] private static partial Regex TextColor();
 
     private static List<PdfContentInstruction>? Convert(PdfDocument document, PdfDictionary resources, List<PdfContentInstruction> source)
     {

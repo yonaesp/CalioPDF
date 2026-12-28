@@ -133,12 +133,17 @@ public sealed class TextEditService(FontResolver fonts)
     public static IReadOnlyList<EditableBlock> GetBlocks(PdfDocument document, int pageIndex)
     {
         PdfPageContent content = new PdfPageContentReader(document).Read(pageIndex);
+        // Una página de verdad no pasa de unos miles de palabras, y agruparlas las compara entre sí: con muchísimas más no acabaría.
+        if (content.Words.Count > 40_000 || (long)content.Words.Count * content.Lines.Count > 100_000_000) return [];
         // Lo dibujado que puede separar dos textos de la misma línea: un icono, el borde de una celda o de una etiqueta.
         List<PdfContentBounds> drawn = [.. content.Paths.Where(p => !p.IsClippingPath && p.PaintOperator != "n").Select(p => p.BoundingBox),
             .. content.Images.Select(i => i.BoundingBox)];
+        if (drawn.Count > 20_000) drawn.RemoveRange(20_000, drawn.Count - 20_000);
+        List<WordBox> words = Boxes(content.Words);
         var lines = content.Lines
             .Where(l => l.WritingDirection == PdfWritingDirection.LeftToRight && l.Text.Any(c => !char.IsWhiteSpace(c) && c is not ('\uFEFF' or '\u200B' or '\u00AD')))
-            .SelectMany(l => SplitLayers(MakeRow(l, content.Words)).SelectMany(r => SplitColumns(r, l, drawn)))
+            .Select(l => (Line: l, Row: MakeRow(l, words))).Where(l => l.Row.Words.Count < 5000)
+            .SelectMany(l => SplitLayers(l.Row).SelectMany(r => SplitColumns(r, l.Line, drawn)))
             .ToList();
         IReadOnlyList<PdfParagraphCandidate> candidates;
         try { candidates = PdfParagraphEditor.FindParagraphs(document, pageIndex); }
@@ -209,15 +214,18 @@ public sealed class TextEditService(FontResolver fonts)
         });
     }
 
-    private static TextRow MakeRow(PdfExtractedLine line, IReadOnlyList<PdfExtractedWord> pageWords)
+    /// <summary>Las palabras de la página con sus medidas. Se hace una vez: repetirlo por cada línea era casi todo el trabajo en una página con mucho texto.</summary>
+    private static List<WordBox> Boxes(IReadOnlyList<PdfExtractedWord> pageWords) =>
+        [.. pageWords.Select((w, i) => new WordBox(w.Text.Trim(), w.BoundingBox, i, FontFile(w.Letters.FirstOrDefault()?.FontName ?? ""), w.Letters.FirstOrDefault()?.PointSize ?? 0)
+            { Gaps = [.. w.Letters.Zip(w.Letters.Skip(1), (l, next) => next.StartBaseLine.X - l.EndBaseLine.X)],
+              Start = w.Letters.Count > 0 ? w.Letters[0].StartBaseLine.X : w.BoundingBox.Left, End = w.Letters.Count > 0 ? w.Letters[^1].EndBaseLine.X : w.BoundingBox.Right }).Where(w => w.Text.Length > 0)];
+
+    private static TextRow MakeRow(PdfExtractedLine line, List<WordBox> all)
     {
         PdfContentBounds b = line.BoundingBox;
         // Solo las palabras de los tramos de esta línea: el rectángulo de una fila de tabla («25/11/2022» … «294,64») puede
         // abarcar también las de otra celda, que es otra línea.
         var runs = line.Runs.Where(r => r.Text.Trim().Length > 0).Select(r => r.BoundingBox).ToList();
-        var all = pageWords.Select((w, i) => new WordBox(w.Text.Trim(), w.BoundingBox, i, FontFile(w.Letters.FirstOrDefault()?.FontName ?? ""), w.Letters.FirstOrDefault()?.PointSize ?? 0)
-            { Gaps = [.. w.Letters.Zip(w.Letters.Skip(1), (l, next) => next.StartBaseLine.X - l.EndBaseLine.X)],
-              Start = w.Letters.Count > 0 ? w.Letters[0].StartBaseLine.X : w.BoundingBox.Left, End = w.Letters.Count > 0 ? w.Letters[^1].EndBaseLine.X : w.BoundingBox.Right }).Where(w => w.Text.Length > 0).ToList();
         var words = all.Where(w => runs.Any(r => Holds(r, w.Bounds))).ToList();
         if (words.Count == 0) words = all.Where(w => Holds(b, w.Bounds)).ToList();
         words = [.. words.OrderBy(w => w.Bounds.Left)];
@@ -252,7 +260,9 @@ public sealed class TextEditService(FontResolver fonts)
     {
         IReadOnlyList<WordBox> words = row.Words;
         if (words.Count < 2) return [row];
-        var gaps = words.Skip(1).Select((w, i) => Math.Max(0, w.Bounds.Left - words.Take(i + 1).Max(p => p.Bounds.Right))).ToList();
+        var gaps = new List<double>(words.Count - 1);
+        double reach = words[0].Bounds.Right;
+        for (int i = 1; i < words.Count; i++) { gaps.Add(Math.Max(0, words[i].Bounds.Left - reach)); reach = Math.Max(reach, words[i].Bounds.Right); }
         double size = Math.Max(1, row.FontSize), smallest = gaps.Min();
         double column = Math.Max(size * 1.5, Math.Min(smallest, size * 0.5) * 3);
         // Una línea justificada muy abierta tiene todos los huecos parecidos: no son columnas.
@@ -365,13 +375,15 @@ public sealed class TextEditService(FontResolver fonts)
 
     /// <summary>El mismo bloque en otra versión de la página: el que dice lo mismo más cerca de donde estaba. Si su letra ha
     /// cambiado de ancho, basta con que coincida uno de sus bordes o su centro.</summary>
-    public static EditableBlock? FindAgain(byte[] bytes, EditableBlock block)
+    public static EditableBlock? FindAgain(byte[] bytes, EditableBlock block) => FindAgain(GetBlocks(OpenDocument(bytes), block.PageIndex), block);
+
+    public static EditableBlock? FindAgain(IReadOnlyList<EditableBlock> page, EditableBlock block)
     {
         string wanted = Solid(block.Text);
         PdfContentBounds b = block.Bounds;
         double Distance(PdfContentBounds o) => Math.Abs(o.Top - b.Top)
             + Math.Min(Math.Min(Math.Abs(o.Left - b.Left), Math.Abs(o.Right - b.Right)), Math.Abs(o.Left + o.Right - b.Left - b.Right) / 2);
-        EditableBlock? found = GetBlocks(OpenDocument(bytes), block.PageIndex).Where(o => Solid(o.Text) == wanted).MinBy(o => Distance(o.Bounds));
+        EditableBlock? found = page.Where(o => Solid(o.Text) == wanted).MinBy(o => Distance(o.Bounds));
         return found is not null && Distance(found.Bounds) <= 1.5 * Math.Max(4, block.FontSize) ? found : null;
     }
 
@@ -648,7 +660,7 @@ public sealed class TextEditService(FontResolver fonts)
         foreach (PdfExtractedLine line in content.Lines)
         {
             if (line.WritingDirection != PdfWritingDirection.LeftToRight || Math.Abs(line.BoundingBox.Bottom - old.Bounds.Bottom) > 1.5 * old.FontSize) continue;
-            IReadOnlyList<WordBox> words = MakeRow(line, content.Words).Words;
+            IReadOnlyList<WordBox> words = MakeRow(line, Boxes(content.Words)).Words;
             for (int first = 0; first < words.Count; first++)
             {
                 if (Math.Abs(words[first].Bounds.Left - left) > 1.5 * old.FontSize || Math.Abs(words[first].Bounds.Bottom - old.Bounds.Bottom) > old.FontSize) continue;
@@ -734,6 +746,8 @@ public sealed class TextEditService(FontResolver fonts)
         double fillCharWidth = (fill.Bounds.Right - fill.Bounds.Left) / fill.Text.Length;
         double gap = Math.Max(0, fill.Bounds.Left - old[leader - 1].Bounds.Right);
         double room = fill.Bounds.Right - (old[a].Bounds.Left + newText.Length * charWidth + gap);
+        // El ancho de esas letras lo dice el PDF: con uno casi nulo saldrían millones.
+        if (!double.IsFinite(room / fillCharWidth) || room / fillCharWidth > 1000) return null;
         int count = (int)Math.Floor(room / fillCharWidth);
         if (count < 3) return null;
         return newText + " " + new string(fill.Text[0], count);
@@ -895,7 +909,7 @@ public sealed class TextEditService(FontResolver fonts)
 
     public static bool IsEngineRefusal(Exception e) => e is NotSupportedException or InvalidOperationException
         or FormatException or ArgumentException or KeyNotFoundException or InvalidDataException
-        or KillerPdf.Engine.Filters.PdfFilterException;
+        or KillerPdf.Engine.Filters.PdfFilterException or System.Text.RegularExpressions.RegexMatchTimeoutException or System.Xml.XmlException;
 
     private static PdfContentBounds Grow(PdfContentBounds b) => new(b.Left - 0.5, b.Bottom - 0.5, b.Right + 0.5, b.Top + 0.5);
 

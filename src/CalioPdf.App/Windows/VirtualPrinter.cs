@@ -24,12 +24,25 @@ internal static class VirtualPrinter
         }
     }
 
-    private static string InstallScript => $$"""
+    /// <summary>Solo los módulos de Windows: el usuario tiene los suyos en Documentos, y aquí se va como administrador.</summary>
+    private const string OnlyWindows = "$env:PSModulePath = \"$PSHOME\\Modules\"\n";
+
+    /// <param name="user">El identificador de quien la pone. La bandeja es solo suya: lo que imprime no lo puede leer otra cuenta del equipo.</param>
+    private static string InstallScript(string user) => OnlyWindows + $$"""
         $ErrorActionPreference = 'Stop'
         try {
           $folder = '{{Folder}}'; $port = '{{Path.Combine(Folder, "impreso.pdf")}}'; $driver = 'Microsoft Print To PDF'
+          $icacls = "$env:SystemRoot\System32\icacls.exe"
+          # Si la carpeta ya estaba, solo vale si es de Windows o de un administrador: otra cuenta podría haberla puesto antes para leer lo que se imprime.
+          if (Test-Path $folder) {
+            $owner = (New-Object Security.Principal.NTAccount((Get-Acl $folder).Owner)).Translate([Security.Principal.SecurityIdentifier]).Value
+            if ($owner -notin 'S-1-5-32-544', 'S-1-5-18', '{{user}}') { throw "$folder es de otra cuenta ($owner)" }
+          }
           New-Item -ItemType Directory -Force -Path $folder | Out-Null
-          & icacls.exe $folder /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+          if ((Get-Item -Force $folder).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$folder es un enlace a otra carpeta" }
+          & $icacls $folder /setowner '*S-1-5-32-544' | Out-Null
+          & $icacls $folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*{{user}}:(OI)(CI)M' | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "icacls $LASTEXITCODE" }
           if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) {
             Enable-WindowsOptionalFeature -Online -FeatureName Printing-PrintToPDFServices-Features -NoRestart | Out-Null
             if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $driver }
@@ -40,7 +53,7 @@ internal static class VirtualPrinter
         } catch { [Console]::Error.WriteLine($_.ToString()); exit 3 }
         """;
 
-    private static string RemoveScript => $$"""
+    private static string RemoveScript => OnlyWindows + $$"""
         Remove-Printer -Name '{{Name}}' -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 500
         Remove-PrinterPort -Name '{{Path.Combine(Folder, "impreso.pdf")}}' -ErrorAction SilentlyContinue
@@ -53,18 +66,22 @@ internal static class VirtualPrinter
         try
         {
             // El permiso lo pide esta misma app, con su nombre: un PowerShell oculto y codificado que pide ser administrador es lo que un antivirus para.
-            using Process? run = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, install ? "--poner-impresora" : "--quitar-impresora") { UseShellExecute = true, Verb = "runas" });
+            if (!OperatingSystem.IsWindows()) return "Solo se puede en Windows.";
+            using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+            using Process? run = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, install ? $"--poner-impresora {me.User}" : "--quitar-impresora") { UseShellExecute = true, Verb = "runas" });
             if (run is null) return "Windows no ha dejado ponerla.";
             await run.WaitForExitAsync();
+            if (Installed != install) CrashLog.Write(new InvalidOperationException($"Impresora «{Name}»: código {run.ExitCode}"));
             return Installed == install ? null : install ? "Windows no ha podido crear la impresora. Mira que «Microsoft Print to PDF» esté en tus impresoras." : "Windows no ha podido quitarla. Quítala desde Configuración, Impresoras.";
         }
         catch (Win32Exception) { return "Hace falta permiso de administrador, y no se ha dado."; }
     }
 
-    /// <summary>La parte que ya va como administrador: <c>--poner-impresora</c> o <c>--quitar-impresora</c>. El motivo de un fallo queda en errores.log.</summary>
-    public static int RunElevated(bool install)
+    /// <summary>La parte que ya va como administrador: <c>--poner-impresora</c> o <c>--quitar-impresora</c>. El código de un fallo lo apunta quien la lanza.</summary>
+    public static int RunElevated(bool install, string? user)
     {
         if (!OperatingSystem.IsWindows()) return 2;
+        if (install && (user is null || !System.Text.RegularExpressions.Regex.IsMatch(user, @"\AS-1-[0-9]+(-[0-9]+){1,14}\z"))) return 4;
         try
         {
             string shell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -72,14 +89,13 @@ internal static class VirtualPrinter
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true
             })!;
-            run.StandardInput.Write(install ? InstallScript : RemoveScript);
+            run.StandardInput.Write(install ? InstallScript(user!) : RemoveScript);
             run.StandardInput.Close();
-            string error = run.StandardError.ReadToEnd();
+            run.StandardError.ReadToEnd();
             run.WaitForExit();
-            if (run.ExitCode != 0) CrashLog.Write(new InvalidOperationException($"Impresora «{Name}», código {run.ExitCode}: {error}"));
             return run.ExitCode;
         }
-        catch (Exception e) when (e is Win32Exception or IOException) { CrashLog.Write(e); return 3; }
+        catch (Exception e) when (e is Win32Exception or IOException) { return 3; }
     }
 
     /// <summary>Si hay algo impreso y ya está entero, lo saca de la bandeja.</summary>
@@ -88,7 +104,7 @@ internal static class VirtualPrinter
         string tray = Tray;
         try
         {
-            if (!File.Exists(tray) || new FileInfo(tray).Length < 100) return null;
+            if (!File.Exists(tray) || new FileInfo(tray).Length is < 100 or > 1_500_000_000) return null;
             byte[] data;
             // Mientras Windows sigue escribiendo, el fichero no se deja abrir en exclusiva.
             using (var file = new FileStream(tray, FileMode.Open, FileAccess.ReadWrite, FileShare.None))

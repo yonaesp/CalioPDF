@@ -1,3 +1,4 @@
+using CalioPdf.Core.Fonts;
 using System.Security.Cryptography;
 using Avalonia;
 using Avalonia.Controls;
@@ -82,7 +83,7 @@ public sealed partial class MainWindow
             samples.Items.Clear();
             string text = string.IsNullOrWhiteSpace(name.Text) ? "Tu nombre" : name.Text.Trim();
             foreach (string family in fonts)
-                samples.Items.Add(new ListBoxItem { Tag = family, Content = new Label { Text = text, FontFamily = new FontFamily(family), FontStyle = FontStyle.Italic, FontSize = 26, Foreground = BrushOf(color) } });
+                samples.Items.Add(new ListBoxItem { Tag = family, Content = new Label { Text = text, FontFamily = new FontFamily(FontNames.Plain(family)), FontStyle = FontStyle.Italic, FontSize = 26, Foreground = BrushOf(color) } });
             samples.SelectedIndex = Math.Min(keep, samples.Items.Count - 1);
         }
         name.TextChanged += (_, _) => ShowSamples();
@@ -279,6 +280,10 @@ public sealed partial class MainWindow
     private async Task SignToFileAsync(SealRequest request, (PageView Page, Rect Rect)? seal, string? toPath = null)
     {
         if (_session is not { } session) return;
+        DocTab? tab = _tab;
+        // Un PDF con contraseña no se firma: se firma lo que se ve, y ponérsela después rompería la firma.
+        if ((session.LosesPassword || session.Protection is not null) && !_testing
+            && !await YesAsync("El firmado irá sin contraseña", "El PDF firmado no puede llevar contraseña: cualquiera que lo reciba podrá abrirlo.", "Firmar sin contraseña", "Cancelar")) { SetStatus("Firma cancelada."); return; }
         if (toPath is null)
         {
             var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
@@ -290,13 +295,19 @@ public sealed partial class MainWindow
             if (toPath is null) { SetStatus("Firma cancelada."); return; }
         }
         SetStatus("Firmando…");
+        // Mientras se firma no cambia nada: ni el documento ni cuál está delante.
+        await _editGate.WaitAsync();
+        bool held = true;
         try
         {
+            int version = session.Version;
             SealOptions? options = seal is not { } s ? null : new SealOptions(s.Page.PageIndex, s.Page.Geometry.Rotation, s.Page.ToUser(s.Rect),
                 request.Handwritten?.Spec, request.Handwritten is null ? null : LoadSignatureImage(request.Handwritten));
+            byte[] source = await Task.Run(() => session.BytesForSigning());
+            if (!await StillInsideAsync(session, "Firmar así")) { SetStatus("Firma cancelada."); return; }
             (byte[] signed, string? warning) = await Task.Run(() =>
             {
-                (byte[] result, string? missing) = new SigningService(Overlays).Sign(session.BytesForSigning(), request.Certificate, request.How, options);
+                (byte[] result, string? missing) = new SigningService(Overlays).Sign(source, request.Certificate, request.How, options);
                 // No se entrega una firma que no se pueda comprobar.
                 if (SigningService.Check(result) is not { Count: > 0 } checks || !checks[^1].Intact || !(checks[^1].CoversAll || request.How.LongTerm))
                     throw new InvalidDataException("la firma recién hecha no pasa la comprobación.");
@@ -304,14 +315,18 @@ public sealed partial class MainWindow
             });
             await File.WriteAllBytesAsync(toPath, signed);
             _closingConfirmed = false;
-            // El firmado ocupa el sitio del original: lo que llevaba sin guardar ya va dentro.
-            if (_tab is not null) CloseTabNow(_tab);
-            LoadFile(toPath);
+            _editGate.Release();
+            held = false;
+            // El firmado ocupa el sitio del original, que ya va dentro; si se estaba escribiendo algo más, no: eso sigue sin guardar.
+            bool same = await CommitAllAsync() && session.Version == version;
+            foreach (DocTab old in _tabs.Where(t => t == tab ? same : IsAt(t.Session, toPath) && !t.Session.Dirty).ToList()) CloseTabNow(old);
+            await OpenFileAsync(toPath);
             SetStatus($"Firmado como {request.Certificate.Name} en {Path.GetFileName(toPath)}. Si lo cambias ahora, la firma deja de valer." + (warning is null ? "" : $" No se ha podido asegurar a largo plazo: {warning}."), warning is null ? Paleta.Good : Paleta.Warn);
         }
         catch (PdfTimestampException e) { SetStatus($"No se firmó: {(e.InnerException?.Message is { } inner && inner.StartsWith("ningún", StringComparison.Ordinal) ? inner : e.Message.StartsWith("ningún", StringComparison.Ordinal) ? e.Message : "el servidor de la hora no ha contestado bien")}. Prueba otro, o firma sin la hora oficial.", Paleta.Bad); }
         catch (CryptographicException e) { SetStatus($"No se firmó: el certificado o su tarjeta no respondieron, o se canceló el PIN ({e.Message}).", Paleta.Bad); }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is IOException or UnauthorizedAccessException) { SetStatus($"No se firmó: {Reason.Of(e)}", Paleta.Bad); }
+        finally { if (held) _editGate.Release(); }
     }
 
     private async Task CheckSignaturesAsync()
@@ -332,15 +347,15 @@ public sealed partial class MainWindow
                     Orientation = Orientation.Horizontal, Spacing = 8,
                     Children =
                     {
-                        Icons.Make(r.Good && r.Trusted ? Icons.Check : r.Good ? Icons.Info : Icons.Warning, 18, r.Good && r.Trusted ? Paleta.Good : r.Good ? Paleta.Warn : Paleta.Bad),
+                        Icons.Make(r.Clean && r.Trusted ? Icons.Check : r.Good ? Icons.Info : Icons.Warning, 18, r.Clean && r.Trusted ? Paleta.Good : r.Good ? Paleta.Warn : Paleta.Bad),
                         new Label { Text = r.IsTimeOnly ? $"Sello de tiempo de {r.Name}" : r.Name, FontSize = 15, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, MaxWidth = 470 }
                     }
                 };
                 var block = new StackPanel { Spacing = 2, Children = { title, Rows(r.Details) } };
-                if (r is { CoversAll: false, SignedLength: > 0 } && r.SignedLength < session.Bytes.Length)
+                if (r is { Intact: true, CoversAll: false, SignedLength: > 0 } && r.SignedLength < session.Bytes.Length)
                 {
                     var see = new Button { Content = "Ver el documento tal como se firmó", Padding = new Thickness(12, 5), Margin = new Thickness(0, 4, 0, 0) };
-                    see.Click += (_, _) => { Dialogs.Current?.Window.Close(); OpenTab(DocumentSession.Unsaved(session.Bytes[..(int)r.SignedLength], Path.GetFileNameWithoutExtension(session.DisplayName) + " (como se firmó).pdf"), keep: true); };
+                    see.Click += (_, _) => { Dialogs.Current?.Window.Close(); _ = ShowNewAsync(DocumentSession.Unsaved(session.Bytes[..(int)r.SignedLength], Path.GetFileNameWithoutExtension(session.DisplayName) + " (como se firmó).pdf")); };
                     block.Children.Add(see);
                 }
                 list.Children.Add(block);

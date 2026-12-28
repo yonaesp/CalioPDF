@@ -49,7 +49,9 @@ public sealed partial class FlowStyles
         if (Names.TryGetValue(FontNames.Normalize(family), out string? known)) return known;
         string name = family.Split(',', '+')[^1].Replace('_', ' ').Trim();
         name = name.Contains(' ') ? name : CamelCase().Replace(name.Split('-')[0], "$1 $2");
-        return name.Length == 0 ? "Arial" : name;
+        // El nombre lo pone el PDF y acaba dentro de una hoja de estilos o de un XML: solo letras, cifras y poco más.
+        name = string.Concat(name.Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-')).Trim();
+        return name.Length is 0 or > 100 ? "Arial" : name;
     }
     [GeneratedRegex("([a-z])([A-Z])")] private static partial Regex CamelCase();
     [GeneratedRegex(@"\d+")] internal static partial Regex Digits();

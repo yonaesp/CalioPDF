@@ -164,9 +164,13 @@ public sealed partial class MainWindow
         window.Closed += (_, _) => { running?.Cancel(); Dialogs.Current = null; };
         window.Opened += (_, _) => query.Focus();
         Dialogs.Current = (window, search);
+        _folderSearch = window;
         window.Show(this);
         await Task.CompletedTask;
     }
+
+    /// <summary>La búsqueda en una carpeta se queda abierta mientras se trabaja: no es estar ocupado.</summary>
+    private Window? _folderSearch;
 
     private Button HitRow(FolderHit hit, string wanted)
     {
@@ -185,8 +189,7 @@ public sealed partial class MainWindow
         ToolTip.SetTip(row, hit.File);
         row.Click += async (_, _) =>
         {
-            LoadFile(hit.File);
-            if (_session?.FilePath is not { } now || !string.Equals(now, hit.File, StringComparison.OrdinalIgnoreCase)) return;
+            if (!await OpenFileAsync(hit.File)) return;
             GoToPage(hit.Page);
             ShowSearch();
             _searchBox.Text = wanted;
@@ -203,20 +206,24 @@ public sealed partial class MainWindow
             cancel.ThrowIfCancellationRequested();
             try
             {
+                if (new FileInfo(file).Length > 1_000_000_000) { say.Report((null, true, true)); continue; }
                 using PdfiumDocument document = PdfiumDocument.Open(File.ReadAllBytes(file));
-                for (int page = 0; page < document.PageCount; page++)
+                int hits = 0;
+                for (int page = 0; page < document.PageCount && hits < 200; page++)
                 {
                     cancel.ThrowIfCancellationRequested();
                     PageText text = document.GetText(page);
+                    document.ForgetText(page); // con cientos de ficheros, guardarlo solo llenaría la memoria
                     var found = text.Find(wanted);
                     if (found.Count == 0) continue;
+                    hits++;
                     var (from, to) = found[0];
                     string around = text.Copy(Math.Max(0, from - 40), Math.Min(text.Letters.Count - 1, to + 60));
                     say.Report((new FolderHit(file, page, string.Join(' ', around.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), found.Count), false, false));
                 }
                 say.Report((null, false, true));
             }
-            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { say.Report((null, true, true)); }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or OutOfMemoryException or NotSupportedException) { say.Report((null, true, true)); }
         }
     }
 }

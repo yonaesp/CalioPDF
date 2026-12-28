@@ -109,6 +109,7 @@ public static class MarkTools
         static SKImageInfo Info(string path)
         {
             using SKCodec codec = SKCodec.Create(path) ?? throw new ToolError("no se puede leer esa imagen.");
+            if ((long)codec.Info.Width * codec.Info.Height > Limits.Pixels) throw new ToolError("esa imagen es demasiado grande: redúcela antes.");
             return new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         }
     }

@@ -32,6 +32,8 @@ public static partial class ProtectTools
         new("desproteger", Group, "Quitar la contraseña", "Unlock", "Deja el PDF sin contraseña ni límites. Hay que saber la contraseña", i =>
         {
             using PdfiumDocument render = PdfiumDocument.Open(i.Bytes, i.Text("clave") is { Length: > 0 } key ? key : null);
+            // Imprimir, modificar y copiar: con la contraseña de permisos están los tres.
+            if ((render.Permissions & 28) != 28) throw new ToolError("su autor le puso límites, y para quitarlos hace falta la contraseña de permisos, que no es la de abrirlo.");
             return ToolResult.Of(render.SaveCopy(removeSecurity: true), "Sin contraseña.");
         }) { Words = "desbloquear descifrar permisos", Fields = [new("clave", "Contraseña del PDF", FieldKind.Password)], Accept = "Quitar" },
         new("tachar-datos", Group, "Buscar y tachar datos", "Redact", "Borra de verdad un texto o los datos personales: no queda nada debajo de la caja negra", RedactFound)
@@ -46,7 +48,7 @@ public static partial class ProtectTools
                 new("rótulo", "Escribir encima", FieldKind.Text) { Hint = "Por ejemplo: CONFIDENCIAL" }, PagesField
             ]
         },
-        new("limpiar", Group, "Quitar datos ocultos", "Eraser", "Autor, fechas, adjuntos, comentarios, código y todo lo que no se ve", Sanitize)
+        new("limpiar", Group, "Quitar datos ocultos", "Eraser", "Autor, fechas, adjuntos, código, capas y otras cosas que no se ven", Sanitize)
         {
             Words = "metadatos sanear privacidad javascript adjuntos", Accept = "Quitar",
             Fields =
@@ -92,7 +94,7 @@ public static partial class ProtectTools
 
     [GeneratedRegex(@"(?<![A-Za-z0-9])(?:\d{8}[ \-]?[A-HJ-NP-TV-Z]|[XYZ][ \-]?\d{7}[ \-]?[A-HJ-NP-TV-Z]|\d{2}\.\d{3}\.\d{3}[ \-]?[A-HJ-NP-TV-Z]|[ABCDEFGHJNPQRSUVW][ \-]?\d{7}[ \-]?[0-9A-J])(?![A-Za-z0-9])")]
     private static partial Regex SpanishId();
-    [GeneratedRegex(@"(?<![\d\w])(?:(?:\+|00)34[ .\-]?)?[6789]\d{2}(?:[ .\-]?\d{3}[ .\-]?\d{3}|[ .\-]?\d{2}[ .\-]?\d{2}[ .\-]?\d{2})(?![\d\w])")]
+    [GeneratedRegex(@"(?<![\d\w])(?:\(?(?:\+|00)34\)?[ .\-]?)?(?:[6789]\d{2}(?:[ .\-]?\d{3}[ .\-]?\d{3}|[ .\-]?\d{2}[ .\-]?\d{2}[ .\-]?\d{2})|(?<!97[89][ .\-])\(?[89]\d\)?[ .\-]\d{3}[ .\-]?\d{2}[ .\-]?\d{2})(?![\d\w])")]
     private static partial Regex SpanishPhone();
 
     // Cuánto mide el IBAN de cada país. El motor lo busca sin saberlo: se lleva por delante la palabra corta de detrás («… 1332 los cinco»), no le cuadra y lo deja sin tachar.
@@ -136,26 +138,13 @@ public static partial class ProtectTools
     }
 
     /// <summary>Lo que se va a tachar, para enseñarlo antes.</summary>
-    public static IReadOnlyList<(int Page, string Text, IReadOnlyList<PdfContentBounds> Areas)> Find(ToolInput i)
+    public static IReadOnlyList<(int Page, string Text, IReadOnlyList<PdfContentBounds> Areas)> Find(ToolInput i) => Find(i, out _, out _);
+
+    /// <summary>Lo que hay que buscar, y con qué se comprueba que un número lo es de verdad.</summary>
+    private static List<(PdfRedactionSearchOptions Options, Func<string, bool>? Valid)> Wanted(ToolInput i)
     {
-        PdfDocument document = TextEditService.OpenDocument(i.Bytes);
-        var reader = new PdfPageContentReader(document);
-        var wanted = new HashSet<int>(i.Pages(reader.PageCount));
-        var pages = Enumerable.Range(0, reader.PageCount).Select(p => wanted.Contains(p) ? reader.Read(p) : null).ToList();
-        var found = new List<(int, string, IReadOnlyList<PdfContentBounds>)>();
-        void Add(PdfRedactionSearchOptions options, Func<string, bool>? valid = null)
-        {
-            options = options with { Timeout = TimeSpan.FromSeconds(3) };
-            // Lo que se ve en la página, y lo que está en las casillas de un formulario o en una nota: de esas se quita la casilla o la nota entera.
-            PdfRedactionReview notes = PdfRedactionSearch.FindInAnnotations(document, options, i.Cancel);
-            foreach (PdfRedactionMatch m in PdfRedactionSearch.Find(pages, options, i.Cancel).Matches.Concat(notes.Matches.Where(m => wanted.Contains(m.PageIndex))))
-            {
-                IReadOnlyList<PdfContentBounds> areas = m.Areas.Count > 0 ? m.Areas : [m.Bounds];
-                // El mismo dato puede salir por dos caminos: se cuenta una vez.
-                if ((valid is null || valid(m.Text)) && !found.Any(f => f.Item1 == m.PageIndex && Same(f.Item3[0], areas[0]))) found.Add((m.PageIndex, m.Text, areas));
-            }
-        }
-        static bool Same(PdfContentBounds a, PdfContentBounds b) => Math.Abs(a.Left - b.Left) < 1 && Math.Abs(a.Right - b.Right) < 1 && Math.Abs(a.Bottom - b.Bottom) < 1;
+        var all = new List<(PdfRedactionSearchOptions, Func<string, bool>?)>();
+        void Add(PdfRedactionSearchOptions options, Func<string, bool>? valid = null) => all.Add((options with { Timeout = TimeSpan.FromSeconds(3) }, valid));
         foreach (string line in i.Text("texto").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             Add(i.On("palabras")
                 ? new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = @"(?<!\w)" + Regex.Replace(Regex.Escape(line), @"(\\ )+", @"\s+") + @"(?!\w)" }
@@ -165,6 +154,44 @@ public static partial class ProtectTools
         if (i.On("iban")) { Add(new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = Iban }, IsIban); Add(new() { Kind = PdfRedactionSearchKind.InternationalBankAccountNumber }); }
         if (i.On("tarjeta")) { Add(new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = Card }, IsCard); Add(new() { Kind = PdfRedactionSearchKind.PaymentCardNumber }); }
         if (i.On("correo")) Add(new() { Kind = PdfRedactionSearchKind.EmailAddress });
+        return all;
+    }
+
+    private static IReadOnlyList<(int Page, string Text, IReadOnlyList<PdfContentBounds> Areas)> Find(ToolInput i, out IReadOnlyList<int> unread, out IReadOnlyList<int> badNotes)
+    {
+        SortedSet<int> doubtful = [], damaged = [];
+        PdfDocument document = TextEditService.OpenDocument(i.Bytes);
+        var reader = new PdfPageContentReader(document);
+        var wanted = new HashSet<int>(i.Pages(reader.PageCount));
+        var pages = Enumerable.Range(0, reader.PageCount).Select(p => wanted.Contains(p) ? reader.Read(p) : null).ToList();
+        var found = new List<(int, string, IReadOnlyList<PdfContentBounds>)>();
+        var covered = new Dictionary<int, List<PdfContentBounds>>();
+        foreach (var (options, valid) in Wanted(i))
+        {
+            // Lo que se ve en la página, y lo que está en las casillas de un formulario o en una nota: de esas se quita la casilla o la nota entera.
+            PdfRedactionReview notes = PdfRedactionSearch.FindInAnnotations(document, options, i.Cancel);
+            damaged.UnionWith(notes.UnreadableAnnotationPages.Where(wanted.Contains));
+            foreach (PdfRedactionMatch m in PdfRedactionSearch.Find(pages, options, i.Cancel).Matches.Concat(notes.Matches.Where(m => wanted.Contains(m.PageIndex))))
+            {
+                IReadOnlyList<PdfContentBounds> areas = m.Areas.Count > 0 ? m.Areas : [m.Bounds];
+                if (valid is not null && !valid(m.Text)) continue;
+                if (!covered.TryGetValue(m.PageIndex, out List<PdfContentBounds>? done)) covered[m.PageIndex] = done = [];
+                // El mismo dato puede salir por dos caminos: se cuenta una vez, pero solo si ya estaba entero («Juan» no cubre a «Juan Pérez»).
+                if (areas.All(a => done.Any(b => Covers(b, a)))) continue;
+                found.Add((m.PageIndex, m.Text, areas));
+                done.AddRange(areas);
+            }
+        }
+        static bool Covers(PdfContentBounds b, PdfContentBounds a) => a.Left > b.Left - 1 && a.Right < b.Right + 1 && a.Bottom > b.Bottom - 1 && a.Top < b.Top + 1;
+        // Una hoja escaneada sin texto se ve, pero no se puede buscar en ella: callarlo sería decir que está limpia.
+        using (PdfiumDocument render = PdfiumDocument.Open(i.Bytes))
+            foreach (int p in wanted)
+            {
+                i.Cancel.ThrowIfCancellationRequested();
+                // También la que solo tiene un pie o un sello de texto: lo demás es una foto.
+                if (Ocr.OcrService.NeedsText(render, p) && Ocr.OcrService.ImageCover(render, p) is var cover && (cover > 0.2 || cover < 0.02 && render.GetObjects(p).Count(o => o.Type is 2 or 5) > 200)) doubtful.Add(p);
+            }
+        (unread, badNotes) = ([.. doubtful], [.. damaged]);
         return found;
     }
 
@@ -172,10 +199,58 @@ public static partial class ProtectTools
     {
         if (i.Text("texto").Trim().Length == 0 && !new[] { "dni", "iban", "tarjeta", "teléfono", "correo" }.Any(i.On))
             throw new ToolError("escribe un texto o marca qué datos se tachan.");
-        var found = Find(i);
-        if (found.Count == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, "No se ha encontrado nada que tachar.");
-        byte[] done = Redact(i.Bytes, [.. found.SelectMany(f => f.Areas.Select(a => (f.Page, a)))], i.Text("rótulo"), i.Cancel, out string note);
-        return ToolResult.Of(done, $"{(found.Count == 1 ? "Tachado 1 dato" : $"Tachados {found.Count} datos")}.{note}");
+        var found = Find(i, out IReadOnlyList<int> unread, out IReadOnlyList<int> badNotes);
+        byte[] source = i.Bytes;
+        int outside = 0, hard = 0;
+        bool whole = i.Pages(PdfAccess.Pages(TextEditService.OpenDocument(source)).Count).Count() == PdfAccess.Pages(TextEditService.OpenDocument(source)).Count;
+        // El mismo dato suele estar también en el título, en un marcador o en la descripción de una imagen.
+        if (whole) (source, outside, hard) = HiddenData.RewriteTexts(source, Struck(i), i.Cancel);
+        string left = unread.Count == 0 ? "" : $" Ojo: no se ha podido mirar {Named(unread)}, porque {(unread.Count == 1 ? "es una imagen o casi no tiene" : "son imágenes o casi no tienen")} texto: pasa antes «Reconocer texto (OCR)».";
+        if (badNotes.Count > 0) left += $" Hay anotaciones mal escritas que no se han podido mirar en {Named(badNotes)}.";
+        if (hard > 0) left += " Hay partes del fichero mal escritas que no se han podido mirar.";
+        if (InfoTools.HasAttachments(TextEditService.OpenDocument(source))) left += " Los ficheros adjuntos no se han mirado.";
+        if (!whole) left += " Lo que haya fuera de esas páginas (propiedades, marcadores) sigue igual.";
+        if (found.Count == 0 && outside == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, "No se ha encontrado nada que tachar." + left) { NothingDone = true };
+        string note = "";
+        byte[] done = source;
+        if (found.Count > 0) done = Redact(source, [.. found.SelectMany(f => f.Areas.Select(a => (f.Page, a)))], i.Text("rótulo"), i.Cancel, out note);
+        if (outside > 0) note += found.Count > 0 ? " También estaba en las propiedades, los marcadores u otros textos que no se ven, y se ha tapado." : "";
+        string count = found.Count switch { 0 => "Solo estaba en las propiedades, los marcadores u otros textos que no se ven: se ha tapado", 1 => "Tachado 1 dato", _ => $"Tachados {found.Count} datos" };
+        // Al cambiar solo los textos de fuera, lo de antes sigue en el fichero, detrás de lo nuevo: se rehace entero.
+        if (found.Count == 0) done = Rebuilt(done);
+        return ToolResult.Of(done, $"{count}.{note}{left}") with { NothingDone = unread.Count > 0 || badNotes.Count > 0 };
+    }
+
+    /// <summary>El fichero escrito de nuevo, sin nada de sus versiones anteriores.</summary>
+    private static byte[] Rebuilt(byte[] source)
+    {
+        PdfDocument document = TextEditService.OpenDocument(source);
+        try { return PdfOptimizer.CreatePlan(document, PdfOptimizationOptions.ForDocument(document) with { PruneUnreachableObjects = true, AllowSignatureInvalidation = true }).Apply().Data.ToArray(); }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { using PdfiumDocument render = PdfiumDocument.Open(source); return render.SaveCopy(); }
+    }
+
+    /// <summary>«la página 3», «las páginas 3, 5 y 8».</summary>
+    private static string Named(IReadOnlyList<int> pages) => pages.Count == 1 ? $"la página {pages[0] + 1}"
+        : pages.Count <= 20 ? $"las páginas {string.Join(", ", pages.SkipLast(1).Select(p => p + 1))} y {pages[^1] + 1}" : $"{pages.Count} páginas ({string.Join(", ", pages.Take(20).Select(p => p + 1))}…)";
+
+    /// <summary>Un texto con lo buscado tapado.</summary>
+    private static Func<string, string> Struck(ToolInput i)
+    {
+        var wanted = Wanted(i);
+        var known = new Dictionary<string, string>();
+        return text =>
+        {
+            if (text.Length < 2) return text;
+            if (known.TryGetValue(text, out string? before)) return before;
+            // Todo se busca en el texto de verdad: tras tapar «Juan», «Juan Pérez» ya no aparecería.
+            char[]? made = null;
+            foreach (var (options, valid) in wanted)
+                foreach (var (start, length, _) in PdfRedactionSearch.FindInText(text, options, i.Cancel).Where(m => valid is null || valid(m.Value)))
+                    (made ??= text.ToCharArray()).AsSpan(start, length).Fill('█');
+            string done = made is null ? text : new string(made);
+            if (known.Count < 50_000 && text.Length < 500) known[text] = done;
+            return done;
+        };
     }
 
     /// <summary>Borra lo que hay en esas zonas (texto, imagen y dibujo) y deja una caja negra. El motor relee el resultado y comprueba que no quede nada.</summary>
@@ -193,7 +268,24 @@ public static partial class ProtectTools
 
     private static ToolResult Sanitize(ToolInput i)
     {
-        byte[] source = i.On("invisible") ? Ocr.HiddenText.Remove(i.Bytes, Enumerable.Range(0, PdfAccess.Pages(TextEditService.OpenDocument(i.Bytes)).Count)).Bytes : i.Bytes;
+        byte[] source = i.Bytes;
+        int count = PdfAccess.Pages(TextEditService.OpenDocument(source)).Count;
+        var left = new List<string>();
+        (byte[] clean, int written, IReadOnlyList<int> unread) = Ocr.HiddenText.Remove(source, Enumerable.Range(0, count), i.Cancel);
+        if (i.On("invisible"))
+        {
+            source = clean;
+            if (unread.Count > 0) left.Add($"No se ha podido mirar si hay texto invisible en {Named(unread)}.");
+        }
+        else if (written > 0) left.Add($"Queda texto invisible en {written} {(written == 1 ? "página" : "páginas")}: marca «Texto invisible» si también sobra.");
+        if (i.On("código"))
+        {
+            (source, _, int hard) = HiddenData.RemoveActions(source, i.Cancel);
+            if (hard > 0) left.Add("Hay partes del fichero mal escritas que no se han podido mirar.");
+        }
+        if (i.On("código") && !i.On("formularios") && HiddenData.HasFormScript(source)) left.Add("El formulario lleva código propio (XFA) que no se ha quitado: marca también «Formularios» para que se vaya.");
+        int cropped = Cropped(source);
+        if (cropped > 0) left.Add($"{(cropped == 1 ? "1 página está recortada" : $"{cropped} páginas están recortadas")}: lo que quedó fuera sigue en el fichero. Para quitarlo, táchalo.");
         PdfDocument document = TextEditService.OpenDocument(source);
         PdfOptimizationOptions options = PdfOptimizationOptions.ForDocument(document) with
         {
@@ -202,26 +294,37 @@ public static partial class ProtectTools
             RemoveFormFields = i.On("formularios"), RemoveXfaData = i.On("formularios"), PruneUnreachableObjects = true, AllowSignatureInvalidation = true
         };
         PdfOptimizationPlan plan = PdfOptimizer.CreatePlan(document, options);
-        return ToolResult.Of(plan.Apply().Data.ToArray(), "Quitado. Guarda el documento para que el fichero quede limpio.");
+        return ToolResult.Of(plan.Apply().Data.ToArray(), "Quitado. Guarda el documento para que el fichero quede limpio." + string.Concat(left.Select(l => " " + l)));
+    }
+
+    /// <summary>Cuántas páginas enseñan menos de lo que tienen.</summary>
+    private static int Cropped(byte[] source)
+    {
+        PdfDocument document = TextEditService.OpenDocument(source);
+        return PdfAccess.Pages(document).Count(p => PdfAccess.NumberArray(document, PdfAccess.Inherited(document, p.Dictionary, "CropBox")) is { Length: 4 } crop
+            && PdfAccess.NumberArray(document, PdfAccess.Inherited(document, p.Dictionary, "MediaBox")) is { Length: 4 } paper
+            && (Math.Min(crop[0], crop[2]) > Math.Min(paper[0], paper[2]) + 1 || Math.Min(crop[1], crop[3]) > Math.Min(paper[1], paper[3]) + 1
+                || Math.Max(crop[0], crop[2]) < Math.Max(paper[0], paper[2]) - 1 || Math.Max(crop[1], crop[3]) < Math.Max(paper[1], paper[3]) - 1));
     }
 
     private static ToolResult Flatten(ToolInput i)
     {
-        byte[] bytes = Flat(i.Bytes, i.On("objetos"), i.On("formularios"), out int count);
-        return count == 0 ? new ToolResult(null, "No hay nada que aplanar.") : ToolResult.Of(bytes, $"Aplanado: {count} {(count == 1 ? "elemento" : "elementos")} en la página.");
+        byte[] bytes = Flat(i.Bytes, i.On("objetos"), i.On("formularios"), out int count, out int skipped);
+        string left = skipped == 0 ? "" : skipped == 1 ? " Ojo: 1 no se ha podido y sigue suelto." : $" Ojo: {skipped} no se han podido y siguen sueltos.";
+        return count == 0 ? new ToolResult(null, "No hay nada que aplanar." + left) { NothingDone = skipped > 0 } : ToolResult.Of(bytes, $"Aplanado: {count} {(count == 1 ? "elemento" : "elementos")} en la página.{left}");
     }
 
     /// <summary>Los objetos y las casillas pasan a ser parte del dibujo de la página.</summary>
-    internal static byte[] Flat(byte[] bytes, bool objects, bool forms, out int count)
+    internal static byte[] Flat(byte[] bytes, bool objects, bool forms, out int count, out int skipped)
     {
-        count = 0;
+        count = skipped = 0;
         if (objects)
         {
             // Las notas no tienen dibujo que fijar: se quedan como están.
             var items = OverlayService.Read(TextEditService.OpenDocument(bytes)).Where(o => o.Subtype != "Text").ToList();
             foreach (OverlayItem item in items.OrderByDescending(o => o.Index))
                 try { bytes = OverlayService.Flatten(bytes, [item]); count++; }
-                catch (NotSupportedException) { }
+                catch (NotSupportedException) { skipped++; }
         }
         if (!forms) return bytes;
         PdfDocument document = TextEditService.OpenDocument(bytes);

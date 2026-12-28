@@ -52,7 +52,9 @@ public static class ImageSwap
         PdfContentInstruction Op(string op, params PdfObject[] operands) => new(op, 0, operands);
         PdfContentInstruction[] changed = [.. content.Take(at), Op("q"), Op("cm", R(fit.A), R(fit.B), R(fit.C), R(fit.D), R(fit.E), R(fit.F)), Op("Do", N(name)), Op("Q"), .. content.Skip(at + 1)];
         update.ReplaceObject(page.Reference.ObjectNumber, With(page.Dictionary, ("Contents", update.AddObject(Deflate(PdfContentStreamWriter.Write(changed)))),
-            ("Resources", With(page.Resources, ("XObject", With(named ?? Dict(), (name, Add(update, picture, jpeg))))))));
+            // La vieja se va también de los recursos: si no, seguiría entera dentro del fichero.
+            ("Resources", With(page.Resources, ("XObject", With((Without(document, page.Resources, NoLongerDrawn(content, changed)) is { } fewer ? Get(document, fewer, "XObject") as PdfDictionary : named) ?? Dict(),
+                (name, Add(update, picture, jpeg))))))));
         byte[] result = update.Build();
 
         using PdfiumDocument after = PdfiumDocument.Open(result);

@@ -21,6 +21,8 @@ public sealed partial class MainWindow
                 GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
                 log($"  memoria ({arg}): {Environment.WorkingSet / 1048576} MB, {GC.GetTotalMemory(false) / 1048576} de .NET");
                 return true;
+            case "sharp": await Settle(700); CheckSharp(arg, log); return true;
+            case "scroll": _scroll.Offset = new Vector(_scroll.Offset.X, double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)); await Settle(900); return true;
             case "scrollall":
                 // Recorre el documento entero, como quien baja con la rueda.
                 for (int n = 0; n < _pages.Count; n += int.Parse(arg)) { GoToPage(n); await Settle(60); }
@@ -42,6 +44,8 @@ public sealed partial class MainWindow
                 if (window.Bounds.Width > w + 1 || window.Bounds.Height > h - 32 + (window == this ? 32 : 0) + 1)
                     log($"  FALLO no cabe ({arg}): «{window.Title}» mide {window.Bounds.Width:0}×{window.Bounds.Height:0} y hay {w:0}×{h:0}");
                 var cut = Cut(window).ToList();
+                // Lo que hay encima se sabe por lo último pintado, y una ventana de 3440 tarda en pintarse con la máquina cargada.
+                for (int n = 0; n < 8 && cut.Any(c => c.Contains("tapado por", StringComparison.Ordinal)); n++) { await Settle(1000); cut = Cut(window).ToList(); }
                 foreach (string what in cut.Take(8)) log($"  FALLO cortado ({arg}): {what}");
                 double spare = _barRight.TranslatePoint(default, this)?.X - _barLeft.TranslatePoint(new Point(_barLeft.Bounds.Width, 0), this)?.X ?? 0;
                 if (window == this && spare > 260 && _barSteps.SelectMany(p => p).Any(p => !p.IsVisible)) log($"  FALLO la barra esconde botones y le sobran {spare:0} ({arg})");

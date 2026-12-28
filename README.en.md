@@ -11,7 +11,7 @@ Click a word, change it, and it keeps the original typeface.</p>
 
 ## What it does
 
-- **Edits the text** already on the page with its own font or, if that is missing, the closest match. It also moves, replaces and deletes images.
+- **Edits the text** already on the page with its own font or, if that is missing, the closest match. It also moves, replaces and deletes images, boxes and lines, one by one or several at once.
 - **Comments**: highlight, underline, draw, add notes, stamps and measurements, and export the comments.
 - **Redacts for real**: the text is removed from the file, not covered. It finds Spanish ID numbers, IBANs, phone numbers, cards and email addresses for you.
 - **Forms**: fill them in, create them, and detect the fields of forms that had none. Fill one per row of a CSV file.
@@ -20,6 +20,7 @@ Click a word, change it, and it keeps the original typeface.</p>
 - **Organises pages**: merge, split, rotate, extract, number, crop, several per sheet, booklet and poster.
 - **Converts** to Word, Excel, PowerPoint, images, HTML, EPUB, Markdown and PDF/A, and creates PDFs from images, text and documents.
 - **Compares** two PDFs, **compresses**, **protects** with a password, checks accessibility and removes hidden data.
+- **Feels like Acrobat**: the same keyboard shortcuts and a short guide with a practice PDF (F1, or [on the web](https://caliopdf.com/en/guide/)).
 - **Works in bulk**: chained actions on many files, from the window, the Explorer menu or the command line.
 
 ![All the tools, grouped and searchable](docs/capturas/herramientas.png)
@@ -36,7 +37,7 @@ No account, no ads, no usage statistics. The program only goes online for what t
 **Windows will say it does not recognise the program** ("Windows protected your PC"). That is because the installer has no paid code-signing certificate, not because it found anything. To continue: *More info* › *Run anyway*. To check first that the file is the one published here, its SHA-256 hash is on the release page:
 
 ```powershell
-Get-FileHash .\CalioPDF-1.0.3-instalador.exe
+Get-FileHash .\CalioPDF-1.1.0-instalador.exe
 ```
 
 ## Good to know
@@ -56,10 +57,10 @@ It is written with .NET 10 and Avalonia. It builds on Linux or Windows; the inst
 mkdir -p cache/nuget cache/dotnet-home
 docker compose -f docker/docker-compose.yml build
 docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
-docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.0.3
+docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.1.0
 ```
 
-The result is `dist/CalioPDF-1.0.3-instalador.exe`. Code comments are in Spanish.
+The result is `dist/CalioPDF-1.1.0-instalador.exe`. Code comments are in Spanish.
 
 ## The name
 

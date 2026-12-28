@@ -1,3 +1,9 @@
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using System.Xml;
+using System.IO.Compression;
 using System.Diagnostics;
 using System.Reflection;
 
@@ -9,35 +15,243 @@ public static class Programs
     public static readonly string[] Word = [".docx", ".doc", ".docm", ".dotx", ".rtf", ".odt"], Excel = [".xlsx", ".xls", ".xlsm", ".xlsb", ".ods"], Slides = [".pptx", ".ppt", ".pptm", ".ppsx", ".pps", ".odp"], Web = [".html", ".htm", ".mht", ".mhtml", ".svg", ".xhtml"];
 
     /// <summary>Convierte con el Office del equipo y, si no hay, con LibreOffice. Null si no hay ninguno de los dos.</summary>
-    public static byte[]? Office(string path, CancellationToken cancel)
+    /// <param name="cut">Se han dejado fuera imágenes o datos que el documento toma de otro sitio.</param>
+    public static byte[]? Office(string path, CancellationToken cancel, out bool cut)
     {
+        cut = false;
         string ext = Path.GetExtension(path).ToLowerInvariant();
         Exception? why = null;
         if (OperatingSystem.IsWindows())
-            try { if (Automate(path, ext) is { } made) return made; }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { why = (ex as TargetInvocationException)?.InnerException ?? ex; }
-        if (LibreOffice() is { } office) return Convert(office, path, cancel);
-        return why is null ? null : throw new NotSupportedException($"Office no ha podido abrirlo: {why.Message}");
+            try { if (Automate(path, ext, cancel, out cut) is { } made) return made; }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException)) { why = (ex as TargetInvocationException)?.InnerException ?? ex; }
+        if (LibreOffice() is { } office) return Convert(office, path, cancel, out cut);
+        return why is null ? null : throw new NotSupportedException($"Office no ha podido abrirlo: {Documents.Reason.Of(why)}");
     }
 
-    private static byte[]? Automate(string path, string ext)
+    /// <summary>Una copia del documento que no llama a nadie: las plantillas, las imágenes y los datos enlazados de fuera dejan de tener dirección. Los enlaces
+    /// del texto se quedan. Null si es de un formato antiguo, que no se puede mirar por dentro. Manda lo que hay dentro y no la extensión, que es en lo
+    /// que se fija también Office.</summary>
+    public static string? Quiet(string path, string folder, out bool cut)
     {
+        cut = false;
+        bool modern = Modern.Contains(Path.GetExtension(path).ToLowerInvariant());
+        Span<byte> start = stackalloc byte[4];
+        using (FileStream file = File.OpenRead(path)) file.ReadAtLeast(start, 4, throwOnEndOfStream: false);
+        if (!start.SequenceEqual("PK\x03\x04"u8))
+            return !modern ? null : throw new NotSupportedException(start.SequenceEqual((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0])
+                ? "tiene contraseña, o es de un formato antiguo con otro nombre. Ábrelo con Office, guárdalo sin contraseña y vuelve a probar." : "está dañado o no es de ese tipo.");
+        // Con su nombre de verdad: puede salir escrito en el pie de página.
+        string copy = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "copia")).FullName, Path.GetFileName(path));
+        if (copy.Length > 200) copy = Path.Combine(folder, "documento" + Path.GetExtension(path));
+        File.Copy(path, copy);
+        File.SetAttributes(copy, FileAttributes.Normal);
+        using ZipArchive zip = ZipFile.Open(copy, ZipArchiveMode.Update);
+        // Se mira ahora: después de abrir una pieza ya no se puede preguntar lo que ocupa.
+        if (zip.Entries.Any(e => e.Length > 300_000_000 && (e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)))) throw new NotSupportedException("el documento es demasiado grande.");
+        // Los de LibreOffice también van en un ZIP, pero por dentro son de otra manera.
+        if (zip.GetEntry("[Content_Types].xml") is not { } types) return modern ? throw new NotSupportedException("está dañado o no es de ese tipo.") : null;
+        // Las hojas de macros antiguas no las para el ajuste de las macros. Se conocen por su tipo: la carpeta puede llamarse como sea.
+        if (zip.Entries.Any(e => e.FullName.Contains("macrosheet", StringComparison.OrdinalIgnoreCase)) || Load(types).Descendants().Any(t => ((string?)t.Attribute("ContentType"))?.Contains("macrosheet", StringComparison.OrdinalIgnoreCase) == true)) throw new NotSupportedException("lleva macros de las antiguas (Excel 4.0), y no se abre.");
+        foreach (ZipArchiveEntry entry in zip.Entries.Where(e => e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            XDocument links = Load(entry);
+            bool changed = false;
+            foreach (XElement link in links.Root?.Elements() ?? [])
+                if ((string?)link.Attribute("TargetMode") == "External" && (string?)link.Attribute("Type") is { } kind && !kind.EndsWith("/hyperlink", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Es lo que escribe el propio Office cuando se pierde lo enlazado.
+                    link.SetAttributeValue("Target", "NULL");
+                    changed = cut = true;
+                }
+                // Otro documento metido dentro (una web, un RTF), que Word lee al abrir con todo lo que enlace: se queda vacío.
+                else if ((string?)link.Attribute("Type") is { } type && type.EndsWith("/aFChunk", StringComparison.OrdinalIgnoreCase) && (string?)link.Attribute("Target") is { } part)
+                {
+                    string owner = entry.FullName[..entry.FullName.LastIndexOf("_rels/", StringComparison.OrdinalIgnoreCase)];
+                    string whole = part.StartsWith('/') ? part[1..] : new Uri(new Uri("zip://x/" + owner), part).AbsolutePath[1..];
+                    if (zip.Entries.FirstOrDefault(e => e.FullName.Equals(Uri.UnescapeDataString(whole), StringComparison.OrdinalIgnoreCase)) is not { } inner) throw new NotSupportedException("lleva otro documento dentro, y no se ha podido mirar.");
+                    string kept = inner.FullName;
+                    inner.Delete();
+                    using (var empty = new StreamWriter(zip.CreateEntry(kept).Open())) empty.Write(kept.EndsWith(".rtf", StringComparison.OrdinalIgnoreCase) ? "{\\rtf1 }" : "<html><body></body></html>");
+                    cut = true;
+                }
+            if (changed) Replace(entry, links);
+        }
+        // Los datos que una hoja pide a una base de datos o a una web.
+        foreach (ZipArchiveEntry connections in Parts("connections+xml"))
+        {
+            XDocument data = Load(connections);
+            foreach (XAttribute a in data.Descendants().Attributes().ToList())
+                if (a.Name.LocalName is "refreshOnLoad" or "interval") a.Remove();
+                else if (a.Name.LocalName is "connection" or "url" or "command" or "sourceFile" or "odcFile") a.Value = "";
+            Replace(connections, data);
+        }
+        // Los campos de Word que meten una imagen, un texto o una hoja de otro sitio: se queda lo último que trajeron.
+        foreach (ZipArchiveEntry part in Parts("wordprocessingml").Where(CallsField))
+        {
+            XDocument text = Load(part);
+            foreach (XElement whole in text.Descendants().Where(e => e.Name.LocalName == "fldSimple"))
+                foreach (XAttribute code in whole.Attributes().Where(a => a.Name.LocalName == "instr" && Outside.IsMatch(a.Value))) code.Value = "";
+            var open = new Stack<List<XElement>>([[]]);
+            foreach (XElement e in text.Descendants())
+                if (e.Name.LocalName == "instrText") open.Peek().Add(e);
+                else if (e.Name.LocalName == "fldChar")
+                {
+                    if (Outside.IsMatch(string.Concat(open.Peek().Select(p => p.Value)))) foreach (XElement piece in open.Peek()) piece.Value = "";
+                    string? kind = (string?)e.Attributes().FirstOrDefault(a => a.Name.LocalName == "fldCharType");
+                    if (kind == "begin") open.Push([]);
+                    else if (kind == "end" && open.Count > 1) open.Pop();
+                }
+            Replace(part, text);
+            cut = true;
+        }
+        return copy;
+
+        // Por su tipo, que es en lo que se fija Office: la carpeta y el nombre pueden ser otros.
+        List<ZipArchiveEntry> Parts(string kind)
+        {
+            HashSet<string> names = new(Load(zip.GetEntry("[Content_Types].xml")!).Descendants().Where(t => ((string?)t.Attribute("ContentType"))?.Contains(kind, StringComparison.OrdinalIgnoreCase) == true)
+                .Select(t => ((string?)t.Attribute("PartName"))?.TrimStart('/') ?? ""), StringComparer.OrdinalIgnoreCase);
+            return [.. zip.Entries.Where(e => names.Contains(e.FullName))];
+        }
+
+        // Sin cargarlo entero: el texto de un documento largo ocupa mucho.
+        static bool CallsField(ZipArchiveEntry entry)
+        {
+            var codes = new StringBuilder();
+            using Stream s = entry.Open();
+            using var reader = XmlReader.Create(s, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+            bool code = false;
+            while (reader.Read())
+            {
+                if (reader.NodeType == XmlNodeType.Element)
+                {
+                    code = reader.LocalName == "instrText" && !reader.IsEmptyElement;
+                    if (reader.LocalName == "fldChar") codes.Append('\n');
+                    if (reader.LocalName == "fldSimple" && reader.MoveToFirstAttribute())
+                        do { if (reader.LocalName == "instr") codes.Append('\n').Append(reader.Value).Append('\n'); } while (reader.MoveToNextAttribute());
+                }
+                else if (reader.NodeType == XmlNodeType.EndElement) code = false;
+                else if (code) codes.Append(reader.Value);
+            }
+            return Outside.IsMatch(codes.ToString());
+        }
+
+        XDocument Load(ZipArchiveEntry entry)
+        {
+            using Stream s = entry.Open();
+            using var reader = XmlReader.Create(s, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 40_000_000 });
+            try { return XDocument.Load(reader); }
+            catch (XmlException) { throw new NotSupportedException("está dañado, o es demasiado grande."); }
+        }
+
+        void Replace(ZipArchiveEntry entry, XDocument with)
+        {
+            string name = entry.FullName;
+            entry.Delete();
+            using Stream made = zip.CreateEntry(name).Open();
+            with.Save(made);
+        }
+    }
+
+    private static readonly Regex Outside = new(@"\b(?:INCLUDEPICTURE|INCLUDETEXT|INCLUDE|IMPORT|LINK|DDE|DDEAUTO|DATABASE|RD)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>Lo que pone una página del disco, con sus letras escritas a la llana: «file:» también se puede poner en clave.</summary>
+    private static string Plain(string path)
+    {
+        using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        var all = new char[4_000_000];
+        string text = new(all, 0, reader.ReadBlock(all, 0, all.Length));
+        text = WebUtility.HtmlDecode(WebUtility.HtmlDecode(text)).Replace("\0", "");
+        text = Regex.Replace(text, @"\\([0-9A-Fa-f]{1,6})\s?", m => System.Convert.ToInt32(m.Groups[1].Value, 16) is > 0 and < 0xD800 and var c ? ((char)c).ToString() : "");
+        return Regex.Replace(text, "[\t\r\n]", "");
+    }
+
+    /// <summary>Una página del disco que pide algo a otro equipo de la red: con solo pintarla, Windows se identificaría allí con la cuenta del usuario.</summary>
+    private static bool CallsOthers(string path)
+    {
+        try { string text = Plain(path); return Regex.IsMatch(text, @"file:(?![/\\]{3}[A-Za-z][:|])", RegexOptions.IgnoreCase) || Regex.IsMatch(text, @"[""'=(,]\s*[/\\]{2}[\w\[]"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or RegexMatchTimeoutException) { return true; }
+    }
+
+    /// <summary>Una página del disco con imágenes o estilos de internet, que se quedan fuera.</summary>
+    public static bool UsesInternet(string path)
+    {
+        try { return Regex.IsMatch(Plain(path), @"<(?:img|link|source|iframe|image)\b[^>]*https?://|url\(\s*[""']?https?://", RegexOptions.IgnoreCase); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or RegexMatchTimeoutException) { return false; }
+    }
+
+    public const string TrustMessage = "puede llamar a otros equipos al abrirse. Si te fías de él, ábrelo con «Archivo › Abrir», que te lo pregunta. Si es de Office, también puedes guardarlo antes como .docx, .xlsx o .pptx.";
+
+    /// <summary>Un documento de Office de los de antes (.doc, .xls, .rtf…) con la marca de Windows de haber llegado de internet: por dentro puede llamar a otros sitios
+    /// al abrirse, y no se sabe quitárselo como a los nuevos (<see cref="Quiet"/>).</summary>
+    public static bool NeedsTrust(string path)
+    {
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        if (Web.Contains(ext)) return CallsOthers(path);
+        if (Modern.Contains(ext) || !Word.Contains(ext) && !Excel.Contains(ext) && !Slides.Contains(ext)) return false;
+        try
+        {
+            using var mark = new StreamReader(path + ":Zone.Identifier");
+            var head = new char[4096];
+            string text = new(head, 0, mark.ReadBlock(head, 0, head.Length));
+            int at = text.IndexOf("ZoneId=", StringComparison.OrdinalIgnoreCase);
+            return at >= 0 && at + 7 < text.Length && text[at + 7] is '3' or '4';
+        }
+        // Sin marca: es del propio equipo.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) { return false; }
+    }
+
+    private static readonly string[] Modern = [".docx", ".docm", ".dotx", ".xlsx", ".xlsm", ".xlsb", ".pptx", ".pptm", ".ppsx"];
+
+    private static HashSet<int> Running(string name)
+    {
+        Process[] all = Process.GetProcessesByName(name);
+        try { return [.. all.Select(p => p.Id)]; }
+        finally { foreach (Process p in all) p.Dispose(); }
+    }
+
+    /// <summary>Cierra el Office que se abrió para esto y no contesta. Uno con ventana es del usuario: no se toca.</summary>
+    private static void Close(string name, HashSet<int> before)
+    {
+        foreach (Process p in Process.GetProcessesByName(name))
+            using (p)
+                try { if (!before.Contains(p.Id) && p.MainWindowTitle.Length == 0) p.Kill(entireProcessTree: true); }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+    }
+
+    /// <summary>Los documentos pasan por Office de uno en uno: al parar uno se cierra su Office, y se llevaría por delante el del siguiente.</summary>
+    private static readonly SemaphoreSlim Turn = new(1, 1);
+
+    private static byte[]? Automate(string path, string ext, CancellationToken cancel, out bool cut)
+    {
+        cut = false;
         if (!OperatingSystem.IsWindows()) return null;
         string id = Word.Contains(ext) ? "Word.Application" : Excel.Contains(ext) ? "Excel.Application" : "PowerPoint.Application";
         if (Type.GetTypeFromProgID(id) is not { } type) return null;
-        string folder = Brand.NewTempFolder(), made = Path.Combine(folder, "hecho.pdf");
+        string folder = Brand.NewTempFolder(), made = Path.Combine(folder, "hecho.pdf"), program = id[0] switch { 'W' => "WINWORD", 'E' => "EXCEL", _ => "POWERPNT" };
+        try { path = Quiet(path, folder, out cut) ?? path; Turn.Wait(cancel); }
+        catch { Clean(folder); throw; }
+        HashSet<int> before = Running(program);
         Exception? failed = null;
         // Office pide un hilo de los de ventana (STA).
         var thread = new Thread(() => { try { Work(type, id, path, made); } catch (Exception ex) { failed = ex; } });
         thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
         thread.Start();
-        thread.Join();
         try
         {
+            for (int i = 0; !thread.Join(200); i++)
+            {
+                if (!cancel.IsCancellationRequested && i < 180 * 5) continue;
+                Close(program, before);
+                thread.Join(3000);
+                cancel.ThrowIfCancellationRequested();
+                throw new NotSupportedException("ha tardado demasiado en convertirlo.");
+            }
             if (failed is not null) throw failed;
             return File.ReadAllBytes(made);
         }
-        finally { Clean(folder); }
+        finally { Turn.Release(); Clean(folder); }
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -45,21 +259,26 @@ public static class Programs
     {
         object app = Activator.CreateInstance(type) ?? throw new NotSupportedException("Office no arranca.");
         bool power = id == "PowerPoint.Application";
+        object? links = null;
         try
         {
-            // Las macros del documento no se ejecutan (3 = desactivadas a la fuerza).
-            Try(() => Set(app, "AutomationSecurity", 3));
+            // Las macros del documento no se ejecutan (3 = desactivadas a la fuerza). Si no se puede asegurar, no se abre.
+            Set(app, "AutomationSecurity", 3);
+            if (System.Convert.ToInt32(Get(app, "AutomationSecurity")) != 3) throw new NotSupportedException("no deja desactivar las macros.");
             if (id == "Word.Application")
             {
                 Set(app, "Visible", false);
                 Set(app, "DisplayAlerts", 0);
-                object doc = Call(Get(app, "Documents"), "Open", path, false, true, false)!;
+                // Es un ajuste del Word del usuario, que lo guarda al salir: se le devuelve como estaba.
+                Try(() => { object kept = Get(Get(app, "Options"), "UpdateLinksAtOpen"); Set(Get(app, "Options"), "UpdateLinksAtOpen", false); links = kept; });
+                // Con una contraseña cualquiera, uno protegido falla en vez de quedarse preguntando en una ventana que no se ve.
+                object doc = Call(Get(app, "Documents"), "Open", path, false, true, false, "?")!;
                 try { Call(doc, "ExportAsFixedFormat", made, 17); } finally { Try(() => Call(doc, "Close", 0)); }
             }
             else if (!power)
             {
                 Set(app, "DisplayAlerts", false);
-                object book = Call(Get(app, "Workbooks"), "Open", path, 0, true)!;
+                object book = Call(Get(app, "Workbooks"), "Open", path, 0, true, Type.Missing, "?")!;
                 try { Call(book, "ExportAsFixedFormat", 0, made); } finally { Try(() => Call(book, "Close", false)); }
             }
             else
@@ -70,6 +289,7 @@ public static class Programs
         }
         finally
         {
+            if (links is not null) Try(() => Set(Get(app, "Options"), "UpdateLinksAtOpen", links));
             // PowerPoint comparte su proceso: si el usuario tiene algo abierto, no se cierra.
             if (!power || Get(Get(app, "Presentations"), "Count") is 0) Try(() => Call(app, "Quit"));
             System.Runtime.InteropServices.Marshal.FinalReleaseComObject(app);
@@ -88,11 +308,12 @@ public static class Programs
     private static string? Installed(string tail) => new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData }
         .Select(f => Path.Combine(Environment.GetFolderPath(f), tail)).FirstOrDefault(File.Exists);
 
-    private static byte[] Convert(string office, string path, CancellationToken cancel)
+    private static byte[] Convert(string office, string path, CancellationToken cancel, out bool cut)
     {
         string folder = Brand.NewTempFolder();
         try
         {
+            path = Quiet(path, folder, out cut) ?? path;
             // Con su propio perfil, para no chocar con un LibreOffice que ya esté abierto.
             Launch(office, [$"-env:UserInstallation={new Uri(Path.Combine(folder, "perfil")).AbsoluteUri}", "--headless", "--norestore", "--convert-to", "pdf", "--outdir", folder, path], 180, cancel);
             return File.ReadAllBytes(Directory.GetFiles(folder, "*.pdf").FirstOrDefault() ?? throw new NotSupportedException("LibreOffice no ha podido convertirlo."));
@@ -113,7 +334,9 @@ public static class Programs
         string folder = Brand.NewTempFolder(), made = Path.Combine(folder, "pagina.pdf");
         try
         {
-            Launch(browser, ["--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", $"--user-data-dir={Path.Combine(folder, "perfil")}", "--no-pdf-header-footer", "--virtual-time-budget=10000", $"--print-to-pdf={made}", uri.AbsoluteUri], 90, cancel);
+            Launch(browser, ["--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", $"--user-data-dir={Path.Combine(folder, "perfil")}", "--no-pdf-header-footer", "--virtual-time-budget=10000", $"--print-to-pdf={made}",
+                // Una página del disco se imprime sin red: no puede avisar a nadie de que se ha abierto ni mandar nada.
+                .. uri.IsFile ? ["--host-resolver-rules=MAP * ~NOTFOUND", "--disable-background-networking", "--blink-settings=scriptEnabled=false"] : Array.Empty<string>(), uri.AbsoluteUri], 90, cancel);
             // En Windows el proceso que se lanza puede acabar antes que el que imprime.
             for (int i = 0; i < 100 && !(File.Exists(made) && new FileInfo(made).Length > 0); i++) { cancel.ThrowIfCancellationRequested(); Thread.Sleep(200); }
             return File.Exists(made) ? File.ReadAllBytes(made) : throw new NotSupportedException("el navegador no ha podido abrir la página. Mira si hay conexión.");

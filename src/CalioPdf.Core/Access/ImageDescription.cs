@@ -49,19 +49,21 @@ public static class ImageDescription
             {
                 if (++order != image.Order) continue;
                 int mark = open.FirstOrDefault(m => m >= 0, -1);
-                return mark >= 0 && Find(document, numbers, key.Value, 0) is PdfArray marks && mark < marks.Count ? marks[mark] as PdfIndirectReference : null;
+                return mark >= 0 && Find(document, numbers, key.Value, []) is PdfArray marks && mark < marks.Count ? marks[mark] as PdfIndirectReference : null;
             }
         }
         return null;
     }
 
-    private static PdfObject? Find(PdfDocument document, PdfDictionary node, long key, int depth)
+    private static PdfObject? Find(PdfDocument document, PdfDictionary node, long key, HashSet<PdfDictionary> seen)
     {
-        if (depth > 32) return null;
+        // Un árbol que se repite a sí mismo no acabaría nunca, y uno de miles de niveles agotaría la pila.
+        Limits.Deep();
+        if (seen.Count > 100_000 || !seen.Add(node)) return null;
         if (Get(document, node, "Nums") is PdfArray pairs)
             for (int i = 0; i + 1 < pairs.Count; i += 2) if (Resolve(document, pairs[i]) is PdfInteger number && number.Value == key) return Resolve(document, pairs[i + 1]);
         if (Get(document, node, "Kids") is PdfArray kids)
-            foreach (PdfObject kid in kids) if (Resolve(document, kid) is PdfDictionary child && Find(document, child, key, depth + 1) is { } found) return found;
+            foreach (PdfObject kid in kids) if (Resolve(document, kid) is PdfDictionary child && seen.Count < 100_000 && Find(document, child, key, seen) is { } found) return found;
         return null;
     }
 }

@@ -96,6 +96,7 @@ public static class AnalyzeTools
         var sizes = new Dictionary<string, long>();
         var pictures = new List<(long Bytes, int Width, int Height)>();
         var seen = new HashSet<int>();
+        bool code = false;
         var waiting = new Stack<(PdfObject Item, string Kind)>();
         waiting.Push((document.Trailer, ""));
         while (waiting.TryPop(out var next))
@@ -117,6 +118,8 @@ public static class AnalyzeTools
                 sizes[kind] = sizes.GetValueOrDefault(kind) + stream.EncodedData.Length;
                 if (kind == "Imágenes") pictures.Add((stream.EncodedData.Length, (int)Number(Get(document, facts, "Width")), (int)Number(Get(document, facts, "Height"))));
             }
+            // El código puede ir como texto suelto, sin ser un flujo aparte.
+            code |= facts.ContainsKey(N("JS")) || Get(document, facts, "S") is PdfName does && does.ValueAsLatin1() == "JavaScript";
             foreach (var entry in facts)
                 waiting.Push((entry.Value, entry.Key.ValueAsLatin1() switch
                 {
@@ -154,7 +157,7 @@ public static class AnalyzeTools
         if (sizes.ContainsKey("Adjuntos")) extras.Add("ficheros adjuntos");
         if (Get(document, root, "OCProperties") is not null) extras.Add("capas");
         if (Get(document, root, "Outlines") is PdfDictionary outlines && outlines.ContainsKey(N("First"))) extras.Add("marcadores");
-        if (sizes.ContainsKey("Código") || Get(document, root, "Names") is PdfDictionary names && Get(document, names, "JavaScript") is not null) extras.Add("código (JavaScript)");
+        if (code || sizes.ContainsKey("Código") || Get(document, root, "Names") is PdfDictionary names && Get(document, names, "JavaScript") is not null) extras.Add("código (JavaScript)");
         if (i.Bytes.AsSpan().IndexOf("/ByteRange"u8) >= 0) extras.Add("firma con certificado");
         if (extras.Count > 0) rows.Add(("Lleva", string.Join(", ", extras)));
         string version = Get(document, root, "Version") is PdfName newer ? newer.ValueAsLatin1() : System.Text.Encoding.Latin1.GetString(i.Bytes, 0, Math.Min(12, i.Bytes.Length)).Split('-').ElementAtOrDefault(1)?.Trim() ?? "";

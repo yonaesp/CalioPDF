@@ -1,0 +1,9 @@
+<Project>
+  <!-- Los programas de prueba solo corren en Linux de 64 bits: sin esto, cada uno copia 700 MB de bibliotecas de Android, iOS, Mac y Windows. -->
+  <Target Name="CalioSoloLinux" AfterTargets="ResolveAssemblyReferences" BeforeTargets="CopyFilesToOutputDirectory;_CopyFilesMarkedCopyLocal">
+    <ItemGroup>
+      <_CalioSobra Include="@(ReferenceCopyLocalPaths)" Condition="$([System.String]::new('%(ReferenceCopyLocalPaths.DestinationSubPath)').Replace('\','/').StartsWith('runtimes/')) and !$([System.String]::new('%(ReferenceCopyLocalPaths.DestinationSubPath)').Replace('\','/').StartsWith('runtimes/linux-x64/')) and !$([System.String]::new('%(ReferenceCopyLocalPaths.DestinationSubPath)').Replace('\','/').StartsWith('runtimes/unix/'))" />
+      <ReferenceCopyLocalPaths Remove="@(_CalioSobra)" />
+    </ItemGroup>
+  </Target>
+</Project>

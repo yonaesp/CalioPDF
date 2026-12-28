@@ -44,7 +44,7 @@ internal sealed class FontShelf(FontResolver fonts, Preferences prefs)
         if (Fonts.FacesOf(name, bold, italic).FirstOrDefault() is not { } face) return null;
         var weight = (FontWeight)Math.Clamp(face.Info.Weight, 1, 950);
         FontStyle style = face.Info.Italic ? FontStyle.Italic : FontStyle.Normal;
-        if (!face.Path.StartsWith(Preferences.FontsFolder, StringComparison.OrdinalIgnoreCase)) return (new FontFamily($"{face.Info.Family}, {fallback}"), weight, style);
+        if (!face.Path.StartsWith(Preferences.FontsFolder, StringComparison.OrdinalIgnoreCase)) return (new FontFamily($"{FontNames.Plain(face.Info.Family)}, {fallback}"), weight, style);
         // Windows no conoce las añadidas desde un fichero.
         try { return PdfFontFamilies.Get(File.ReadAllBytes(face.Path), fallback) is { } own ? (own.Family, own.Face.Weight, own.Face.Style) : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
@@ -54,10 +54,16 @@ internal sealed class FontShelf(FontResolver fonts, Preferences prefs)
     public string Import(string path)
     {
         Directory.CreateDirectory(Preferences.FontsFolder);
+        // Nunca encima de otra: si esta estuviera rota, se perdería la buena que tenía ese nombre.
         string target = Path.Combine(Preferences.FontsFolder, Path.GetFileName(path));
-        File.Copy(path, target, overwrite: true);
-        if (Fonts.Add(target) is { } name) return name;
-        File.Delete(target);
+        byte[] own = File.ReadAllBytes(path);
+        for (int n = 2; File.Exists(target) && !own.AsSpan().SequenceEqual(File.ReadAllBytes(target)); n++) target = Path.Combine(Preferences.FontsFolder, $"{Path.GetFileNameWithoutExtension(path)} ({n}){Path.GetExtension(path)}");
+        bool there = File.Exists(target);
+        if (!there) File.WriteAllBytes(target, own);
+        try { if (Fonts.Add(target) is { } name) return name; }
+        catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); }
+        // Rota o sin permiso, no se queda en la carpeta que se lee en cada arranque.
+        if (!there) File.Delete(target);
         throw new NotSupportedException("ese fichero no es una fuente que se pueda usar, o su licencia no deja meterla en un PDF.");
     }
 }

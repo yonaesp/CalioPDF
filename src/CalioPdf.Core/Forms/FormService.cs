@@ -81,7 +81,7 @@ public static partial class FormService
         catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { scripts = []; }
         HashSet<string> computed = [.. scripts.Where(s => s.Trigger == PdfFormScriptTrigger.Calculate).Select(s => s.FieldName)];
         HashSet<string> dates = [.. scripts.Where(s => s.Trigger == PdfFormScriptTrigger.Format && s.Script.TrimStart().StartsWith("AFDate_", StringComparison.Ordinal) && s.Script.Contains("dd/mm/yyyy")).Select(s => s.FieldName)];
-        HashSet<string> numbers = [.. scripts.Where(s => s.Trigger == PdfFormScriptTrigger.Format && NumberScript().IsMatch(s.Script)).Select(s => s.FieldName)];
+        HashSet<string> numbers = [.. scripts.Where(s => s.Trigger == PdfFormScriptTrigger.Format && s.Script.Length < 2000 && NumberScript().IsMatch(s.Script)).Select(s => s.FieldName)];
         int pages = PdfDocumentInformation.Read(document).PageCount;
         for (int page = 0; page < pages; page++)
             foreach (PdfFormWidgetInfo w in PdfFormWidgetReader.ReadPage(document, page))
@@ -97,6 +97,7 @@ public static partial class FormService
                 };
                 if (kind is not { } k) continue;
                 Match size = FontSizeOf().Match(w.DefaultAppearance);
+                double letter = size.Success && double.TryParse(size.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double said) && double.IsFinite(said) ? said : 0;
                 fields.Add(new FormField
                 {
                     Page = page, ObjectNumber = w.ObjectNumber, Generation = w.Generation, Name = w.FieldName, Kind = k,
@@ -107,7 +108,7 @@ public static partial class FormService
                     Multiline = k == FormKind.Text && (w.Flags & MultilineFlag) != 0, Password = k == FormKind.Text && (w.Flags & PasswordFlag) != 0,
                     Comb = k == FormKind.Text && (w.Flags & CombFlag) != 0 && w.MaximumLength > 0, MaxLength = Math.Max(0, w.MaximumLength),
                     Editable = k == FormKind.Combo && (w.Flags & EditFlag) != 0, MultiSelect = k == FormKind.List && (w.Flags & MultiFlag) != 0,
-                    FontSize = size.Success ? double.Parse(size.Groups[1].Value, CultureInfo.InvariantCulture) : 0, Align = w.Alignment, Bare = w.BorderColor is null && w.BackgroundColor is null,
+                    FontSize = letter, Align = w.Alignment, Bare = w.BorderColor is null && w.BackgroundColor is null,
                     Computed = computed.Contains(w.FieldName), IsDate = dates.Contains(w.FieldName), IsNumber = numbers.Contains(w.FieldName)
                 });
             }
@@ -449,21 +450,26 @@ public static partial class FormService
 
     // ───────────────────────── Reconocer las casillas de un impreso ─────────────────────────
 
+    private const int MostDetected = 20_000;
+
     /// <summary>Busca en la página los huecos, recuadros y líneas de puntos de un impreso y pone en cada uno su casilla.</summary>
-    public static byte[] Detect(byte[] source, IReadOnlySet<int> pages, out int count)
+    public static byte[] Detect(byte[] source, IReadOnlySet<int> pages, out int count, CancellationToken cancel = default)
     {
         PdfDocument document = TextEditService.OpenDocument(source);
         IReadOnlyList<FormField> already = Read(document);
         HashSet<string> names = [.. already.Select(f => f.Name)];
         var editor = new PdfIncrementalPageEditor(document);
+        var last = new Dictionary<string, int>();
         count = 0;
         using PdfiumDocument render = PdfiumDocument.Open(source);
-        foreach (FormField f in pages.Where(p => p >= 0 && p < render.PageCount).Order().SelectMany(p => FormDetector.Find(render, p)))
+        foreach (FormField f in pages.Where(p => p >= 0 && p < render.PageCount).Order().SelectMany(p => { cancel.ThrowIfCancellationRequested(); return FormDetector.Find(render, p); }))
         {
+            if (count >= MostDetected) break;
             if (already.Any(a => a.Page == f.Page && Math.Min(a.Bounds.Right, f.Bounds.Right) - Math.Max(a.Bounds.Left, f.Bounds.Left) > 1
                 && Math.Min(a.Bounds.Top, f.Bounds.Top) - Math.Max(a.Bounds.Bottom, f.Bounds.Bottom) > 1)) continue;
             string clean = NotForName().Replace(f.Tooltip, " ").Trim(), root = clean.Length == 0 ? "Campo" : clean.Length > 50 ? clean[..50].Trim() : clean, name = root;
-            for (int i = 2; !names.Add(name); i++) name = $"{root} {i}";
+            // Se sigue contando por donde iba: empezando desde el 2 cada vez, miles de casillas iguales no acabarían.
+            while (!names.Add(name)) name = $"{root} {last[root] = last.GetValueOrDefault(root, 1) + 1}";
             Add(editor, f with { Name = name, Bare = true });
             count++;
         }

@@ -16,7 +16,7 @@ public static class OfficeReaders
     private static XDocument? Xml(ZipArchive zip, string path)
     {
         if (zip.GetEntry(path) is not { } entry) return null;
-        if (entry.Length > 300_000_000) throw new NotSupportedException("el documento es demasiado grande.");
+        if (entry.Length > 80_000_000) throw new NotSupportedException("el documento es demasiado grande.");
         using Stream s = entry.Open();
         using var reader = XmlReader.Create(s, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
         return XDocument.Load(reader);
@@ -63,6 +63,8 @@ public static class OfficeReaders
 
         void Read(XElement container, List<Block> to)
         {
+            Limits.Deep();
+            Limits.Deep();
             foreach (XElement e in container.Elements())
                 if (e.Name == W + "p") Paragraph(e, to);
                 else if (e.Name == W + "tbl") Table(e, to);
@@ -122,6 +124,7 @@ public static class OfficeReaders
 
             void Collect(XElement from, string? link)
             {
+                Limits.Deep();
                 foreach (XElement e in from.Elements())
                 {
                     if (e.Name == W + "hyperlink") Collect(e, (string?)e.Attribute(R + "id") is { } rid && links.TryGetValue(rid, out string? target) ? target : null);
@@ -151,7 +154,7 @@ public static class OfficeReaders
         Picture? Image(XElement drawing)
         {
             string? id = (string?)drawing.Descendants(A + "blip").FirstOrDefault()?.Attribute(R + "embed");
-            if (id is null || !links.TryGetValue(id, out string? target) || zip.GetEntry(target.StartsWith('/') ? target[1..] : "word/" + target) is not { } entry) return null;
+            if (id is null || !links.TryGetValue(id, out string? target) || zip.GetEntry(target.StartsWith('/') ? target[1..] : "word/" + target) is not { Length: < 120_000_000 } entry) return null;
             try
             {
                 using var memory = new MemoryStream();
@@ -167,6 +170,7 @@ public static class OfficeReaders
 
         void Table(XElement tbl, List<Block> to)
         {
+            Limits.Deep();
             double[] widths = [.. (tbl.Element(W + "tblGrid")?.Elements(W + "gridCol") ?? []).Select(c => double.TryParse(Val(c, "w"), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v / 20 : 0)];
             var rows = new List<GridRow>();
             foreach (XElement tr in tbl.Elements(W + "tr"))
@@ -179,7 +183,7 @@ public static class OfficeReaders
                     if (tcPr?.Element(W + "vMerge") is not { } merge || Val(merge) == "restart") Read(tc, inside);
                     if (inside.Count > 0) inside[^1] = inside[^1] with { After = 0 };
                     string? fill = Val(tcPr?.Element(W + "shd"), "fill");
-                    cells.Add(new GridCell([.. inside.Where(b => b is not NewPage)]) { Span = int.TryParse(Val(tcPr?.Element(W + "gridSpan")), out int span) ? Math.Max(1, span) : 1, Fill = fill is { Length: 6 } && fill != "FFFFFF" && fill.All(Uri.IsHexDigit) ? "#" + fill : null });
+                    cells.Add(new GridCell([.. inside.Where(b => b is not NewPage)]) { Span = int.TryParse(Val(tcPr?.Element(W + "gridSpan")), out int span) ? Math.Clamp(span, 1, 63) : 1, Fill = fill is { Length: 6 } && fill != "FFFFFF" && fill.All(Uri.IsHexDigit) ? "#" + fill : null });
                 }
                 if (cells.Count > 0) rows.Add(new GridRow(cells));
             }
@@ -192,12 +196,14 @@ public static class OfficeReaders
 
     private static string Count(int n, string format) => format switch
     {
+        _ when n < 1 => n.ToString(CultureInfo.InvariantCulture),
         "lowerLetter" => ((char)('a' + (n - 1) % 26)).ToString(), "upperLetter" => ((char)('A' + (n - 1) % 26)).ToString(),
         "lowerRoman" => Roman(n).ToLowerInvariant(), "upperRoman" => Roman(n), _ => n.ToString(CultureInfo.InvariantCulture),
     };
 
     private static string Roman(int n)
     {
+        if (n is < 1 or > 3999) return n.ToString(CultureInfo.InvariantCulture);
         string s = "";
         foreach (var (v, t) in new[] { (1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I") })
             while (n >= v) { s += t; n -= v; }
@@ -255,7 +261,7 @@ public static class OfficeReaders
             }
             if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return raw;
             int style = (int?)c.Attribute("s") ?? 0, id = style < formats.Length ? formats[style] : 0;
-            string code = custom.GetValueOrDefault(id, "");
+            string code = custom.GetValueOrDefault(id, "") is { Length: <= 255 } known ? known : "";
             string bare = System.Text.RegularExpressions.Regex.Replace(code.Split(';')[0], "\"[^\"]*\"|\\[[^\\]]*\\]|\\\\.", "").ToLowerInvariant();
             if (id is >= 14 and <= 17 or 22 || bare.Contains('d') || bare.Contains("yy")) return Date(v, v % 1 != 0 && (id == 22 || bare.Contains('h')) ? "dd/MM/yyyy HH:mm" : "dd/MM/yyyy");
             if (id is >= 18 and <= 21 or 45 or 46 or 47 || bare.Contains('h')) return Date(v % 1, "HH:mm");

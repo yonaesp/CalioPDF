@@ -282,7 +282,7 @@ public sealed partial class MainWindow
         if (_session is not { } session) return;
         var file = await Task.Run(() => OverlayService.AttachedFile(TextEditService.OpenDocument(session.Bytes), item));
         if (file is not { } found) { SetStatus("No se pudo leer el fichero adjunto.", Paleta.Bad); return; }
-        await SaveFilesAsync([(found.Name, found.Content)], "");
+        await SaveForeignAsync(found.Name, found.Content);
     }
 
     // ───────────────────────── Respuestas y estado ─────────────────────────
@@ -371,7 +371,7 @@ public sealed partial class MainWindow
             new Words($"{session.DisplayName} · {Plural(items.Count, "comentario", "comentarios")} · {DateTime.Now:dd/MM/yyyy}") { After = 12 },
             new CalioPdf.Core.Creation.Grid(rows) { Widths = [0.6, 1.6, 5], Header = 1 }
         ]));
-        OpenTab(CalioPdf.Core.Documents.DocumentSession.Unsaved(made, $"Comentarios de {name}.pdf"), keep: true);
+        await ShowNewAsync(CalioPdf.Core.Documents.DocumentSession.Unsaved(made, $"Comentarios de {name}.pdf"));
         SetStatus($"Resumen con {Plural(items.Count, "comentario", "comentarios")}. Guárdalo o imprímelo.", Paleta.Good);
     }
 

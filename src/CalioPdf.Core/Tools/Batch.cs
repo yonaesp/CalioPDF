@@ -11,7 +11,11 @@ public sealed record BatchStep(string Tool, Dictionary<string, string> Values)
     public string Name => ToolCatalog.Find(Tool)?.Name ?? Tool;
 }
 
-public sealed record BatchOutcome(string File, IReadOnlyList<string> Made, string Message, bool Ok);
+public sealed record BatchOutcome(string File, IReadOnlyList<string> Made, string Message, bool Ok)
+{
+    /// <summary>Se ha hecho, pero un paso no ha encontrado nada que cambiar: hay que mirarlo antes de darlo por bueno.</summary>
+    public bool Look { get; init; }
+}
 
 /// <summary>Varias herramientas seguidas sobre varios ficheros. Nunca toca los originales: lo que sale va a la carpeta que se diga.</summary>
 public static class Batch
@@ -34,7 +38,8 @@ public static class Batch
                 Tell("abriendo");
                 byte[] bytes = Importer.Knows(file) ? Importer.ToPdf(file, fonts, new ImportOptions(), cancel).Pdf : DocumentSession.Readable(File.ReadAllBytes(file));
                 bool changed = Importer.Knows(file);
-                string last = "";
+                var said = new List<string>();
+                bool look = false;
                 foreach (BatchStep step in steps)
                 {
                     DocumentTool tool = ToolCatalog.Find(step.Tool) ?? throw new ToolError($"no existe la herramienta «{step.Tool}».");
@@ -44,14 +49,16 @@ public static class Batch
                     ToolResult result = ToolCatalog.Run(tool, new ToolInput(bytes, stem + ".pdf", values, fonts) { Cancel = cancel, Progress = Tell });
                     foreach (var (fileName, data) in result.Files) made.Add(Write(folder, fileName, data, file));
                     if (result.Document is { } next) (bytes, changed) = (next, true);
-                    last = result.Message;
+                    if (result.Message.Length > 0) said.Add(steps.Count > 1 ? $"{tool.Name}: {result.Message}" : result.Message);
+                    look |= result.NothingDone;
                 }
                 if (changed) made.Add(Write(folder, stem + ".pdf", bytes, file));
-                done.Add(new(file, made, steps.Count == 1 ? last : $"{steps.Count} pasos", true));
+                done.Add(new(file, made, string.Join("\n", said), true) { Look = look });
             }
             catch (OperationCanceledException) { throw; }
             catch (UnauthorizedAccessException e) when (e.Message.Contains("contraseña", StringComparison.Ordinal)) { done.Add(new(file, made, "Tiene contraseña para abrirlo. Quítasela antes.", false)); }
-            catch (Exception e) when (e is ToolError or IOException or UnauthorizedAccessException or InvalidDataException || TextEditService.IsEngineRefusal(e)) { done.Add(new(file, made, Reason.Sentence(e), false)); }
+            // Uno mal hecho no puede parar a los demás.
+            catch (Exception e) when (e is not OutOfMemoryException) { done.Add(new(file, made, Reason.Sentence(e), false)); }
         }
         return done;
     }

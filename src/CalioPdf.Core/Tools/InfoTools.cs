@@ -51,6 +51,16 @@ public static partial class InfoTools
         }
     ];
 
+    /// <summary>Si lleva ficheros dentro, sin leerlos.</summary>
+    public static bool HasAttachments(PdfDocument document) => Listed(document)
+        // Los que van pegados a una página, con su clip.
+        || PdfAccess.Pages(document).Any(p => PdfAccess.Get(document, p.Dictionary, "Annots") is PdfArray notes && notes.Any(n => PdfAccess.Resolve(document, n) is PdfDictionary note
+            && PdfAccess.Get(document, note, "Subtype") is PdfName kind && kind.ValueAsLatin1() == "FileAttachment"));
+
+    private static bool Listed(PdfDocument document) => PdfAccess.Get(document, document.Trailer, "Root") is PdfDictionary root
+        && PdfAccess.Get(document, root, "Names") is PdfDictionary names && PdfAccess.Get(document, names, "EmbeddedFiles") is PdfDictionary files
+        && (PdfAccess.Get(document, files, "Names") is PdfArray { Count: > 0 } || PdfAccess.Get(document, files, "Kids") is PdfArray { Count: > 0 });
+
     // ───────────────────────── Marcadores ─────────────────────────
 
     public static IReadOnlyList<PdfBookmarkOutlineItem> ReadBookmarks(PdfDocument document) => PdfBookmarkOutline.Read(document).Items;

@@ -119,12 +119,43 @@ public static class PdfAccess
     }
 
     /// <summary>El documento con otro contenido en una página, añadido al final del fichero.</summary>
-    public static byte[] SetPageContent(PdfDocument document, int pageIndex, byte[] content)
+    /// <param name="gone">Las imágenes que ya no se dibujan: se quitan también de los recursos de la página. Si no, la que se ha borrado seguiría dentro del fichero.</param>
+    public static byte[] SetPageContent(PdfDocument document, int pageIndex, byte[] content, IReadOnlyCollection<string>? gone = null)
     {
         PageNode page = Pages(document)[pageIndex];
         var update = new PdfIncrementalUpdateBuilder(document);
         PdfIndirectReference stream = update.AddObject(Deflate(content));
-        update.ReplaceObject(page.Reference.ObjectNumber, With(page.Dictionary, ("Contents", stream)));
+        // Si otra página comparte la lista de imágenes, al guardar se quita también de la suya lo que no dibuja.
+        update.ReplaceObject(page.Reference.ObjectNumber, gone is { Count: > 0 } && Without(document, page.Resources, gone) is { } fewer
+            ? With(page.Dictionary, ("Contents", stream), ("Resources", fewer)) : With(page.Dictionary, ("Contents", stream)));
         return update.Build();
+    }
+
+    /// <summary>Esos recursos sin las imágenes que ya no se usan, o null si puede necesitarlas otro: un grupo que no trae recursos suyos usa los de la página.</summary>
+    public static PdfDictionary? Without(PdfDocument document, PdfDictionary resources, IReadOnlyCollection<string> gone)
+    {
+        if (Get(document, resources, "XObject") is not PdfDictionary named) return null;
+        foreach (var entry in named)
+            if (!gone.Contains(entry.Key.ValueAsLatin1()) && Resolve(document, entry.Value) is PdfStream form && Get(document, form.Dictionary, "Subtype") is PdfName type && type.ValueAsLatin1() == "Form"
+                && Get(document, form.Dictionary, "Resources") is null) return null;
+        return With(resources, ("XObject", new PdfDictionary(named.Where(e => !gone.Contains(e.Key.ValueAsLatin1())))));
+    }
+
+    /// <summary>Lo que se dibujaba en <paramref name="before"/> y en <paramref name="after"/> ya no.</summary>
+    public static IReadOnlyCollection<string> NoLongerDrawn(IEnumerable<KillerPdf.Engine.Parsing.PdfContentInstruction> before, IEnumerable<KillerPdf.Engine.Parsing.PdfContentInstruction> after)
+    {
+        static HashSet<string> Names(IEnumerable<KillerPdf.Engine.Parsing.PdfContentInstruction> all) => [.. all.Where(i => i.Operator == "Do" && i.Operands is [PdfName]).Select(i => ((PdfName)i.Operands[0]).ValueAsLatin1())];
+        HashSet<string> old = Names(before);
+        old.ExceptWith(Names(after));
+        return old;
+    }
+
+    /// <summary>Un valor de la página o, si no lo trae, el que hereda del grupo de páginas en el que está.</summary>
+    public static PdfObject? Inherited(PdfDocument document, PdfDictionary page, string key)
+    {
+        PdfDictionary? node = page;
+        for (int depth = 0; node is not null && depth < 64; depth++, node = Get(document, node, "Parent") as PdfDictionary)
+            if (Get(document, node, key) is { } found) return found;
+        return null;
     }
 }

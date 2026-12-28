@@ -138,8 +138,9 @@ public static class AccessTools
             i.Progress?.Invoke($"Mirando el contraste: página {p + 1} de {render.PageCount}");
             PageGeometry g = render.GetGeometry(p);
             PageBitmap? picture = null;
-            foreach (FlowText t in FlowStyles.Texts(PageLayout.Read(document, render, p).Items))
+            foreach (FlowText t in FlowStyles.Texts(PageLayout.Read(document, render, p, i.Cancel).Items))
             {
+                i.Cancel.ThrowIfCancellationRequested();
                 if (t.Text.Count(char.IsLetterOrDigit) < 2) continue;
                 FlowRun run = t.Runs.MaxBy(r => r.Text.Length)!;
                 if (Parse(run.Color) is not { } ink) continue;
@@ -167,8 +168,10 @@ public static class AccessTools
     private static (int R, int G, int B)? Back(PageBitmap map, double left, double top, double right, double bottom)
     {
         var seen = new Dictionary<int, (int N, int R, int G, int B)>();
-        for (int y = Math.Max(0, (int)(top * map.Height)); y < Math.Min(map.Height, bottom * map.Height); y++)
-            for (int x = Math.Max(0, (int)(left * map.Width)); x < Math.Min(map.Width, right * map.Width); x++)
+        // En una zona grande basta con mirar uno de cada tantos puntos.
+        int step = Math.Max(1, (int)Math.Sqrt(Math.Max(0, (right - left) * map.Width * (bottom - top) * map.Height) / 40_000));
+        for (int y = Math.Max(0, (int)(top * map.Height)); y < Math.Min(map.Height, bottom * map.Height); y += step)
+            for (int x = Math.Max(0, (int)(left * map.Width)); x < Math.Min(map.Width, right * map.Width); x += step)
             {
                 int at = y * map.Stride + x * 4, b = map.Bgra[at], g = map.Bgra[at + 1], r = map.Bgra[at + 2], key = r >> 4 << 8 | g >> 4 << 4 | b >> 4;
                 var old = seen.GetValueOrDefault(key);

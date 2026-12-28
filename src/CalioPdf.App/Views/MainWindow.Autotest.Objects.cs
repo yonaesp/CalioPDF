@@ -18,7 +18,7 @@ public sealed partial class MainWindow
 {
     private readonly Pointer _testPointer = new(Pointer.GetNextFreeId(), PointerType.Mouse, true);
 
-    private async Task MouseAsync(PageView page, IReadOnlyList<Point> path, int clicks = 1, KeyModifiers keys = KeyModifiers.None, bool right = false)
+    private async Task MouseAsync(PageView page, IReadOnlyList<Point> path, int clicks = 1, KeyModifiers keys = KeyModifiers.None, bool right = false, Action? middle = null)
     {
         Point At(Point p) => page.TranslatePoint(new Point(p.X * page.Scale, p.Y * page.Scale), this)!.Value;
         RawInputModifiers button = right ? RawInputModifiers.RightMouseButton : RawInputModifiers.LeftMouseButton;
@@ -35,9 +35,13 @@ public sealed partial class MainWindow
             for (int k = 1; k <= 6; k++) Move(path[i - 1] + (path[i] - path[i - 1]) * (k / 6.0), true);
             await Settle(20);
         }
+        if (middle is not null) { middle(); await Settle(60); Move(path[^1] + new Point(3, 3), true); }
         if (!right) page.RaiseEvent(new PointerReleasedEventArgs(page, _testPointer, this, At(path[^1]), time + 10,
             new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), keys, MouseButton.Left));
         await Settle(900);
+        // La primera vez, con la máquina cargada, un cambio tarda más de un segundo.
+        for (int i = 0; i < 100 && _editGate.CurrentCount == 0; i++) await Settle(i < 99 ? 100 : 0);
+        await Settle(100);
     }
 
     private static Point ParsePoint(string text)
@@ -62,12 +66,78 @@ public sealed partial class MainWindow
         string[] words = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         switch (command)
         {
-            case "mouse" or "shiftmouse" or "dblclick" or "rightclick":
+            case "mouse" or "shiftmouse" or "ctrlmouse" or "dblclick" or "rightclick":
                 // mouse <pág> x,y [x,y …]: un punto es un clic; varios, un arrastre
                 await MouseAsync(_pages[int.Parse(words[0]) - 1], words.Skip(1).Select(ParsePoint).ToList(), command == "dblclick" ? 2 : 1,
-                    command == "shiftmouse" ? KeyModifiers.Shift : KeyModifiers.None, command == "rightclick");
+                    command == "shiftmouse" ? KeyModifiers.Shift : command == "ctrlmouse" ? KeyModifiers.Control : KeyModifiers.None, command == "rightclick");
                 log($"  {_status.Text}");
                 return true;
+            case "dragkey":
+            {
+                // dragkey <tecla> <pág> x,y x,y…: arrastra y, antes de soltar, pulsa esa tecla
+                KeyModifiers with = words[0].StartsWith("Ctrl+", StringComparison.Ordinal) ? KeyModifiers.Control : KeyModifiers.None;
+                await MouseAsync(_pages[int.Parse(words[1]) - 1], words.Skip(2).Select(ParsePoint).ToList(), middle: () =>
+                    RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Enum.Parse<Key>(words[0].Split('+')[^1]), KeyModifiers = with, Source = this }));
+                log($"  {_status.Text}");
+                return true;
+            }
+            case "burst":
+            {
+                // burst <orden> | <orden> | …: todas seguidas, sin esperar a que acabe la de antes, como quien va deprisa
+                var running = new List<Task>();
+                foreach (string one in arg.Split(" | "))
+                {
+                    int space = one.IndexOf(' ');
+                    if (one == "undo") Undo(); else if (one == "redo") Redo();
+                    else running.Add(RunObjectCommandAsync(space < 0 ? one : one[..space], space < 0 ? "" : one[(space + 1)..], log));
+                }
+                await Task.WhenAll(running);
+                for (int i = 0; i < 100 && _editGate.CurrentCount == 0; i++) await Settle(100);
+                await Settle(600);
+                return true;
+            }
+            case "opentab": OpenTab(Core.Documents.DocumentSession.Open(arg), keep: true); await Settle(900); return true;
+            case "doc": await SwitchTabAsync(_tabs[int.Parse(arg) - 1]); await Settle(700); return true;
+            case "keeptabs": _keepTabs = true; return true;
+            case "arrive":
+                // arrive <pdf>: llega un documento recién hecho (escáner, conversión…), sin esperar a que le hagan sitio
+                _ = ShowNewAsync(Core.Documents.DocumentSession.Unsaved(await System.IO.File.ReadAllBytesAsync(arg), Path.GetFileName(arg)));
+                await Settle(600);
+                return true;
+            case "closeasking": _ = CloseTabAsync(_tab!); await Settle(900); return true;
+            case "docis": log(_session?.DisplayName == arg ? $"  bien, delante está {arg}" : $"  FALLO delante está {_session?.DisplayName}, y se esperaba {arg}"); return true;
+            case "noframe": log(_pages.All(p => p.Frame is null) ? "  bien, no queda ningún marco" : "  FALLO queda un marco a medias"); return true;
+            case "docs": log(_tabs.Count == int.Parse(arg) ? $"  bien, {arg} documentos" : $"  FALLO {_tabs.Count} documentos, y se esperaban {arg}"); return true;
+            case "closewindow": Close(); await Settle(900); return true;
+            case "boldtext":
+                if (_textEditor is not { } written) { log("  FALLO no hay cuadro de texto abierto"); return true; }
+                SetOverlayTextStyle(written.Spec with { Bold = !written.Spec.Bold });
+                await Settle(200);
+                log(_textEditor?.Box.IsFocused == true ? "  bien, se sigue escribiendo en el cuadro" : "  FALLO el cuadro ha perdido el foco");
+                return true;
+            case "written": log(_textEditor?.Box.Text == arg ? $"  bien, escrito «{arg}»" : $"  FALLO en el cuadro pone «{_textEditor?.Box.Text}», y se esperaba «{arg}»"); return true;
+            case "itemis":
+            {
+                // itemis <puesto> x,y <ancho>x<alto>: dónde está ese añadido, en puntos desde arriba; «itemis <cuántos>», cuántos hay
+                if (words.Length == 1) { log(_items.Count == int.Parse(arg) ? $"  bien, {arg} añadidos" : $"  FALLO {_items.Count} añadidos, y se esperaban {arg}"); return true; }
+                OverlayItem? there = _items.ElementAtOrDefault(int.Parse(words[0]));
+                if (there is null) { log($"  FALLO solo hay {_items.Count} añadidos"); return true; }
+                Rect box = _pages[there.PageIndex].FromUser(there.Bounds);
+                double unit = _pages[there.PageIndex].Scale;
+                Point size = ParsePoint(words[2].Replace('x', ',')), from = ParsePoint(words[1]);
+                bool same = Math.Abs(box.X / unit - from.X) < 2.5 && Math.Abs(box.Y / unit - from.Y) < 2.5 && Math.Abs(box.Width / unit - size.X) < 2.5 && Math.Abs(box.Height / unit - size.Y) < 2.5;
+                log(string.Create(CultureInfo.InvariantCulture, $"  {(same ? "bien" : "FALLO")} añadido {words[0]} en {box.X / unit:0.0},{box.Y / unit:0.0} de {box.Width / unit:0.0}x{box.Height / unit:0.0}") + (same ? "" : $", y se esperaba {words[1]} de {words[2]}"));
+                return true;
+            }
+            case "pickframe":
+            {
+                // Los marcos de lo elegido, contra dónde está cada cosa ahora
+                PageView at = _groupPage!;
+                var want = PiecesOf(at).Select(x => PieceRect(at, x)).ToList();
+                bool fits = at.Picks.Count == want.Count && at.Picks.All(p => want.Any(w => Math.Abs(w.X - p.X) < 4 && Math.Abs(w.Y - p.Y) < 4 && Math.Abs(w.Width - p.Width) < 8));
+                log(fits ? $"  bien, {want.Count} marcos en su sitio" : $"  FALLO los marcos no están donde lo elegido: {string.Join(" · ", at.Picks)} y {string.Join(" · ", want)}");
+                return true;
+            }
             case "place":
             {
                 var kind = Enum.Parse<OverlayKind>(words[0]);
@@ -119,9 +189,10 @@ public sealed partial class MainWindow
             }
             case "key":
             {
-                bool ctrl = arg.StartsWith("Ctrl+"), shift = arg.StartsWith("Shift+");
-                Key key = Enum.Parse<Key>(arg[(arg.IndexOf('+') + 1)..]);
-                RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = key, KeyModifiers = ctrl ? KeyModifiers.Control : shift ? KeyModifiers.Shift : KeyModifiers.None, Source = this });
+                // key [Ctrl+][Shift+][Alt+]<tecla>
+                string[] parts = arg.Split('+');
+                KeyModifiers held = parts[..^1].Aggregate(KeyModifiers.None, (m, k) => m | (k == "Ctrl" ? KeyModifiers.Control : Enum.Parse<KeyModifiers>(k)));
+                RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Enum.Parse<Key>(parts[^1]), KeyModifiers = held, Source = this });
                 await Settle(1200);
                 log($"  {_status.Text}");
                 return true;
@@ -296,6 +367,175 @@ public sealed partial class MainWindow
                 _toolButtons[Enum.Parse<Tool>(arg)].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await Settle(500);
                 log($"  herramienta: {_tool}");
+                return true;
+            case "frameway": _prefs.FrameByDirection = arg == "on"; return true;
+            case "pixel":
+            {
+                // pixel <pág> x,y #RRGGBB: el color que se ve en ese punto (puntos, desde arriba a la izquierda)
+                var shown = _session!.Render.Render(int.Parse(words[0]) - 1, 2);
+                Point p = ParsePoint(words[1]);
+                int o = ((int)(p.Y * 2) * shown.Width + (int)(p.X * 2)) * 4;
+                string got = $"#{shown.Bgra[o + 2]:X2}{shown.Bgra[o + 1]:X2}{shown.Bgra[o]:X2}";
+                Avalonia.Media.Color a = Avalonia.Media.Color.Parse(got), b = Avalonia.Media.Color.Parse(words[2]);
+                bool near = Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) < 40;
+                log(near ? $"  bien, {words[1]} es {got}" : $"  FALLO {words[1]} es {got}, y se esperaba {words[2]}");
+                return true;
+            }
+            case "turn": await TurnPickedAsync(Enum.Parse<Core.Pdf.ImageTurn>(arg)); await Settle(900); log($"  {_status.Text}"); return true;
+            case "cropimage": await CropPickedAsync(); await Settle(300); return true;
+            case "snapshot": await SnapshotAsync(); await Settle(300); return true;
+            case "order": await ReorderAsync(arg == "front"); await Settle(900); log($"  {_status.Text}"); return true;
+            case "picks": Pick(_pages[int.Parse(words[0]) - 1], _items.Where(i => i.PageIndex == int.Parse(words[0]) - 1).ElementAt(int.Parse(words[1]))); return true;
+            case "textbar":
+            {
+                // textbar off | on x,y: que esté, y que su borde derecho y su parte de abajo caigan cerca de ese punto de la página que se ve
+                bool there = _textBar is { IsVisible: true, Opacity: > 0 };
+                string where = "";
+                if (words is ["on", var close] && there)
+                {
+                    PageView on = _pages[CurrentPage()];
+                    Point corner = _textBar!.TranslatePoint(new Point(_textBar.Bounds.Width, _textBar.Bounds.Height), on) ?? default;
+                    Vector off = corner / on.Scale - ParsePoint(close);
+                    if (Math.Abs(off.X) > 30 || Math.Abs(off.Y) > 30) { there = false; where = $" y está a {off.X:0},{off.Y:0} de su sitio"; }
+                }
+                log(there == (words[0] == "on") ? $"  bien, la barra: {arg}" : $"  FALLO la barra tenía que estar {arg}{where}");
+                return true;
+            }
+            case "view":
+            {
+                // view <página>: la que se ve ahora
+                string have = $"{CurrentPage() + 1}";
+                log(have == arg ? $"  bien, se ve la página {have}" : $"  FALLO se ve la página {have}, y se esperaba {arg}");
+                return true;
+            }
+            case "stampimage": log(KeepStampPicture(arg) is { } kept && File.Exists(Path.Combine(Preferences.StampsFolder, kept)) ? "  bien guardado" : "  FALLO no se guarda el sello"); return true;
+            case "imageis":
+            {
+                // imageis <pág> <puesto> x,y <ancho>x<alto>: dónde se ve esa imagen de la página
+                var seen = _session!.GetImages(int.Parse(words[0]) - 1).FirstOrDefault(i => i.Order == int.Parse(words[1]));
+                PageView on = _pages[int.Parse(words[0]) - 1];
+                double[] size = [.. words[3].Split('x').Select(v => double.Parse(v, CultureInfo.InvariantCulture))];
+                bool there = seen is not null && ParsePoint(words[2]) is var at && Math.Abs(seen.Bounds.Left - at.X) < 1.5 && Math.Abs(on.Geometry.Height - seen.Bounds.Top - at.Y) < 1.5
+                    && Math.Abs(seen.Bounds.Width - size[0]) < 1.5 && Math.Abs(seen.Bounds.Height - size[1]) < 1.5;
+                log(string.Create(CultureInfo.InvariantCulture, $"  {(there ? "bien" : "FALLO")} imagen {words[1]}: {seen?.Bounds.Left:0.0},{on.Geometry.Height - seen?.Bounds.Top:0.0} de {seen?.Bounds.Width:0.0}×{seen?.Bounds.Height:0.0}{(there ? "" : $", y se esperaba {arg}")}"));
+                return true;
+            }
+            case "keyup": RaiseEvent(new KeyEventArgs { RoutedEvent = KeyUpEvent, Key = Enum.Parse<Key>(arg) }); await Settle(200); return true;
+            case "guide":
+            {
+                // guide <capítulo|keys|close|practice> [captura.png] [ancho]
+                string[] w = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (w[0] == "close") { _guide?.Close(); await Settle(200); return true; }
+                if (w[0] == "practice") { await PracticeAsync(GuideChapter.Load()[int.Parse(w[1]) - 1]); await Settle(700); return true; }
+                if (w[0] == "keys") ShowKeys(); else ShowGuide(int.Parse(w[0]) - 1);
+                foreach (GuideChapter c in GuideChapter.Load()) if (c.Steps.Count == 0 || c.Lead.Length == 0 || c.Icon != "Tools" && Icons.Find(c.Icon) == Icons.Tools) log($"  FALLO capítulo incompleto: {c.Title}");
+                if (_guide is not { } guide) { log("  FALLO no se abrió la guía"); return true; }
+                if (w.Length > 2) guide.Width = int.Parse(w[2]);
+                await Settle(350);
+                log(guide.Current >= 0 && guide.Current < guide.Chapters ? $"  bien, guía en el capítulo {guide.Current + 1} de {guide.Chapters}" : "  FALLO la guía no está en ningún capítulo");
+                if (w.Length > 1)
+                {
+                    using var shot = new RenderTargetBitmap(new PixelSize((int)guide.Bounds.Width, (int)guide.Bounds.Height), new Vector(96, 96));
+                    shot.Render(guide);
+                    shot.Save(w[1]);
+                }
+                return true;
+            }
+            case "realshot":
+            {
+                // realshot <fichero>: lo que se ve de verdad en la pantalla (Xvfb), no lo que Avalonia vuelve a dibujar.
+                using var shot = System.Diagnostics.Process.Start("import", ["-window", "root", arg]);
+                await shot.WaitForExitAsync();
+                log(shot.ExitCode == 0 ? $"  captura: {arg}" : "  FALLO no se pudo capturar la pantalla");
+                return true;
+            }
+            case "guidecheck":
+            {
+                // Cada nombre en negrita de la guía tiene que estar en un menú, en una herramienta o en un botón de verdad.
+                static string Plain(string s) => s.Replace("_", "").TrimEnd('…', ' ');
+                var names = new HashSet<string>(["Editar", "Tachar", "Copiar el formato", "Restaurar como estaba"]);
+                void Collect(ItemsControl menu, string path)
+                {
+                    foreach (MenuItem item in menu.Items.OfType<MenuItem>())
+                        if (item.Header is string h) { names.Add(Plain(h)); names.Add(path + Plain(h)); Collect(item, path + Plain(h) + " › "); }
+                }
+                Collect(_menuBar, "");
+                foreach (ToolEntry tool in ToolEntries()) { names.Add(tool.Name); names.Add("Herramientas › " + tool.Name); }
+                foreach (string word in (string[])["Copiar el formato", "Restaurar como estaba"]) if (!File.ReadAllText("/workspace/src/CalioPdf.App/Views/MainWindow.Objects.cs").Contains($"\"{word}\"")) log($"  FALLO ya no existe «{word}»");
+                int seen = 0;
+                foreach (GuideChapter c in GuideChapter.Load())
+                    foreach (string line in c.Steps.Concat(c.Tips))
+                        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(line, @"\*\*(.+?)\*\*"))
+                            if (names.Contains(m.Groups[1].Value)) seen++;
+                            else log($"  FALLO la guía nombra «{m.Groups[1].Value}», y no existe ({c.Title})");
+                log($"  bien, {seen} nombres de la guía comprobados");
+                return true;
+            }
+            case "dirtyis": log((_session?.Dirty == true).ToString() == arg ? $"  bien, cambios sin guardar: {arg}" : $"  FALLO cambios sin guardar: {_session?.Dirty}"); return true;
+            case "shortcuts":
+            {
+                if (arg.Length > 0) File.WriteAllLines(arg, Shortcuts.Select(s => $"{s.Group}\t{s.Keys}\t{s.What}"));
+                var twice = Shortcuts.Where(s => s.Run is not null).GroupBy(s => (s.Key, s.Held)).Where(g => g.Count() > 1).Select(g => g.First().Keys).ToList();
+                log(twice.Count == 0 ? $"  bien, {Shortcuts.Length} atajos sin repetir" : $"  FALLO repetidos: {string.Join(", ", twice)}");
+                return true;
+            }
+            case "toolis": log(_tool.ToString() == arg ? $"  bien, herramienta {arg}" : $"  FALLO herramienta {_tool}, y se esperaba {arg}"); return true;
+            case "placingis":
+            {
+                string now = _placing?.ToString() ?? (_zone is { } z ? z.Title : "nada");
+                log(now == arg ? $"  bien, colocando: {arg}" : $"  FALLO colocando {now}, y se esperaba {arg}");
+                return true;
+            }
+            case "zoomis": log(Math.Abs(_zoom * 100 - double.Parse(arg, CultureInfo.InvariantCulture)) < 4 ? $"  bien, zoom {_zoom * 100:0}" : $"  FALLO zoom {_zoom * 100:0}, y se esperaba {arg}"); return true;
+            case "selis": log(SelectedText() == arg ? $"  bien, seleccionado «{arg}»" : $"  FALLO seleccionado «{SelectedText()}», y se esperaba «{arg}»"); return true;
+            case "pagesare": log(_pages.Count == int.Parse(arg) ? $"  bien, {arg} páginas" : $"  FALLO {_pages.Count} páginas, y se esperaban {arg}"); return true;
+            case "singlekeys": _prefs.SingleKeys = arg == "on"; return true;
+            case "shiftup": RaiseEvent(new KeyEventArgs { RoutedEvent = KeyUpEvent, Key = Key.LeftShift }); await Settle(1200); log($"  {_status.Text}"); return true;
+            case "last":
+            {
+                // last <cuántos> <ancho>x<alto>: cuántos añadidos hay y cuánto mide el último, en puntos
+                double[] want = [.. words[1].Split('x').Select(v => double.Parse(v, CultureInfo.InvariantCulture))];
+                OverlayItem? end = _items.MaxBy(i => (i.PageIndex, i.Index));
+                bool fits = _items.Count == int.Parse(words[0]) && end is not null && Math.Abs(end.Bounds.Width - want[0]) < 1.2 && Math.Abs(end.Bounds.Height - want[1]) < 1.2;
+                log(string.Create(CultureInfo.InvariantCulture, $"  {(fits ? "bien" : "FALLO")} {_items.Count} añadidos, el último de {end?.Bounds.Width:0.0}×{end?.Bounds.Height:0.0}{(fits ? "" : $", y se esperaba {arg}")}"));
+                return true;
+            }
+            case "group":
+            {
+                // group <2t 1r 0i 1a>: cuántos textos, recuadros, imágenes y añadidos hay elegidos
+                List<Piece> now = _groupPage is { } on ? PiecesOf(on) : _picked is { Field: null } p ? PiecesOf(p.Page) : [];
+                string have = $"{now.Count(x => x.Text is not null)}t {now.Count(x => x.Object?.Kind == Core.Pdf.PageObjectKind.Path)}r {now.Count(x => x.Object is { Kind: not Core.Pdf.PageObjectKind.Path })}i {now.Count(x => x.Overlay is not null)}a";
+                log(have == arg ? $"  bien elegido: {have}" : $"  FALLO elegido {have}, y se esperaba {arg}");
+                return true;
+            }
+            case "paths" or "pathis":
+            {
+                // paths <pág>: los recuadros · pathis <pág> <puesto> x,y [#fondo]: dónde tiene que estar uno (puntos, desde arriba a la izquierda), o «no»
+                PageView page = _pages[int.Parse(words[0]) - 1];
+                var all = _session!.GetPaths(page.PageIndex);
+                string Place(Core.Pdf.PageObject o) => string.Create(CultureInfo.InvariantCulture, $"{o.Bounds.Left:0.0},{page.Geometry.Height - o.Bounds.Top:0.0} de {o.Bounds.Width:0.0}×{o.Bounds.Height:0.0} {o.Look?.Fill ?? "sin fondo"} {o.Look?.Stroke ?? "sin borde"}");
+                if (command == "paths") { foreach (var o in all) log($"    recuadro {o.Order}: {Place(o)}"); return true; }
+                var one = all.FirstOrDefault(o => o.Order == int.Parse(words[1]));
+                bool right = words[2] == "no" ? one is null : one is not null && ParsePoint(words[2]) is var at && Math.Abs(one.Bounds.Left - at.X) < 1 && Math.Abs(page.Geometry.Height - one.Bounds.Top - at.Y) < 1
+                    && (words.Length < 4 || one.Look?.Fill == words[3]);
+                log($"  {(right ? "bien" : "FALLO")} recuadro {words[1]}: {(one is null ? "no está" : Place(one))}{(right ? "" : $", y se esperaba {arg}")}");
+                return true;
+            }
+            case "textis":
+            {
+                // textis <pág> x,y <texto>: que ese texto empiece ahí (puntos, desde arriba a la izquierda), o «no»
+                PageView page = _pages[int.Parse(words[0]) - 1];
+                var found = _session!.GetBlocks(page.PageIndex).Where(b => b.Text == words[2]).ToList();
+                bool right = words[1] == "no" ? found.Count == 0 : found.Any(b => ParsePoint(words[1]) is var at && Math.Abs(b.Bounds.Left - at.X) < 2.5 && Math.Abs(page.Geometry.Height - b.Bounds.Bottom - at.Y) < 6);
+                log($"  {(right ? "bien" : "FALLO")} «{words[2]}»: {string.Join(" · ", found.Select(b => string.Create(CultureInfo.InvariantCulture, $"{b.Bounds.Left:0.0},{page.Geometry.Height - b.Bounds.Bottom:0.0}")))}{(right ? "" : $", y se esperaba {words[1]}")}");
+                return true;
+            }
+            case "arrange": await ArrangeAsync(Enum.Parse<Arrange>(arg)); await Settle(900); log($"  {_status.Text}"); return true;
+            case "paintpath":
+                if (_picked?.Image is not { Kind: Core.Pdf.PageObjectKind.Path } backing) { log("  FALLO no hay un recuadro elegido"); return true; }
+                await PaintPathAsync(backing, l => l with { Fill = arg });
+                await Settle(900);
+                log($"  {_status.Text}");
                 return true;
             case "textos":
                 // textos <página>: cada recuadro, dónde está y cuántos textos tiene encima

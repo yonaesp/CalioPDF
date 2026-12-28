@@ -17,12 +17,12 @@ public static class ValidationData
     private const int MaxList = 12 * 1024 * 1024;
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(20) };
 
-    /// <summary>Añade las pruebas de la última firma. Devuelve el motivo si no se han podido reunir; entonces el documento no cambia.</summary>
-    public static (byte[] Document, string? Problem) Embed(byte[] signed, Func<Uri, byte[]?>? fetch = null)
+    /// <summary>Añade las pruebas de la firma de esa casilla. Devuelve el motivo si no se han podido reunir; entonces el documento no cambia.</summary>
+    public static (byte[] Document, string? Problem) Embed(byte[] signed, string? field = null, Func<Uri, byte[]?>? fetch = null)
     {
         fetch ??= Download;
         PdfDocument document = TextEditService.OpenDocument(signed);
-        if (PdfSignatureReader.Read(document).LastOrDefault(s => s.IsSigned) is not { } signature) return (signed, "no se ha encontrado la firma");
+        if (PdfSignatureReader.Read(document).LastOrDefault(s => s.IsSigned && (field is null || s.FieldName == field)) is not { } signature) return (signed, "no se ha encontrado la firma");
         var cms = new SignedCms();
         cms.Decode(signature.Cms.Span);
         var certificates = new Dictionary<string, X509Certificate2>();
@@ -38,7 +38,7 @@ public static class ValidationData
             if (places.Any(lists.ContainsKey)) continue;
             byte[]? list = null;
             foreach (Uri place in places)
-                if ((list = fetch(place)) is not null && IsList(ref list)) { lists[place] = list; break; } else list = null;
+                if ((list = fetch(place)) is not null && IsList(ref list) && IsFrom(list, c, certificates.Values)) { lists[place] = list; break; } else list = null;
             if (list is null) missing.Add(c.GetNameInfo(X509NameType.SimpleName, false));
         }
         if (lists.Count == 0) return (signed, "no se ha podido bajar ninguna lista de certificados anulados");
@@ -109,18 +109,65 @@ public static class ValidationData
         catch (Exception e) when (e is AsnContentException or ArgumentException or FormatException) { return false; }
     }
 
+    /// <summary>Que la lista sea de quien emitió el certificado, esté firmada por él y siga en vigor: llega por http, y por el camino la puede cambiar cualquiera.</summary>
+    private static bool IsFrom(byte[] data, X509Certificate2 certificate, IEnumerable<X509Certificate2> known)
+    {
+        try
+        {
+            AsnReader list = new AsnReader(data, AsnEncodingRules.DER).ReadSequence();
+            ReadOnlyMemory<byte> body = list.PeekEncodedValue();
+            AsnReader inside = list.ReadSequence();
+            string how = list.ReadSequence().ReadObjectIdentifier();
+            byte[] signature = list.ReadBitString(out _);
+            if (inside.PeekTag() == Asn1Tag.Integer) inside.ReadInteger();
+            inside.ReadSequence();
+            if (!inside.ReadEncodedValue().Span.SequenceEqual(certificate.IssuerName.RawData)) return false;
+            DateTimeOffset Time() => inside.PeekTag() == Asn1Tag.UtcTime ? inside.ReadUtcTime() : inside.ReadGeneralizedTime();
+            if (Time() > DateTimeOffset.Now.AddDays(1)) return false;
+            if (inside.HasData && (inside.PeekTag() == Asn1Tag.UtcTime || inside.PeekTag() == Asn1Tag.GeneralizedTime) && Time() < DateTimeOffset.Now.AddDays(-1)) return false;
+            foreach (X509Certificate2 issuer in known.Where(k => k.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData)))
+                if (Signed(issuer, how, body.Span, signature)) return true;
+            return false;
+        }
+        catch (Exception e) when (e is AsnContentException or CryptographicException) { return false; }
+    }
+
+    private static bool Signed(X509Certificate2 issuer, string how, ReadOnlySpan<byte> body, byte[] signature)
+    {
+        HashAlgorithmName? hash = how switch
+        {
+            "1.2.840.113549.1.1.5" or "1.2.840.10045.4.1" => HashAlgorithmName.SHA1,
+            "1.2.840.113549.1.1.11" or "1.2.840.10045.4.3.2" => HashAlgorithmName.SHA256,
+            "1.2.840.113549.1.1.12" or "1.2.840.10045.4.3.3" => HashAlgorithmName.SHA384,
+            "1.2.840.113549.1.1.13" or "1.2.840.10045.4.3.4" => HashAlgorithmName.SHA512, _ => null
+        };
+        using RSA? rsa = issuer.GetRSAPublicKey();
+        if (rsa is not null && how == "1.2.840.113549.1.1.10")
+        {
+            foreach (HashAlgorithmName h in new[] { HashAlgorithmName.SHA256, HashAlgorithmName.SHA384, HashAlgorithmName.SHA512 })
+                if (rsa.VerifyData(body, signature, h, RSASignaturePadding.Pss)) return true;
+            return false;
+        }
+        if (hash is not { } one) return false;
+        if (rsa is not null) return rsa.VerifyData(body, signature, one, RSASignaturePadding.Pkcs1);
+        using ECDsa? curve = issuer.GetECDsaPublicKey();
+        return curve is not null && curve.VerifyData(body, signature, one, DSASignatureFormat.Rfc3279DerSequence);
+    }
+
     private static byte[]? Download(Uri place)
     {
         try
         {
-            using HttpResponseMessage answer = Client.Send(new HttpRequestMessage(HttpMethod.Get, place), HttpCompletionOption.ResponseHeadersRead);
+            // El plazo es para todo: el del cliente solo cuenta hasta las cabeceras, y un servidor puede no acabar nunca.
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using HttpResponseMessage answer = Client.Send(new HttpRequestMessage(HttpMethod.Get, place), HttpCompletionOption.ResponseHeadersRead, limit.Token);
             if (!answer.IsSuccessStatusCode || answer.Content.Headers.ContentLength > MaxList) return null;
             using Stream body = answer.Content.ReadAsStream();
             using var copy = new MemoryStream();
             byte[] part = new byte[81920];
-            for (int n; (n = body.Read(part)) > 0;) { copy.Write(part, 0, n); if (copy.Length > MaxList) return null; }
+            for (int n; (n = body.ReadAsync(part, limit.Token).AsTask().GetAwaiter().GetResult()) > 0;) { copy.Write(part, 0, n); if (copy.Length > MaxList) return null; }
             return copy.ToArray();
         }
-        catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException or InvalidOperationException) { return null; }
+        catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or InvalidOperationException) { return null; }
     }
 }

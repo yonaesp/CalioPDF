@@ -55,6 +55,7 @@ public sealed class Composer(FontResolver fonts, Sheet sheet)
     private readonly List<(string Title, int Level, int Page, double Top)> _titles = [];
     private readonly Node _root = new(PdfStructureType.Document);
     private Node? _list;
+    private int _nested;
 
     public double Body => sheet.Width - sheet.Left - sheet.Right;
 
@@ -73,7 +74,9 @@ public sealed class Composer(FontResolver fonts, Sheet sheet)
             for (int i = 0; i < slices.Count; i++)
             {
                 Slice s = slices[i];
-                repeat = s.Repeat;
+                if ((i & 255) == 0) cancel.ThrowIfCancellationRequested();
+                // Una cabecera que ocupa media página no se repite: no dejaría sitio a las filas.
+                repeat = s.Repeat.Sum(r => r.Height) > (sheet.Height - sheet.Top - floor) / 3 ? [] : s.Repeat;
                 double need = s.Height;
                 for (int k = i; k < slices.Count - 1 && slices[k].Keep; k++) need += slices[k].After + slices[k + 1].Height;
                 // Un título no se queda solo al pie: con él va, al menos, algo de lo que sigue.
@@ -112,6 +115,7 @@ public sealed class Composer(FontResolver fonts, Sheet sheet)
 
         void Emit(Node n, int level)
         {
+            Limits.Deep();
             if (!n.Used) return;
             if (n.Children.Count == 0 && n.Marks.Count == 1) { builder.AddStructureElement(n.Type, n.Marks[0].Page, n.Marks[0].Id, level, n.Alt); return; }
             builder.AddStructureContainer(n.Type, level, n.Alt);
@@ -132,11 +136,16 @@ public sealed class Composer(FontResolver fonts, Sheet sheet)
     // El nodo nulo es un adorno: no entra en la estructura.
     private List<Slice> Slices(Block block, double width, Node? parent, double room)
     {
+        Limits.Deep();
         if (block is not Words { Mark: not null }) _list = null;
         switch (block)
         {
             case Words w: return Text(w, width, parent);
-            case Grid g: return Table(g, width, parent, room);
+            case Grid g:
+                // Cada tabla de dentro es un nivel más al medir, al dibujar y al escribir el fichero.
+                if (++_nested > 60) throw new NotSupportedException("lleva demasiadas tablas unas dentro de otras.");
+                try { return Table(g, width, parent, room); }
+                finally { _nested--; }
             case Picture p:
             {
                 double k = Math.Min(1, Math.Min(width / p.Width, room / p.Height)), pw = p.Width * k, ph = p.Height * k;

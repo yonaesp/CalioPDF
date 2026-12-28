@@ -43,6 +43,7 @@ public sealed partial class MainWindow
         var (from, to) = clicks == 2 ? text.WordAt(hit) : LineAt(text, hit);
         _textAnchor = (page.PageIndex, from);
         _textFocus = (page.PageIndex, to);
+        _textAt = (page, point);
         ShowTextSelection();
     }
 
@@ -70,6 +71,7 @@ public sealed partial class MainWindow
         if (hit < 0) return;
         _textAnchor = anchor;
         _textFocus = (page.PageIndex, hit);
+        _textAt = (page, local);
         ShowTextSelection();
     }
 
@@ -99,12 +101,16 @@ public sealed partial class MainWindow
 
     private void ClearTextSelection()
     {
+        HideTextBar();
         _pendingAnchor = null;
         if (!HasTextSelection) return;
         _textAnchor = _textFocus = null;
         foreach (PageView page in _pages.Where(p => p.SelectedText.Count > 0)) { page.SelectedText = []; page.Redraw(); }
         UpdatePanel();
     }
+
+    /// <summary>Dónde está el ratón mientras se selecciona.</summary>
+    private (PageView Page, Point At)? _textAt;
 
     private async Task FinishTextSelectionAsync()
     {
@@ -113,6 +119,7 @@ public sealed partial class MainWindow
         if (_placingSpec is { IsMarkup: true } spec) { await MarkSelectionAsync(spec); return; }
         UpdatePanel();
         SetStatus($"{SelectedText().Length} caracteres seleccionados · Ctrl+C los copia.");
+        if (_textAt is { } at) ShowTextBar(at.Page, at.At);
     }
 
     private string SelectedText() => _session is not { } session ? "" : string.Join("\n", SelectedRanges().Select(r => session.Render.GetText(r.Page).Copy(r.From, r.To)));

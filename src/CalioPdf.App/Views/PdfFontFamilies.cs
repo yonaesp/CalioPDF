@@ -1,3 +1,4 @@
+using CalioPdf.Core.Fonts;
 using System.Security.Cryptography;
 using Avalonia.Media;
 using Avalonia.Media.Fonts;
@@ -28,7 +29,8 @@ internal static class PdfFontFamilies
             {
                 var collection = new Collection(new Uri($"fonts:pdf-{hash}"));
                 using var stream = new MemoryStream(program.ToArray(), writable: false);
-                if (collection.TryAddGlyphTypeface(stream, out GlyphTypeface? face) && face is not null)
+                // Con un nombre raro no se podría pedir por él: se enseña con una parecida.
+                if (collection.TryAddGlyphTypeface(stream, out GlyphTypeface? face) && face is not null && FontNames.Plain(face.FamilyName) == face.FamilyName.Trim())
                 {
                     FontManager.Current.AddFontCollection(collection);
                     entry = (new FontFamily($"fonts:pdf-{hash}#{face.FamilyName}"), face);

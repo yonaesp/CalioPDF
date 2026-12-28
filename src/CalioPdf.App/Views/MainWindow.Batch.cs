@@ -37,17 +37,26 @@ public sealed partial class MainWindow
                 string[] all = [.. _arriving.Distinct().OrderBy(p => Path.GetFileName(p), StringComparer.CurrentCultureIgnoreCase)];
                 _arriving.Clear();
                 if (all.Length > 1 && all.All(f => Path.GetExtension(f).Equals(".pdf", StringComparison.OrdinalIgnoreCase))) _ = CombinePathsAsync(all);
-                else if (all.Length == 1) LoadFile(all[0]);
+                else if (all.Length == 1) _ = OpenArrivedAsync(all);
                 else if (all.Length > 1 && ToolCatalog.Find("crear-desde-ficheros") is { } create) _ = OpenToolAsync(create, new Dictionary<string, string> { ["ficheros"] = string.Join('\n', all) });
             });
             _arrival.Stop();
             _arrival.Start();
             return;
         }
-        foreach (string file in files) LoadFile(file);
-        if (args.Contains("--firmar") && files.Length > 0) Dispatcher.UIThread.Post(() => { if (_session is not null) _ = SignWithCertificateAsync(); }, DispatcherPriority.Background);
-        if (with >= 0 && with + 1 < args.Length && files.Length > 0 && ToolCatalog.Find(args[with + 1]) is { } tool) Dispatcher.UIThread.Post(() => { if (_session is not null) _ = OpenToolAsync(tool); }, DispatcherPriority.Background);
+        // Lo que se pide para un fichero solo se hace si ese fichero se ha abierto: con otro delante, firmaría o cambiaría el que no es.
+        Func<Task>? next = args.Contains("--firmar") ? () => SignWithCertificateAsync() : with >= 0 && with + 1 < args.Length && ToolCatalog.Find(args[with + 1]) is { } tool ? () => OpenToolAsync(tool) : null;
+        _ = ArriveAsync(files, next);
     }, DispatcherPriority.Background);
+
+    private async Task ArriveAsync(string[] files, Func<Task>? next)
+    {
+        if (!await OpenArrivedAsync(files) || next is null) return;
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        while (Busy) await Task.Delay(100);
+        // Lo pedido es para ese fichero: si entretanto hay otro delante, no se hace.
+        if (_session is { } now && IsAt(now, files[^1])) await next();
+    }
 
     // ───────────────────────── Lotes ─────────────────────────
 
@@ -152,13 +161,14 @@ public sealed partial class MainWindow
         IReadOnlyList<BatchOutcome> results;
         try { results = await Task.Run(() => Batch.Run(files, steps, folder, fonts, text => Dispatcher.UIThread.Post(() => SetStatus(text)))); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus($"No se ha podido: {Reason.Of(e)}", Paleta.Bad); return []; }
-        int good = results.Count(r => r.Ok);
-        SetStatus(good == results.Count ? $"Hechos {Plural(good, "fichero", "ficheros")}, en {folder}." : $"{Plural(good, "bien", "bien")} y {results.Count - good} sin hacer. Lo hecho está en {folder}.", good == results.Count ? Paleta.Good : Paleta.Warn);
-        LastReport = [.. results.Select(r => (Path.GetFileName(r.File), r.Ok ? string.Join(", ", r.Made.Select(Path.GetFileName)) : r.Message))];
+        int good = results.Count(r => r.Ok), look = results.Count(r => r is { Ok: true, Look: true });
+        SetStatus((good == results.Count ? $"Hechos {Plural(good, "fichero", "ficheros")}, en {folder}." : $"{Plural(good, "bien", "bien")} y {results.Count - good} sin hacer. Lo hecho está en {folder}.")
+            + (look > 0 ? $" En {Plural(look, "fichero", "ficheros")} no había nada que tachar: míralo antes de enviarlo." : ""), good == results.Count && look == 0 ? Paleta.Good : Paleta.Warn);
+        LastReport = [.. results.Select(r => (Path.GetFileName(r.File), r.Ok ? string.Join(", ", r.Made.Select(Path.GetFileName)) + (r.Message.Length > 0 ? "\n" + r.Message : "") : r.Message))];
         if (_testing) return results;
         var rows = Rows(LastReport);
-        if (await Dialogs.FormAsync(this, good == results.Count ? "Terminado" : "Terminado, con avisos", 560, new ScrollViewer { MaxHeight = Dialogs.Room(this, 420), Padding = new Thickness(0, 0, 14, 0), Content = rows }, "Abrir la carpeta") && OperatingSystem.IsWindows())
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+        if (await Dialogs.FormAsync(this, good == results.Count && look == 0 ? "Terminado" : "Terminado, con avisos", 560, new ScrollViewer { MaxHeight = Dialogs.Room(this, 420), Padding = new Thickness(0, 0, 14, 0), Content = rows }, "Abrir la carpeta") && OperatingSystem.IsWindows())
+            Windows.Explorer.Open(folder);
         return results;
     }
 

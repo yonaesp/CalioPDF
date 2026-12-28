@@ -17,7 +17,12 @@ using static CalioPdf.Core.Pdf.PdfAccess;
 
 namespace CalioPdf.Core.Archive;
 
-public sealed record ArchiveOutcome(byte[] Document, int Part, int Fonts, IReadOnlyList<int> Pictures, bool Code, int Attachments);
+public sealed record ArchiveOutcome(byte[] Document, int Part, int Fonts, IReadOnlyList<int> Pictures, bool Code, int Attachments)
+{
+    /// <summary>Anotaciones ocultas, o ficheros pegados que no se querían, que se han quitado.</summary>
+    public int Hidden { get; init; }
+    public int Shown { get; init; }
+}
 
 /// <summary>Convierte a PDF/A-2b (o 3b si lleva adjuntos): todo lo que hace falta para verlo igual dentro de muchos años va dentro, y lo que depende de otro
 /// programa se quita. La página que no se pueda archivar tal cual pasa a ser una imagen con su texto detrás.</summary>
@@ -47,7 +52,7 @@ public sealed class PdfAConverter
     {
         if (!_document.Trailer.TryGetValue(N("Root"), out PdfObject? top) || top is not PdfIndirectReference rootReference || Resolve(_document, top) is not PdfDictionary root) throw new FormatException("el documento no tiene catálogo.");
         IReadOnlyList<PageNode> pages = Pages(_document);
-        var usage = new FontUsage(_document);
+        var usage = new FontUsage(_document, cancel);
         for (int p = 0; p < pages.Count; p++)
         {
             cancel.ThrowIfCancellationRequested();
@@ -102,19 +107,27 @@ public sealed class PdfAConverter
             var facts = (PdfDictionary)_given.GetValueOrDefault(page.Reference.ObjectNumber, page.Dictionary);
             // Los recursos heredados se escriben en cada página.
             if (Get(_document, facts, "Resources") is null) facts = With(facts, ("Resources", page.Resources));
+            // Lo que está oculto no se puede quedar oculto en un PDF/A: se quita, en vez de sacarlo a la vista. Y los ficheros pegados, si no se quieren.
+            if (Get(_document, facts, "Annots") is PdfArray marks)
+            {
+                PdfObject[] stay = [.. marks.Where(a => Resolve(_document, a) is not PdfDictionary m || !Unwanted(m))];
+                if (stay.Length < marks.Count) { _hidden += marks.Count - stay.Length; facts = With(facts, ("Annots", stay.Length == 0 ? null : new PdfArray(stay))); }
+            }
             _given[page.Reference.ObjectNumber] = facts;
         }
 
         // Primero lo que tiene un papel claro: a una página se puede llegar también por un enlace, y entonces no se sabría qué es.
         void Start(PdfObject value, string role) { if (value is PdfIndirectReference reference && _seen.Add(reference.ObjectNumber)) _waiting.Enqueue((reference, role, null)); }
+        var entered = new HashSet<int>();
+        var lists = new HashSet<PdfArray>(ReferenceEqualityComparer.Instance);
         void Fields(PdfObject? list, int depth)
         {
-            if (depth > 32 || list is null || Resolve(_document, list) is not PdfArray items) return;
-            foreach (PdfObject item in items) { Start(item, "Fields"); if (Resolve(_document, item) is PdfDictionary field) Fields(Get(_document, field, "Kids"), depth + 1); }
+            if (depth > 32 || list is null || Resolve(_document, list) is not PdfArray items || !lists.Add(items)) return;
+            foreach (PdfObject item in items) { Start(item, "Fields"); if (item is PdfIndirectReference r && !entered.Add(r.ObjectNumber)) continue; if (Resolve(_document, item) is PdfDictionary field) Fields(Get(_document, field, "Kids"), depth + 1); }
         }
         Start(rootReference, "Catalog");
         foreach (PageNode page in pages) Start(page.Reference, "Page");
-        foreach (PageNode page in pages) if (Get(_document, page.Dictionary, "Annots") is PdfArray annots) foreach (PdfObject annot in annots) Start(annot, "Annots");
+        foreach (PageNode page in pages) if (Get(_document, (PdfDictionary)_given[page.Reference.ObjectNumber], "Annots") is PdfArray annots) foreach (PdfObject annot in annots) Start(annot, "Annots");
         if (Get(_document, root, "AcroForm") is PdfDictionary fields) Fields(Get(_document, fields, "Fields"), 0);
         while (_waiting.TryDequeue(out var next))
         {
@@ -137,7 +150,7 @@ public sealed class PdfAConverter
             CrossReferenceFormat = PdfCrossReferenceFormat.Stream, TargetVersion = whole2.Header.Version.Major == 1 ? KillerPdf.Engine.Syntax.PdfVersion.Pdf17 : null, PreserveDocumentIdentifiers = true
         });
         if (result.AsSpan().StartsWith("%PDF-2.0"u8) || result.AsSpan().StartsWith("%PDF-1."u8)) (result[5], result[7]) = ((byte)'1', (byte)'7');
-        return new ArchiveOutcome(result, part, embedded.Count, pictures, _code, files.Count);
+        return new ArchiveOutcome(result, part, embedded.Count, pictures, _code, files.Count) { Hidden = _hidden, Shown = _shown };
     }
 
     /// <summary>El fichero con su identificador, que es obligatorio. Se escribe en la última tabla: lo que hay antes no se mueve de sitio.</summary>
@@ -201,13 +214,22 @@ public sealed class PdfAConverter
         string subtype = Type("Subtype");
         void Drop(params string[] keys) { if (keys.Any(k => d.ContainsKey(N(k)))) d = With(d, [.. keys.Select(k => (k, (PdfObject?)null))]); }
 
+        // Una acción prohibida se quita esté donde esté: a un objeto se puede llegar antes por otro camino, y entonces no se sabe qué es.
+        if (role is not ("Fields" or "Annots") && d.TryGetValue(N("A"), out PdfObject? act) && Resolve(_document, act) is PdfDictionary doing && Get(_document, doing, "S") is PdfName && !Allowed(act)) { _code = true; Drop("A"); }
+        if (role is not ("Fields" or "Annots") && Get(_document, d, "AA") is PdfDictionary) { _code = true; Drop("AA"); }
+        if (Type("S") is "JavaScript" or "Rendition") { _code = true; Drop("JS"); }
+        if (!_attachments && role != "Catalog") Drop("AF");
+        // El fichero pegado se va aunque se llegue a él por otro camino, como la ventana de su nota.
+        if (!_attachments && d.ContainsKey(N("EF"))) Drop("EF", "RF");
+        // Lo que viene detrás de una acción, igual: tampoco importa por dónde se haya llegado.
+        if (role is not ("Next" or "Action") && d.ContainsKey(N("S")) && d.TryGetValue(N("Next"), out PdfObject? after)) d = With(d, ("Next", OnlyAllowed(after)));
         switch (role)
         {
             case "Page": Drop("AA", "PresSteps", "Trans", "Dur"); break;
             case "Annots": d = Annotation(d, subtype); break;
             case "Fields": if (d.ContainsKey(N("AA"))) { _code = true; Drop("AA"); } if (d.ContainsKey(N("A"))) { _code = true; Drop("A"); } break;
             case "Outline": Drop("AA"); if (d.TryGetValue(N("A"), out PdfObject? go) && !Allowed(go)) { _code = true; Drop("A"); } break;
-            case "Next" or "Action": if (d.TryGetValue(N("Next"), out PdfObject? then) && !Allowed(then)) Drop("Next"); break;
+            case "Next" or "Action": if (d.TryGetValue(N("Next"), out PdfObject? then)) d = With(d, ("Next", OnlyAllowed(then))); break;
             case "GraphicsState":
                 Drop("TR", "HTP", "HT");
                 if (d.ContainsKey(N("TR2")) && Type("TR2") != "Default") Drop("TR2");
@@ -260,11 +282,35 @@ public sealed class PdfAConverter
     /// <summary>Los recursos que hereda un grupo que no trae los suyos.</summary>
     private static PdfDictionary Bare(PdfDictionary resources) => resources;
 
+    /// <summary>Lo que viene detrás de una acción puede ser otra o una lista: se quedan solo las que admite la norma.</summary>
+    private PdfObject? OnlyAllowed(PdfObject next)
+    {
+        if (Resolve(_document, next) is not PdfArray list) { if (Allowed(next)) return next; _code = true; return null; }
+        PdfObject[] good = [.. list.Where(a => Resolve(_document, a) is PdfDictionary && Allowed(a))];
+        if (good.Length == list.Count) return next;
+        _code = true;
+        return good.Length == 0 ? null : new PdfArray(good);
+    }
+
     private bool Allowed(PdfObject action)
     {
         if (Resolve(_document, action) is not PdfDictionary facts) return true;
         string kind = (Get(_document, facts, "S") as PdfName)?.ValueAsLatin1() ?? "";
         return !Banned.Contains(kind) && (kind != "Named" || Get(_document, facts, "N") is PdfName n && n.ValueAsLatin1() is "NextPage" or "PrevPage" or "FirstPage" or "LastPage");
+    }
+
+    /// <summary>Cuántas anotaciones se han quitado por estar ocultas o ser adjuntos que no se quieren.</summary>
+    private int _hidden;
+    /// <summary>Casillas que estaban ocultas y que ahora se ven, porque la norma no admite nada oculto.</summary>
+    private int _shown;
+
+    private bool Unwanted(PdfDictionary annotation)
+    {
+        string subtype = (Get(_document, annotation, "Subtype") as PdfName)?.ValueAsLatin1() ?? "";
+        if (!_attachments && subtype == "FileAttachment") return true;
+        // La ventana de una nota que se quita, con ella.
+        if (subtype == "Popup") return Get(_document, annotation, "Parent") is PdfDictionary owner && (Get(_document, owner, "Subtype") as PdfName)?.ValueAsLatin1() != "Popup" && Unwanted(owner);
+        return subtype is not ("Popup" or "Widget" or "Link") && ((int)Number(Get(_document, annotation, "F")) & (2 | 32)) != 0;
     }
 
     private PdfDictionary Annotation(PdfDictionary d, string subtype)
@@ -276,6 +322,7 @@ public sealed class PdfAConverter
         int flags = (int)Number(Get(_document, d, "F"));
         int wanted = flags & ~(1 | 2 | 32 | 256) | 4;
         if (subtype == "Text") wanted |= 8 | 16;
+        if (subtype == "Widget" && (flags & (2 | 32)) != 0) _shown++;
         if (wanted != flags || !d.ContainsKey(N("F"))) d = With(d, ("F", new PdfInteger(wanted)));
         if (Get(_document, d, "AP") is PdfDictionary look && look.TryGetValue(N("N"), out PdfObject? normal))
         {
@@ -331,9 +378,10 @@ public sealed class PdfAConverter
                         ("ModDate", Get(_document, stream.Dictionary, "Params") is PdfDictionary old && Get(_document, old, "ModDate") is { } when_ ? when_ : Date(DateTimeOffset.Now))))), stream.EncodedData.Span);
             found.Add(reference);
         }
+        var walked = new HashSet<PdfDictionary>();
         void Walk(PdfDictionary node, int depth)
         {
-            if (depth > 32) return;
+            if (depth > 32 || !walked.Add(node)) return;
             if (Get(_document, node, "Names") is PdfArray pairs) for (int i = 1; i < pairs.Count; i += 2) Take(pairs[i]);
             if (Get(_document, node, "Kids") is PdfArray kids) foreach (PdfObject kid in kids) if (Resolve(_document, kid) is PdfDictionary child) Walk(child, depth + 1);
         }
@@ -360,7 +408,8 @@ public sealed class PdfAConverter
             if (Get(_document, config, "Order") is PdfArray order)
             {
                 var listed = new HashSet<int>();
-                void Collect(PdfArray list) { foreach (PdfObject item in list) { if (item is PdfIndirectReference r) listed.Add(r.ObjectNumber); if (Resolve(_document, item) is PdfArray inner) Collect(inner); } }
+                var entered = new HashSet<PdfArray>();
+                void Collect(PdfArray list) { Limits.Deep(); if (entered.Add(list) && entered.Count < 10_000) foreach (PdfObject item in list) { if (item is PdfIndirectReference r) listed.Add(r.ObjectNumber); if (Resolve(_document, item) is PdfArray inner) Collect(inner); } }
                 Collect(order);
                 PdfObject[] missing = [.. all.Where(g => g is PdfIndirectReference r && !listed.Contains(r.ObjectNumber))];
                 if (missing.Length > 0) config = With(config, ("Order", new PdfArray([.. order, .. missing])));

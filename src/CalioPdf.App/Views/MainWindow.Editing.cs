@@ -64,7 +64,7 @@ public sealed partial class MainWindow
             VerticalContentAlignment = VerticalAlignment.Top
         };
         const string fallback = "Arial, Liberation Sans, Inter";
-        string installed = style.DisplayFamily.Length > 0 ? $"{style.DisplayFamily}, {fallback}" : fallback;
+        string installed = style.DisplayFamily.Length > 0 ? $"{FontNames.Plain(style.DisplayFamily)}, {fallback}" : fallback;
         // La letra incrustada en el PDF, si dibuja todo el bloque; si no, la misma instalada o una parecida.
         if (style.Program is { } program && PdfFontFamilies.Get(program, installed) is { } embedded)
         {
@@ -166,8 +166,8 @@ public sealed partial class MainWindow
         _editorBox.IsReadOnly = true;
         SetStatus("Aplicando…");
         await _editGate.WaitAsync();
-        if (_session is null || _editorBlock is null) { _editGate.Release(); _applying = false; return true; }
-        byte[] source = _session.Bytes;
+        if (_session is not { } session || _editorBlock is null) { _editGate.Release(); _applying = false; return true; }
+        byte[] source = session.Bytes;
         EditableBlock block = _editorBlock;
         bool reflow = _forceReflow;
         TextFormat format = _format;
@@ -178,7 +178,6 @@ public sealed partial class MainWindow
             if (format.OriginalFont && _history is { } history)
             {
                 // Con la letra que tenía: se deshace solo el cambio de fuente y lo demás se vuelve a poner.
-                DocumentSession session = _session;
                 DocumentVersion? restored = null;
                 try { restored = await Task.Run(() => DocumentSession.BuildRestored(history, onlyFont: true, new TextEdit(editor, block, style, text, reflow, format))); }
                 catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { } // se escribe con la que trae el PDF, aquí debajo
@@ -193,9 +192,11 @@ public sealed partial class MainWindow
             }
             EditOutcome outcome = await Task.Run(() => editor.Apply(source, block, text, reflow, format));
             _applying = false;
+            // Este cambio es del documento en el que se escribió. Con otro delante, no se pone en ninguno.
+            if (session != _session) { CloseEditor(); SetStatus("Ese texto no se ha cambiado: su documento ya no está delante.", Paleta.Bad); return true; }
             CloseEditor();
             if (outcome.RowsChanged == 0) { SetStatus("Sin cambios."); return true; }
-            _session.Push(outcome.Document, new TextEdit(editor, block, style, text, reflow, format));
+            session.Push(outcome.Document, new TextEdit(editor, block, style, text, reflow, format));
             IBrush brush = outcome.Match is FontMatch.Original or FontMatch.Embedded or FontMatch.Installed ? Paleta.Good : Paleta.Warn;
             SetStatus(outcome.Summary, brush);
             return true;
@@ -311,7 +312,7 @@ public sealed partial class MainWindow
         ReadOnlyMemory<byte>? program = format.OriginalFont && _history?.OriginalStyle is { Program: not null } was && was.Bold == bold && was.Italic == italic ? was.Program
             : format.DocumentFonts?.Find(name, bold, italic, _editorBlock?.Text.Replace("\n", "") ?? "")?.Font.FontData;
         if (program is { } own && PdfFontFamilies.Get(own, fallback) is { } embedded) return (embedded.Family, embedded.Face.Weight, embedded.Face.Style);
-        return Shelf.Look(name, bold, italic) ?? (new FontFamily($"{Shelf.Fonts.InstalledFamilyName(FontNames.Normalize(name)) ?? name}, {fallback}"),
+        return Shelf.Look(name, bold, italic) ?? (new FontFamily($"{FontNames.Plain(Shelf.Fonts.InstalledFamilyName(FontNames.Normalize(name)) ?? name)}, {fallback}"),
             bold ? FontWeight.Bold : FontWeight.Normal, italic ? FontStyle.Italic : FontStyle.Normal);
     }
 
@@ -343,11 +344,12 @@ public sealed partial class MainWindow
         else if (_placing is { } kind && _placingSpec is { } placing)
         {
             panel.Children.Add(Heading(new OverlayItem(0, 0, 0, "", default, placing, "", "", null).Label));
-            panel.Children.Add(Muted(_status.Text ?? ""));
+            panel.Children.Add(_placingHint = Muted(_status.Text ?? ""));
             if (kind is not (OverlayKind.Image or OverlayKind.Signature or OverlayKind.Seal))
                 OverlayControls(panel, placing, next => { _placingSpec = next; _prefs.Remember(next); });
             panel.Children.Add(WideButton(Icons.Close, "Terminar (Esc)", () => { StopPlacing(); SetStatus(""); }));
         }
+        else if (_groupPage is not null) BuildGroupPanel(panel);
         else if (_picked is { } picked) BuildObjectPanel(panel, picked);
         else if (HasTextSelection)
         {
@@ -455,6 +457,7 @@ public sealed partial class MainWindow
         _format = format with { Bold = format.Bold == style.Bold ? null : format.Bold, Italic = format.Italic == style.Italic ? null : format.Italic };
         ShowFormat(_format);
         UpdateRestore();
+        BackToWriting();
     }
 
     /// <summary>Pinta el cuadro con un formato, sin quedárselo.</summary>
@@ -495,6 +498,9 @@ public sealed partial class MainWindow
         CloseEditor();
         await RunEditAsync(bytes => PageSurgeon.DeleteText(bytes, block), "Texto borrado.", new TextDelete(block));
     }
+
+    /// <summary>Lo que dice la barra de estado mientras se coloca algo, repetido en el panel.</summary>
+    private Label? _placingHint;
 
     private static Label Heading(string text) => new() { Text = text, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain };
 

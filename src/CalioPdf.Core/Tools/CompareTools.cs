@@ -39,15 +39,17 @@ public static class CompareTools
     {
         byte[] previous = i.Pdf("otro");
         Open(previous).Dispose(); // si está dañada o pide contraseña, se dice aquí
-        (previous, byte[] current) = (Flat(previous), Flat(i.Bytes));
+        previous = Flat(previous, out bool oldFlat);
+        byte[] current = Flat(i.Bytes, out bool newFlat);
+        string unseen = oldFlat && newFlat ? "" : " Ojo: hay comentarios o casillas que no se han podido comparar.";
         string name = Path.GetFileName(i.Text("otro"));
         Comparison c;
         using PdfiumDocument old = Open(previous), now = PdfiumDocument.Open(current);
         c = DocumentComparer.Compare(old, now, i.On("mayúsculas"), i.On("aspecto"), i.Cancel, i.Progress);
         string scanned = c.OldHasText && c.NewHasText ? "" : " No hay texto en " + (c.OldHasText ? "este documento" : c.NewHasText ? "la versión anterior" : "ninguno de los dos") + ": pasa antes «Reconocer texto (OCR)» para compararlo.";
         int added = c.Pages.Count(p => p.Old is null), removed = c.Pages.Count(p => p.New is null);
-        if (c.Changes.Count == 0 && added + removed == 0) return new ToolResult(null, "Los dos documentos son iguales." + scanned);
-        string message = $"{Count(c.Changes.Count, "cambio", "cambios")}{(added > 0 ? $", {Count(added, "página nueva", "páginas nuevas")}" : "")}{(removed > 0 ? $", {Count(removed, "página quitada", "páginas quitadas")}" : "")}.{scanned}";
+        if (c.Changes.Count == 0 && added + removed == 0) return new ToolResult(null, (oldFlat && newFlat ? "Los dos documentos son iguales." : "No hay diferencias en las páginas.") + unseen + scanned);
+        string message = $"{Count(c.Changes.Count, "cambio", "cambios")}{(added > 0 ? $", {Count(added, "página nueva", "páginas nuevas")}" : "")}{(removed > 0 ? $", {Count(removed, "página quitada", "páginas quitadas")}" : "")}.{scanned}" + unseen;
         if (i.Text("resultado") == "marcar") return Mark(i, c, name, message);
         i.Progress?.Invoke("Haciendo el informe");
         byte[] sheets = SideBySide(c, old, now, previous, current, i.Fonts, name, i.Name);
@@ -70,10 +72,16 @@ public static class CompareTools
     }
 
     /// <summary>Con los comentarios y las casillas en la propia página: así se comparan y salen en el informe.</summary>
-    private static byte[] Flat(byte[] bytes)
+    private static byte[] Flat(byte[] bytes, out bool done)
     {
-        try { return ProtectTools.Flat(bytes, true, true, out _); }
-        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or FormatException) { return bytes; }
+        done = true;
+        try
+        {
+            byte[] flat = ProtectTools.Flat(bytes, true, true, out _, out int skipped);
+            done = skipped == 0;
+            return flat;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or FormatException) { done = false; return bytes; }
     }
 
     private static bool On(Change c, PagePair p) => c.New.Any(b => b.Page == p.New) || c.Old.Any(b => b.Page == p.Old);

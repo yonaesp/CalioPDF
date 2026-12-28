@@ -26,6 +26,8 @@ public sealed partial class MainWindow
     }
 
     private readonly List<DocTab> _tabs = [];
+    /// <summary>En un guion: abrir pone otra pestaña, como en el programa.</summary>
+    private bool _keepTabs;
     private DocTab? _tab;
     private readonly StackPanel _tabStrip = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
     private Border? _tabBar;
@@ -39,12 +41,40 @@ public sealed partial class MainWindow
     /// <summary>Abre un documento en su pestaña. En las pruebas con guion sustituye al que haya, salvo que se pida otra pestaña.</summary>
     private void OpenTab(DocumentSession session, bool keep = false)
     {
-        if (_testing && !keep) CloseAllTabs();
+        if (_testing && !keep && !_keepTabs) CloseAllTabs();
         var tab = new DocTab(session);
         // En una ventana estrecha, el sitio es para el documento; las miniaturas se abren con F4.
         if (Bounds.Width is > 1 and < RoomForSide) tab.Thumbs = false;
         _tabs.Insert(_tab is null ? _tabs.Count : _tabs.IndexOf(_tab) + 1, tab);
         ShowTab(tab);
+    }
+
+    /// <summary>Un documento recién hecho (convertido, escaneado, impreso…) se pone delante cuando no se está en medio de nada: un diálogo abierto o un texto a
+    /// medias caerían en él. Si lo que se escribe no se puede aplicar, se queda en su pestaña, sin quitar el sitio.</summary>
+    private async Task<bool> ShowNewAsync(DocumentSession session)
+    {
+        if (Busy) SetStatus($"«{session.DisplayName}» se abrirá al terminar esto.");
+        bool applied;
+        do
+        {
+            while (Busy || _drag is not null) await Task.Delay(100);
+            applied = await CommitAllAsync();
+        }
+        while (Busy || _drag is not null);
+        if (applied) { OpenTab(session, keep: true); return true; }
+        _tabs.Add(new DocTab(session));
+        RefreshTabs();
+        return false;
+    }
+
+    /// <summary>Espera a que acabe el cambio que esté en marcha: con otro documento delante, se perdería.</summary>
+    private async Task SettledAsync()
+    {
+        const string waiting = "Terminando lo que está en marcha…";
+        if (_editGate.CurrentCount == 0) SetStatus(waiting);
+        await _editGate.WaitAsync();
+        _editGate.Release();
+        if (_status.Text == waiting) SetStatus("");
     }
 
     private void ShowTab(DocTab? tab)
@@ -61,6 +91,7 @@ public sealed partial class MainWindow
     {
         int at = _tabs.IndexOf(tab);
         _tabs.Remove(tab);
+        if (_signedAccepted == tab.Session) _signedAccepted = null;
         if (tab == _tab) ShowTab(_tabs.Count == 0 ? null : _tabs[Math.Min(at, _tabs.Count - 1)]);
         else RefreshTabs();
         tab.Session.Dispose();
@@ -76,11 +107,12 @@ public sealed partial class MainWindow
 
     private async Task<bool> CloseTabAsync(DocTab tab)
     {
-        if (!await CommitAllAsync()) return false;
+        await SettledAsync();
+        if (!await CommitAllAsync() || !_tabs.Contains(tab)) return false;
         if (tab.Session.Dirty)
         {
             if (tab != _tab) ShowTab(tab);
-            if (!await ConfirmDiscardAsync()) return false;
+            if (!await ConfirmDiscardAsync() || !_tabs.Contains(tab)) return false;
         }
         CloseEditor();
         CloseTabNow(tab);
@@ -97,7 +129,9 @@ public sealed partial class MainWindow
     /// <summary>Lo que se esté escribiendo se aplica antes de irse a otro documento.</summary>
     private async Task SwitchTabAsync(DocTab tab)
     {
-        if (tab == _tab || !await CommitAllAsync() || !_tabs.Contains(tab)) return;
+        if (tab == _tab) return;
+        await SettledAsync();
+        if (!await CommitAllAsync() || !_tabs.Contains(tab)) return;
         CloseEditor();
         CloseOverlayText();
         ShowTab(tab);

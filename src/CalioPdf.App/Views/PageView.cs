@@ -44,8 +44,15 @@ public sealed class PageView : Canvas
     // Lo elegido y lo que se está arrastrando, en DIP de este control.
     public PageObject? HoverImage { get; set; }
     public IReadOnlyList<PageObject> Images { get; set; } = [];
+    /// <summary>Los recuadros de fondo y las líneas que dibuja la página.</summary>
+    public IReadOnlyList<PageObject> Paths { get; set; } = [];
     /// <summary>Si <see cref="Images"/> ya es de esta versión: vacía también puede ser que la página no tenga.</summary>
     public bool ImagesLoaded { get; set; }
+    /// <summary>Varias cosas elegidas a la vez, y cuánto se han arrastrado.</summary>
+    public IReadOnlyList<Rect> Picks { get; set; } = [];
+    public Vector PicksShift { get; set; }
+    /// <summary>El marco con el que se eligen. Hacia la izquierda coge todo lo que toca.</summary>
+    public (Rect Box, bool Crossing)? Frame { get; set; }
     public Rect? Selection { get; private set; }
     public IReadOnlyList<Point> Handles { get; private set; } = [];
     /// <summary>Copia translúcida de un trozo de la página, mientras se arrastra.</summary>
@@ -66,6 +73,11 @@ public sealed class PageView : Canvas
     private static readonly IBrush CurrentFoundFill = new SolidColorBrush(Color.Parse("#99FF9900"));
     private static readonly IPen ImagePen = new Pen(new SolidColorBrush(Color.Parse("#8C1473E6")), 1, new DashStyle([4, 3], 0));
     private static readonly IPen SelectionPen = new Pen(Paleta.AccentBrush, 1.5);
+    private static readonly IPen PathPen = new Pen(new SolidColorBrush(Color.Parse("#8C7A5AA6")), 1, new DashStyle([2, 3], 0));
+    private static readonly IBrush FrameFill = new SolidColorBrush(Color.Parse("#221473E6")), CrossingFill = new SolidColorBrush(Color.Parse("#2222A052"));
+    private static readonly IPen CrossingPen = new Pen(new SolidColorBrush(Color.Parse("#1B8A45")), 1.5, new DashStyle([4, 3], 0));
+    /// <summary>Con más recuadros que estos en la página (un plano, un mapa), solo se marca el que hay bajo el ratón.</summary>
+    private const int MostOutlines = 300;
 
     private static readonly IBrush NightPaper = new SolidColorBrush(Color.Parse("#1E1E1E"));
     private readonly PageSurface _surface;
@@ -101,7 +113,10 @@ public sealed class PageView : Canvas
         return new(Math.Min(x0, x1), Math.Min(y0, y1), Math.Max(x0, x1), Math.Max(y0, y1));
     }
 
-    public PageView(int pageIndex, PageGeometry geometry, double scale)
+    /// <summary>Píxeles de pantalla por DIP: 1,25 con Windows al 125 %.</summary>
+    private double _density = 1;
+
+    public PageView(int pageIndex, PageGeometry geometry, double scale, double density)
     {
         PageIndex = pageIndex;
         Geometry = geometry;
@@ -109,19 +124,22 @@ public sealed class PageView : Canvas
         Background = Brushes.White;
         _surface = new PageSurface(this);
         Children.Add(_surface);
-        SetScale(scale);
+        SetScale(scale, density);
         Cursor = Cursor.Default;
     }
 
     /// <summary>Vuelve a pintar la página y sus recuadros.</summary>
     public void Redraw() => _surface.InvalidateVisual();
 
-    public void SetScale(double scale)
+    /// <param name="scale">DIP por punto.</param>
+    public void SetScale(double scale, double density)
     {
         Scale = scale;
+        _density = density;
         (double w, double h) = Geometry.Displayed;
-        Width = Math.Round(w * scale);
-        Height = Math.Round(h * scale);
+        // Píxeles enteros de la pantalla, los mismos que pinta PDFium: si no coinciden, Avalonia estira la página y las letras salen borrosas.
+        Width = Math.Max(1, Math.Round(w * scale * density)) / density;
+        Height = Math.Max(1, Math.Round(h * scale * density)) / density;
         _surface.Width = Width;
         _surface.Height = Height;
         Redraw();
@@ -130,7 +148,7 @@ public sealed class PageView : Canvas
     public void SetGeometry(PageGeometry geometry)
     {
         Geometry = geometry;
-        SetScale(Scale);
+        SetScale(Scale, _density);
     }
 
     public void SetBitmap(PageBitmap page, int version, double scale, double renderScaling)
@@ -226,6 +244,33 @@ public sealed class PageView : Canvas
         return best;
     }
 
+    /// <summary>Ocupa casi toda la página: se elige desde el menú, para que no se lleve todos los clics.</summary>
+    public bool IsBackdrop(PageObject path) => path.Bounds.Width * path.Bounds.Height > 0.85 * Geometry.Width * Geometry.Height;
+
+    /// <summary>La imagen o el recuadro más pequeño bajo el ratón. Uno sin relleno solo se coge por su borde.</summary>
+    public PageObject? ObjectAt(Point point)
+    {
+        PageObject? best = null;
+        double bestArea = double.MaxValue;
+        foreach (PageObject o in Images.Concat(Paths))
+        {
+            Rect r = ToRect(o.Bounds);
+            if (o.Kind == PageObjectKind.Path)
+            {
+                // Una línea fina se coge con holgura.
+                if (IsBackdrop(o) || !r.Inflate(3).Contains(point)) continue;
+                if (o.Look is { Fill: null } && r.Width > 14 && r.Height > 14 && r.Deflate(5 + o.Look.Width * Scale).Contains(point)) continue;
+            }
+            else if (!r.Contains(point)) continue;
+            double area = Math.Max(1, r.Width) * Math.Max(1, r.Height);
+            if (area < bestArea) (best, bestArea) = (o, area);
+        }
+        return best;
+    }
+
+    /// <summary>Si dos recuadros se tocan, aunque uno sea una línea sin grosor.</summary>
+    public static bool Touches(Rect a, Rect b) => a.Left <= b.Right && b.Left <= a.Right && a.Top <= b.Bottom && b.Top <= a.Bottom;
+
     /// <summary>Los otros textos que hay impresos en ese punto.</summary>
     public IEnumerable<EditableBlock> Under(Point point, EditableBlock but) =>
         but.Over.Count == 0 || Blocks is null ? [] : Blocks.Where(b => !ReferenceEquals(b, but) && b.Over.Count > 0 && ToRect(b.Bounds).Inflate(3).Contains(point));
@@ -240,6 +285,7 @@ public sealed class PageView : Canvas
     private void PaintGrid(DrawingContext context, Rect bounds)
     {
         double cm = 72 / 2.54 * Scale;
+        if (Math.Max(bounds.Width, bounds.Height) > 2000 * cm || cm < 3) return; // en un plano enorme o muy de lejos solo sería una mancha
         for (int i = 1; i * cm < bounds.Width; i++) context.DrawLine(i % 5 == 0 ? GridStrongPen : GridPen, new Point(i * cm, 0), new Point(i * cm, bounds.Height));
         for (int i = 1; i * cm < bounds.Height; i++) context.DrawLine(i % 5 == 0 ? GridStrongPen : GridPen, new Point(0, i * cm), new Point(bounds.Width, i * cm));
     }
@@ -250,6 +296,7 @@ public sealed class PageView : Canvas
         const double thick = 16;
         double mm = 72 / 25.4 * Scale;
         int step = mm >= 3 ? 1 : mm >= 1 ? 5 : 10;
+        if (Math.Max(bounds.Width, bounds.Height) > 20_000 * mm) return;
         context.DrawRectangle(RulerFill, null, new Rect(0, 0, bounds.Width, thick));
         context.DrawRectangle(RulerFill, null, new Rect(0, thick, thick, Math.Max(0, bounds.Height - thick)));
         for (int i = step; i * mm < Math.Max(bounds.Width, bounds.Height); i += step)
@@ -269,13 +316,31 @@ public sealed class PageView : Canvas
         var bounds = new Rect(Bounds.Size);
         context.DrawRectangle(Night ? NightPaper : Brushes.White, ShadowPen, bounds.Inflate(0.5));
         if (Bitmap is not null)
-            context.DrawImage(Bitmap, new Rect(0, 0, Bitmap.PixelSize.Width, Bitmap.PixelSize.Height), bounds);
+        {
+            // A la medida justa se copia tal cual. Mientras llega la nueva, tras un cambio de tamaño, se estira la que hay.
+            bool exact = Math.Abs(Bitmap.PixelSize.Width - bounds.Width * _density) < 0.5 && Math.Abs(Bitmap.PixelSize.Height - bounds.Height * _density) < 0.5;
+            using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = exact ? BitmapInterpolationMode.None : BitmapInterpolationMode.MediumQuality }))
+                context.DrawImage(Bitmap, new Rect(0, 0, Bitmap.PixelSize.Width, Bitmap.PixelSize.Height), bounds);
+        }
         Fields?.Invoke(context);
         foreach (PdfContentBounds b in Found) context.DrawRectangle(b == CurrentFound ? CurrentFoundFill : FoundFill, null, FromUser(b));
         foreach (PdfContentBounds b in SelectedText) context.DrawRectangle(TextSelectionFill, null, FromUser(b));
         if (ShowBlocks)
             foreach (PageObject image in Images)
                 if (Outlines || ReferenceEquals(image, HoverImage)) context.DrawRectangle(ReferenceEquals(image, HoverImage) ? HoverFill : null, ReferenceEquals(image, HoverImage) ? HoverPen : ImagePen, ToRect(image.Bounds));
+        if (ShowBlocks)
+        {
+            bool few = Outlines && Paths.Count <= MostOutlines;
+            foreach (PageObject path in Paths)
+            {
+                bool hover = ReferenceEquals(path, HoverImage);
+                if (!hover && (!few || IsBackdrop(path))) continue;
+                Rect r = ToRect(path.Bounds);
+                // Las rayas de una tabla ya se ven: con marcarlas al pasar por encima basta.
+                if (hover) context.DrawRectangle(HoverFill, HoverPen, r.Inflate(1.5));
+                else if (r.Width > 14 && r.Height > 10) context.DrawRectangle(null, PathPen, r);
+            }
+        }
         if (ShowBlocks && Blocks is not null)
         {
             foreach (EditableBlock block in Blocks)
@@ -292,10 +357,19 @@ public sealed class PageView : Canvas
             using (context.PushOpacity(0.75))
                 context.DrawImage(Bitmap, new Rect(ghost.From.X * k, ghost.From.Y * k, ghost.From.Width * k, ghost.From.Height * k), ghost.To);
         }
+        if (PicksShift != default && Bitmap is not null)
+        {
+            double k = Bitmap.PixelSize.Width / Math.Max(1, Bounds.Width);
+            using (context.PushOpacity(0.75))
+                foreach (Rect r in Picks)
+                    if (r.Intersect(bounds) is { Width: > 0.5, Height: > 0.5 } seen) context.DrawImage(Bitmap, new Rect(seen.X * k, seen.Y * k, seen.Width * k, seen.Height * k), seen.Translate(PicksShift));
+        }
         if (Grid) PaintGrid(context, bounds);
         Zones?.Invoke(context);
         Preview?.Invoke(context);
         if (Rulers) PaintRulers(context, bounds);
+        foreach (Rect r in Picks) context.DrawRectangle(FrameFill, SelectionPen, r.Translate(PicksShift).Inflate(1));
+        if (Frame is { } frame) context.DrawRectangle(frame.Crossing ? CrossingFill : FrameFill, frame.Crossing ? CrossingPen : SelectionPen, frame.Box);
         if (Selection is { } selected)
         {
             context.DrawRectangle(null, SelectionPen, selected);

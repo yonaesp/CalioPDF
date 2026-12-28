@@ -1,0 +1,118 @@
+# Cambiar un texto sin que se note
+@icono EditText
+@prueba 1 editar
+@imagen texto | Un cartel con la fecha recuadrada y el cursor dentro, lista para cambiarla
+Pinchas en una palabra, escribes otra y sigue con la letra del original.
+1. Pulsa **Editar** en la barra, o la tecla [[T]].
+2. Haz clic en el texto y corrígelo.
+3. [[Ctrl+Intro]] lo aplica; también un clic fuera. [[Esc]] lo deja como estaba.
+> Abajo a la izquierda se ve con qué letra se ha escrito: en verde, la del documento o una idéntica; en naranja, una parecida.
+> ¿Te has arrepentido más tarde? Botón derecho sobre el texto › **Restaurar como estaba**: vuelve ese texto y no pierdes lo demás.
+> La misma palabra en todo el documento: [[Ctrl+H]].
+
+# Elegir varias cosas a la vez
+@icono Pointer
+@prueba 1 editar
+@imagen varios | Cuatro elementos elegidos con el marco, y a la derecha los botones para alinearlos
+Para mover, borrar o alinear un montón de cosas de una vez.
+1. En **Editar**, arrastra desde un hueco: coge los textos que toca el marco.
+2. Con [[Ctrl]], coge también los recuadros, las líneas y las imágenes.
+3. Con [[Mayús]], suma a lo que ya tenías. [[Mayús+Clic]] pone o quita uno.
+4. Arrástralos juntos, muévelos con las flechas o bórralos con [[Supr]].
+> A la derecha salen los botones para alinear, repartir e igualar medidas. Un solo [[Ctrl+Z]] lo deshace todo.
+> ¿Vienes de AutoCAD? En **Edición › Preferencias** ([[Ctrl+K]]) puedes hacer que mande la dirección del marco.
+
+# Recuadros, líneas e imágenes de la página
+@icono Rectangle
+@prueba 1 editar
+@imagen recuadro | Un recuadro de color elegido, con sus tiradores y el panel para cambiarle el fondo y el borde
+Lo que hay detrás del texto también se puede cambiar.
+1. En **Editar**, haz clic en un recuadro de color o en una línea.
+2. A la derecha eliges su fondo, su borde y su grosor.
+3. Arrástralo para moverlo, usa los tiradores para cambiar su tamaño o bórralo con [[Supr]].
+> Una imagen se gira, se voltea y se recorta desde el panel, y se cambia por otra con el botón derecho.
+> Recortar solo esconde lo que sobra. Si es un dato que nadie debe ver, usa **Herramientas › Tachar zonas**.
+
+# Rellenar y corregir deprisa
+@icono Check
+@prueba 2 marcas
+@imagen examen | Un examen de verdadero o falso con varias marcas puestas
+Un examen, un impreso o una lista: una marca detrás de otra.
+1. Elige **Añadir › Marca de verificación** (o la cruz, o el punto).
+2. Mantén pulsada [[Mayús]] y haz clic en cada casilla.
+3. Suelta [[Mayús]] para terminar.
+> Si cambias el tamaño de una marca, las siguientes salen igual. Con los sellos y las firmas pasa lo mismo.
+> Si el PDF es un formulario, haz clic en la primera casilla: [[Tab]] pasa a la siguiente.
+> ¿Un impreso sin casillas? **Herramientas › Reconocer casillas** las pone por ti.
+
+# Firmar
+@icono Signature
+@prueba 3 firmar
+@imagen firma | Una firma manuscrita colocada al pie de un contrato
+A mano para los papeles del día a día; con certificado cuando tiene que valer ante terceros.
+1. **Firmar › Firma manuscrita nueva**: dibújala, escríbela o sácala de una foto.
+2. Haz clic donde vaya. Se guarda para la próxima vez.
+3. Para firmar con la FNMT, el DNIe u otro certificado, **Firmar › Firmar con certificado**.
+> Firma lo último: un cambio posterior invalida la firma con certificado.
+> **Firmar › Comprobar las firmas del documento** dice quién firmó y si se ha tocado algo después.
+
+# Tachar datos de verdad
+@icono Redact
+@prueba 3 tachar
+@imagen tachar | Un nombre y un número de documento tapados en negro
+Un rectángulo negro encima no borra nada: el texto sigue debajo. Aquí se quita del fichero.
+1. **Herramientas › Tachar zonas**, o [[Mayús+Y]].
+2. Arrastra sobre cada dato. Puedes marcar varios.
+3. Pulsa **Tachar** y guarda el documento.
+> **Buscar y tachar datos** encuentra solo los nombres que le digas, los DNI, los correos o los teléfonos.
+> Antes de enviarlo, **Quitar datos ocultos** limpia el autor, las fechas y lo que no se ve.
+
+# Comentar y repasar
+@icono Highlight
+@prueba 3 leer
+@imagen comentar | La barra que sale junto a un texto seleccionado, con comentar, tachar, subrayar, resaltar y copiar
+Selecciona un texto con el ratón y sale una barra al lado con lo que se suele hacer.
+1. Elige copiar, resaltar, subrayar, tachar o comentar.
+2. Para una nota suelta, [[S]] y un clic. Para señalar con una flecha, **Comentar › Llamada**.
+3. Los comentarios se responden y se marcan como resueltos en el panel de la derecha.
+> [[U]] resalta; [[Mayús+U]] pasa a subrayar y a tachar.
+> **Copiar el formato** ([[Ctrl+Mayús+C]]) lleva el color y la letra de un añadido a otro.
+> En un plano, **Comentar › Medir una distancia**: pon antes la escala.
+
+# Páginas: ordenar, juntar y dividir
+@icono Pages
+@prueba 4 organizar
+@imagen paginas | Las páginas del documento en miniatura, con dos elegidas
+Las páginas, como cartas sobre la mesa.
+1. **Organizar páginas**: arrástralas para cambiar el orden.
+2. Gira, borra, duplica o extrae las que elijas.
+3. **Archivo › Combinar archivos** junta varios PDF en uno.
+> También puedes arrastrar un PDF desde el Explorador y soltarlo entre dos páginas.
+> [[Ctrl+Mayús+D]] borra la página que estás viendo; [[Ctrl+Mayús+T]] pone una en blanco detrás.
+
+# Escaneados, Word y Excel
+@icono Ocr
+De la foto de un papel a algo que se puede buscar, copiar o editar.
+1. **Herramientas › Reconocer texto (OCR)**. Trabaja en tu ordenador: el documento no se envía a ningún sitio.
+2. Si la hoja está torcida o gris, antes **Mejorar un escaneo**.
+3. **Archivo › Convertir** lo pasa a Word, Excel, PowerPoint o texto.
+> Las tablas salen en Excel con los importes como números, listos para sumar.
+
+# Hacerlo en muchos ficheros de una vez
+@icono Magic
+Si lo haces todos los meses, que lo haga el programa.
+1. **Archivo › Varias acciones seguidas**.
+2. Elige los pasos: numerar, poner una marca de agua, comprimir…
+3. Añade los ficheros y ponle un nombre para repetirlo otro día.
+> **Edición › Buscar en varios PDF** ([[Ctrl+Mayús+F]]) busca un texto en toda una carpeta.
+> **Rellenar uno por fila** hace un documento por cada línea de una hoja de cálculo: cartas, diplomas, certificados.
+
+# Moverte deprisa
+@icono Hand
+@prueba 4 leer
+Lo pequeño que se usa cien veces al día.
+1. [[Alt+←]] vuelve a la vista de antes, tras un enlace, un salto o un zoom.
+2. [[Z]] y arrastra: esa zona llena la ventana.
+3. Mantén [[Espacio]] y arrastra para moverte sin cambiar de herramienta.
+> [[G]] copia una zona como imagen, lista para pegar en un correo.
+> En el menú **Ver** están las dos páginas, el modo noche, la lupa y leer en voz alta.

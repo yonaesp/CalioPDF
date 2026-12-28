@@ -81,12 +81,15 @@ public static class PageCopies
             any = true;
         }
         HashSet<string> taken = [.. Fields(target).Select(f => f.Name)];
+        var next = new Dictionary<string, int>();
+        var renamed = new HashSet<int>();
         if (taken.Count > 0)
             foreach (var (number, field, name) in Fields(donor))
             {
-                if (!taken.Contains(name)) continue;
-                int n = 2;
+                if (!taken.Contains(name) || !renamed.Add(number)) continue;
+                int n = next.GetValueOrDefault(name, 2);
                 while (!taken.Add($"{name} {n}")) n++;
+                next[name] = n + 1;
                 update.ReplaceObject(number, With(field, ("T", Text($"{name} {n}"))));
                 any = true;
             }

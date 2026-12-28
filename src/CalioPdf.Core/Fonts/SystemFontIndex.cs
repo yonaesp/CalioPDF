@@ -51,7 +51,7 @@ public sealed class SystemFontIndex
         {
             if (!Directory.Exists(folder)) continue;
             IEnumerable<string> files;
-            try { files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories); }
+            try { files = Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }); }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException) { continue; }
             foreach (string file in files)
             {
@@ -69,7 +69,8 @@ public sealed class SystemFontIndex
                     seen[file] = entry;
                     foreach (CachedFace face in entry.Faces) index._faces.Add(new SystemFontFace(file, face.Index, face.Info));
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+                // Una fuente rota no puede dejar sin las demás: esto se lee en cada arranque, y sin fuentes no se edita.
+                catch (Exception e) when (e is not OutOfMemoryException) { }
             }
         }
         if (cachePath is not null && (changed || seen.Count != cache.Count)) SaveCache(cachePath, seen);
@@ -124,7 +125,7 @@ public sealed class SystemFontIndex
             return TrueTypeFont.Load(data);
         }
         catch (Exception e) when (e is IOException or FormatException or NotSupportedException or ArgumentException
-            or InvalidDataException or IndexOutOfRangeException or UnauthorizedAccessException)
+            or InvalidDataException or IndexOutOfRangeException or UnauthorizedAccessException or OverflowException)
         {
             return null;
         }

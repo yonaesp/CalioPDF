@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -61,7 +60,4 @@ internal static class Mail
         }
         return false;
     }
-
-    /// <summary>Lo que queda sin programa de correo: la carpeta con el PDF marcado, para arrastrarlo al mensaje.</summary>
-    public static void ShowInFolder(string path) => Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
 }

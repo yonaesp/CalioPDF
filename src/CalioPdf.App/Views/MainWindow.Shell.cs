@@ -56,7 +56,7 @@ public sealed partial class MainWindow
             SetStatus($"«{Path.GetFileName(path)}» ya no está donde estaba.", Paleta.Bad);
             return;
         }
-        LoadFile(path);
+        await OpenFileAsync(path);
         await Task.CompletedTask;
     }
 
@@ -107,8 +107,12 @@ public sealed partial class MainWindow
             Item("Buscar en _varios PDF…", "Ctrl+Shift+F", () => _ = SearchFolderAsync()),
             Item("_Seleccionar todo el texto de la página", "Ctrl+A", () => { if (_pages.Count > 0) { SetTool(Tool.Select); _ = SelectPageTextAsync(_pages[CurrentPage()]); } }),
             new Separator(),
+            Item("_Instantánea: copiar una zona como imagen", "", () => _ = SnapshotAsync()),
+            new Separator(),
             Item("_Editar texto e imágenes", "", () => SetTool(Tool.EditText)),
-            Item("_Organizar páginas", "", () => SetTool(Tool.Organize))));
+            Item("_Organizar páginas", "", () => SetTool(Tool.Organize)),
+            new Separator(),
+            Item("_Preferencias…", "Ctrl+K", () => _ = ShowPreferencesAsync())));
         menu.Items.Add(MenuGroup("_Página", [.. PageItems(CurrentPage, null)]));
         menu.Items.Add(MenuGroup("A_ñadir", AddItems()));
         menu.Items.Add(MenuGroup("_Comentar", CommentItems()));
@@ -130,12 +134,14 @@ public sealed partial class MainWindow
             Item("_Panel lateral", "F4", ToggleSide),
             Item("_Marcadores", "", () => ShowSide(Side.Bookmarks)),
             Item("_Ir a la página…", "Ctrl+G", FocusPageBox),
+            Item("Vista an_terior", "Alt+Left", () => StepView(back: true)),
+            Item("Vista si_guiente", "Alt+Right", () => StepView(back: false)),
             new Separator(),
             OutlinesItem(), RulersItem(), GridItem(), LoupeItem(), NightItem(),
             Item("Leer en _voz alta", "", () => _ = ReadAloudAsync()),
             Item("Pantalla _completa", "F11", ToggleFullScreen)));
-        MenuItem help = MenuGroup("Ay_uda", Item($"_Acerca de {Brand.Name}", "", () => _ = ShowAboutAsync()));
-        if (CalioPdf.App.Windows.VirtualPrinter.Available) help.Items.Insert(0, Item($"Impresora «{Brand.Name}»…", "", () => _ = SetPrinterAsync()));
+        MenuItem help = MenuGroup("Ay_uda", Item("_Guía", "F1", () => ShowGuide()), Item("A_tajos de teclado", "", ShowKeys), new Separator(), Item($"_Acerca de {Brand.Name}", "", () => _ = ShowAboutAsync()));
+        if (CalioPdf.App.Windows.VirtualPrinter.Available) help.Items.Insert(3, Item($"Impresora «{Brand.Name}»…", "", () => _ = SetPrinterAsync()));
         // Encima de «Acerca de», que va siempre la última.
         help.Items.Insert(help.Items.Count - 1, Item("_Sugerencias y fallos…", "", () => _ = ShowReportAsync()));
         foreach (Control item in UpdateItems()) help.Items.Insert(help.Items.Count - 1, item);
@@ -369,7 +375,7 @@ public sealed partial class MainWindow
         if (_tool == Tool.EditText)
         {
             panel.Children.Add(Heading("Editar la página"));
-            panel.Children.Add(Muted("Clic en un texto para cambiarlo. Arrastra un texto o una imagen para moverlos."));
+            panel.Children.Add(Muted("Clic en un texto para cambiarlo. Arrastra por un hueco para elegir varios textos; con Ctrl, también recuadros, líneas e imágenes."));
             var outlines = new CheckBox { Content = "Mostrar los recuadros", IsChecked = PageView.Outlines, FontSize = 13 };
             ToolTip.SetTip(outlines, "Sin ellos se lee mejor y se edita igual: se marca lo que hay bajo el ratón");
             outlines.IsCheckedChanged += (_, _) => ShowOutlines(outlines.IsChecked == true);
@@ -498,13 +504,70 @@ public sealed partial class MainWindow
     private async Task AddStampAsync()
     {
         if (_session is null) { SetStatus("Abre antes un PDF."); return; }
-        var list = new ListBox { ItemsSource = StampTexts, SelectedIndex = 0, Height = 210 };
-        var own = new TextBox { PlaceholderText = "O escribe el tuyo", MaxLength = 60 };
-        var date = new CheckBox { Content = "Añadir la fecha de hoy debajo" };
-        if (!await Dialogs.FormAsync(this, "Sello", 360, new StackPanel { Spacing = 10, Children = { list, own, date } }, "Poner sello")) return;
-        string text = string.IsNullOrWhiteSpace(own.Text) ? list.SelectedItem as string ?? StampTexts[0] : own.Text.Trim();
-        if (date.IsChecked == true) text += "\n" + DateTime.Now.ToString("dd/MM/yyyy");
+        // Los propios, los primeros. Una imagen se reconoce por estar en la carpeta de los sellos.
+        List<string> all = [.. _prefs.Stamps, .. StampTexts];
+        static string? Picture(string stamp) => Path.Combine(Preferences.StampsFolder, Path.GetFileName(stamp)) is var file && stamp.EndsWith(".png", StringComparison.Ordinal) && File.Exists(file) ? file : null;
+        var list = new ListBox { Height = Dialogs.Room(this, 230, 330), SelectedIndex = 0 };
+        var forget = new Button { Content = "Quitar de la lista", IsEnabled = false };
+        void Fill(int chosen)
+        {
+            list.Items.Clear();
+            foreach (string stamp in all)
+                list.Items.Add(new ListBoxItem { Tag = stamp, Content = Picture(stamp) is { } file
+                    ? new Image { Source = new Avalonia.Media.Imaging.Bitmap(file), Height = 34, HorizontalAlignment = HorizontalAlignment.Left } : new TextBlock { Text = stamp } });
+            list.SelectedIndex = Math.Clamp(chosen, 0, all.Count - 1);
+        }
+        list.SelectionChanged += (_, _) => forget.IsEnabled = list.SelectedIndex >= 0 && list.SelectedIndex < _prefs.Stamps.Count;
+        forget.Click += (_, _) =>
+        {
+            int at = list.SelectedIndex;
+            if (at < 0 || at >= _prefs.Stamps.Count) return;
+            _prefs.Stamps.RemoveAt(at);
+            _prefs.Save();
+            all.RemoveAt(at);
+            Fill(at);
+        };
+        var add = new Button { Content = "Añadir una imagen…" };
+        add.Click += async (_, _) =>
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Imagen del sello", FileTypeFilter = [ImageFiles] });
+            if (files.FirstOrDefault()?.TryGetLocalPath() is { } path && KeepStampPicture(path) is { } kept) { all.Insert(0, kept); Fill(0); }
+        };
+        Fill(0);
+        var own = new TextBox { PlaceholderText = "O escribe el tuyo: se guarda para otra vez", MaxLength = 60 };
+        var date = new CheckBox { Content = "Con la fecha de hoy debajo" };
+        var name = new CheckBox { Content = "Con mi nombre debajo" };
+        var form = new StackPanel { Spacing = 10, Children = { list, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, forget } }, own, date, name } };
+        if (!await Dialogs.FormAsync(this, "Sello", 380, form, "Poner sello")) return;
+        string text = own.Text?.Trim() ?? "";
+        if (text.Length > 0) { if (!all.Contains(text)) KeepStamp(text); }
+        else text = (list.SelectedItem as ListBoxItem)?.Tag as string ?? StampTexts[0];
+        if (Picture(text) is { } image) { await AddImageAsync(image); return; }
+        string below = string.Join(" · ", new[] { name.IsChecked == true ? Environment.UserName : "", date.IsChecked == true ? DateTime.Now.ToString("dd/MM/yyyy") : "" }.Where(s => s.Length > 0));
+        if (below.Length > 0) text += "\n" + below;
         await PlaceAsync(OverlayKind.Stamp, _prefs.Default(OverlayKind.Stamp) with { Text = text });
+    }
+
+    private void KeepStamp(string stamp)
+    {
+        _prefs.Stamps.Insert(0, stamp);
+        if (_prefs.Stamps.Count > 30) _prefs.Stamps.RemoveRange(30, _prefs.Stamps.Count - 30);
+        _prefs.Save();
+    }
+
+    /// <summary>Guarda una copia de la imagen con los datos de la app: el original puede moverse o borrarse.</summary>
+    private string? KeepStampPicture(string path)
+    {
+        try
+        {
+            using SkiaSharp.SKBitmap picture = Pictures.Load(path);
+            Directory.CreateDirectory(Preferences.StampsFolder);
+            string name = $"{Guid.NewGuid():N}.png";
+            using (FileStream file = File.Create(Path.Combine(Preferences.StampsFolder, name))) picture.Encode(file, SkiaSharp.SKEncodedImageFormat.Png, 100);
+            KeepStamp(name);
+            return name;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { SetStatus($"No se puede usar esa imagen: {Reason.Of(e)}", Paleta.Bad); return null; }
     }
 
     private async Task ForgetSignatureAsync(SavedSignature s)
@@ -521,10 +584,18 @@ public sealed partial class MainWindow
     /// <summary>Guardar un PDF que tenía contraseña lo deja sin ella: se avisa una vez.</summary>
     private async Task<bool> ConfirmUnprotectAsync()
     {
-        if (_session is not { WasProtected: true, CanModify: true, Protection: null } || _unprotectAccepted || _testing) return true;
+        if (_session is not { LosesPassword: true } || _unprotectAccepted || _testing) return true;
         if (await Dialogs.AskAsync(this, "Guardar sin contraseña", "Este PDF tenía contraseña. Al guardarlo quedará sin ella y cualquiera podrá abrirlo.", "Guardar sin contraseña", "Cancelar") != "Guardar sin contraseña") return false;
         return _unprotectAccepted = true;
     }
+
+    /// <summary>Lo mismo para lo que se saca del documento: páginas sueltas, una copia, el correo o el firmado.</summary>
+    private async Task<bool> UnprotectedOutAsync(DocumentSession session, string what) => !session.LosesPassword || _unprotectAccepted || _testing
+        || await YesAsync("Irá sin contraseña", $"Este PDF tenía contraseña, y {what} no la llevará: cualquiera podrá abrirlo. Para que la lleve, ponle una antes en Herramientas › Proteger.", "Seguir sin contraseña", "Cancelar");
+
+    /// <summary>Si no se ha podido rehacer limpio, lo borrado sigue dentro: quien lo recibe podría recuperarlo.</summary>
+    private async Task<bool> StillInsideAsync(DocumentSession session, string yes) => session.NotCleanBecause is not { } why || _testing
+        || await YesAsync("Lo borrado sigue dentro", $"No se ha podido rehacer el fichero limpio ({why}), así que lo que has borrado o cambiado sigue dentro, aunque no se vea.", yes, "Cancelar");
 
     private async Task ShowPropertiesAsync()
     {
@@ -565,7 +636,7 @@ public sealed partial class MainWindow
             rows.Add(("Palabras", $"{all.Sum(t => t.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(w => w.Any(char.IsLetterOrDigit))):N0} · {all.Sum(t => t.Count(c => !char.IsWhiteSpace(c))):N0} caracteres sin espacios"));
         }
         rows.Add(("Versión", "PDF " + System.Text.Encoding.ASCII.GetString(session.Bytes, 5, 3)));
-        rows.Add(("Firma digital", session.IsSigned ? "Sí" : "No"));
+        rows.Add(("Firma digital", session.IsSigned ? "Sí (sin comprobar: Firmar › Comprobar las firmas del documento)" : "No"));
         rows.Add(("Contraseña", session.WasProtected ? session.CanModify ? "Sí" : "Sí, y no permite modificarlo" : "No"));
         if (!session.CanModify) return rows;
         try

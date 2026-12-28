@@ -138,10 +138,10 @@ public static class ImageRecoder
         {
             // Los JPEG en CMYK van con los colores al revés según el programa: no se tocan.
             if (components is not (1 or 3)) return null;
-            SKBitmap? jpeg = SKBitmap.Decode(image.EncodedData.Span);
-            if (jpeg is not null && jpeg.Width == w && jpeg.Height == h) return jpeg;
-            jpeg?.Dispose();
-            return null;
+            // Lo que mide lo dice también el propio JPEG, y es lo que ocupará en memoria: se mira antes de abrirlo.
+            using SKData data = SKData.CreateCopy(image.EncodedData.Span);
+            using (SKCodec? codec = SKCodec.Create(data)) if (codec is null || codec.Info.Width != w || codec.Info.Height != h) return null;
+            return SKBitmap.Decode(data);
         }
         if (components is not (1 or 3) || (int)Number(Get(document, d, "BitsPerComponent")) != 8 || filters.Any(f => f is not ("FlateDecode" or "LZWDecode" or "ASCII85Decode" or "ASCIIHexDecode" or "RunLengthDecode"))) return null;
         byte[] raw = PdfStreamDecoder.Decode(new PdfStream(With(d, ("DecodeParms", Inline(document, Get(document, d, "DecodeParms")))), image.EncodedData.Span), 800_000_000);
@@ -161,10 +161,11 @@ public static class ImageRecoder
         return bitmap;
     }
 
-    private static PdfObject? Inline(PdfDocument document, PdfObject? value) => value switch
+    private static PdfObject? Inline(PdfDocument document, PdfObject? value, int depth = 0) => depth > 2 ? throw new FormatException("La forma de guardar la imagen está mal escrita.") : value switch
     {
         PdfDictionary dictionary => new PdfDictionary(dictionary.Select(p => new KeyValuePair<PdfName, PdfObject>(p.Key, Resolve(document, p.Value)))),
-        PdfArray array => new PdfArray(array.Select(v => Inline(document, Resolve(document, v)) ?? PdfNull.Instance)),
+        PdfArray { Count: > 64 } => throw new FormatException("La forma de guardar la imagen está mal escrita."),
+        PdfArray array => new PdfArray(array.Select(v => Inline(document, Resolve(document, v), depth + 1) ?? PdfNull.Instance)),
         _ => value
     };
 

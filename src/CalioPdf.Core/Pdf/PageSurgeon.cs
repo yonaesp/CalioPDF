@@ -7,16 +7,23 @@ using KillerPdf.Engine.Parsing;
 
 namespace CalioPdf.Core.Pdf;
 
-public enum PageObjectKind { Text = 1, Image = 3, Form = 5 }
+public enum PageObjectKind { Text = 1, Path = 2, Image = 3, Form = 5 }
 
 /// <summary>Una imagen o un dibujo agrupado que ya trae la página. <see cref="Bounds"/>, en puntos relativos a la esquina de la
 /// caja visible, como los bloques de texto; <see cref="Order"/> es su puesto entre las imágenes y grupos del contenido.</summary>
-public sealed record PageObject(int PageIndex, PageObjectKind Kind, PdfContentBounds Bounds, int Order);
+public sealed record PageObject(int PageIndex, PageObjectKind Kind, PdfContentBounds Bounds, int Order)
+{
+    /// <summary>Los colores de un trazo; en una imagen, nada.</summary>
+    public PathLook? Look { get; init; }
+}
+
+/// <summary>Cómo se pinta un trazo: relleno y borde (#RRGGBB, o nada) y el grosor del borde en puntos.</summary>
+public sealed record PathLook(string? Fill, string? Stroke, double Width);
 
 /// <summary>Mueve, cambia de tamaño o borra lo que ya está dibujado en la página, reescribiendo solo las órdenes de ese
 /// objeto y dejando las demás como estaban. PDFium dice dónde cae cada objeto; el contenido lo reescribe este código, porque
 /// <c>FPDFPage_GenerateContent</c> estropea 1 de cada 5 páginas. Aun así, cada cambio se comprueba pintando.</summary>
-public static class PageSurgeon
+public static partial class PageSurgeon
 {
     /// <summary>Las imágenes y grupos de la página que se pueden elegir (los que no la ocupan casi entera).</summary>
     public static IReadOnlyList<PageObject> FindImages(PdfiumDocument render, int pageIndex)
@@ -29,19 +36,20 @@ public static class PageSurgeon
         {
             if (o.Type is not (3 or 5)) continue;
             order++;
-            var b = new PdfContentBounds(Math.Max(0, o.Left - g.CropLeft), Math.Max(0, o.Bottom - g.CropBottom),
-                Math.Min(g.Width, o.Right - g.CropLeft), Math.Min(g.Height, o.Top - g.CropBottom));
+            if (o.Shown(g) is not { } b) continue;
             if (b.Width < 3 || b.Height < 3 || b.Width * b.Height > 0.85 * pageArea) continue;
             found.Add(new PageObject(pageIndex, (PageObjectKind)o.Type, b, order));
         }
         return found;
     }
 
-    public static byte[] Transform(byte[] source, PageObject target, PdfContentBounds to) =>
-        Rewrite(source, target.PageIndex, target.Bounds, to, target, delete: false);
+    public static byte[] Transform(byte[] source, PageObject target, PdfContentBounds to) => target.Kind == PageObjectKind.Path
+        ? RewriteMany(source, target.PageIndex, [new Moved(null, target, to)], delete: false)
+        : Rewrite(source, target.PageIndex, target.Bounds, to, target, delete: false);
 
-    public static byte[] Delete(byte[] source, PageObject target) =>
-        Rewrite(source, target.PageIndex, target.Bounds, target.Bounds, target, delete: true);
+    public static byte[] Delete(byte[] source, PageObject target) => target.Kind == PageObjectKind.Path
+        ? RewriteMany(source, target.PageIndex, [new Moved(null, target, target.Bounds)], delete: true)
+        : Rewrite(source, target.PageIndex, target.Bounds, target.Bounds, target, delete: true);
 
     /// <summary>Mueve el texto que cae dentro de <paramref name="region"/> (el recuadro de un bloque).</summary>
     public static byte[] MoveText(byte[] source, int pageIndex, PdfContentBounds region, double dx, double dy) =>
@@ -90,13 +98,14 @@ public static class PageSurgeon
 
     private static byte[] Rewrite(byte[] source, int pageIndex, PdfContentBounds from, PdfContentBounds to, PageObject? target, bool delete,
         IReadOnlyList<PdfContentBounds>? rows = null, PdfRgbColor? paint = null, PdfContentBounds? after = null, double split = 1000,
-        (EditableBlock Block, bool Own)? among = null, PdfContentBounds? seen = null)
+        (EditableBlock Block, bool Own)? among = null, PdfContentBounds? seen = null,
+        Affine? turn = null, PdfContentBounds? keep = null)
     {
         PdfDocument document = TextEditService.OpenDocument(source);
         using PdfiumDocument before = PdfiumDocument.Open(source);
         PageGeometry g = before.GetGeometry(pageIndex);
         PdfContentBounds Absolute(PdfContentBounds b) => new(b.Left + g.CropLeft, b.Bottom + g.CropBottom, b.Right + g.CropLeft, b.Top + g.CropBottom);
-        Affine move = Affine.Fit(Absolute(from), Absolute(to));
+        Affine move = turn is { } exact ? Affine.Translate(-g.CropLeft, -g.CropBottom).Then(exact).Then(Affine.Translate(g.CropLeft, g.CropBottom)) : Affine.Fit(Absolute(from), Absolute(to));
 
         List<PdfContentInstruction> content = Normalize(new PdfPageContentReader(document).ReadInstructions(pageIndex), split);
         // PDFium lee el contenido ya normalizado (cada columna, en su propia orden), así que los puestos coinciden.
@@ -108,8 +117,8 @@ public static class PageSurgeon
         List<PdfContentInstruction> rewritten = target is null
             ? RewriteText(content, texts, [.. (rows ?? [from]).Select(Absolute)], move, delete, paint, after is { } a ? Absolute(a) : null,
                 among is { } one ? Owned(texts, one.Block, one.Own, g) : null)
-            : RewriteImage(document, pageIndex, content, objects.Where(o => o.Type is 3 or 5).ToList(), target.Order, move, delete);
-        byte[] result = PdfAccess.SetPageContent(document, pageIndex, PdfContentStreamWriter.Write(rewritten));
+            : RewriteImage(document, pageIndex, content, objects.Where(o => o.Type is 3 or 5).ToList(), target.Order, move, delete, keep is { } part ? Absolute(part) : null);
+        byte[] result = PdfAccess.SetPageContent(document, pageIndex, PdfContentStreamWriter.Write(rewritten), delete ? PdfAccess.NoLongerDrawn(content, rewritten) : null);
 
         using PdfiumDocument changed = PdfiumDocument.Open(result);
         double grow = target is null ? 3 : 2;
@@ -153,21 +162,14 @@ public static class PageSurgeon
     private sealed record TextState(Affine Ctm, double Size, double Scale, double Rise, double Leading, IReadOnlyList<PdfContentInstruction> Fill);
 
     private static List<PdfContentInstruction> RewriteText(List<PdfContentInstruction> content, List<PdfiumObject> texts,
-        IReadOnlyList<PdfContentBounds> regions, Affine move, bool delete, PdfRgbColor? paint, PdfContentBounds? after, HashSet<int>? owned = null)
+        IReadOnlyList<PdfContentBounds> regions, Affine move, bool delete, PdfRgbColor? paint, PdfContentBounds? after, HashSet<int>? owned = null,
+        IReadOnlyDictionary<int, Affine>? moves = null)
     {
+        Affine MoveOf(int i) => moves is not null && moves.TryGetValue(i, out Affine own) ? own : move;
         int shows = content.Sum(i => i.Operator is "Tj" or "'" or "\"" or "TJ" && ShowsText(i) ? 1 : 0);
         if (shows != texts.Count) throw new NotSupportedException("no se puede saber qué órdenes dibujan este texto.");
         HashSet<int> selected = owned ?? [];
-        if (owned is null) foreach (PdfContentBounds region in regions)
-        for (int i = 0; i < texts.Count; i++)
-        {
-            PdfiumObject o = texts[i];
-            double cy = (o.Bottom + o.Top) / 2;
-            if (cy < region.Bottom - 1 || cy > region.Top + 1 || o.Right < region.Left || o.Left > region.Right) continue;
-            double covered = Math.Min(o.Right, region.Right + 2) - Math.Max(o.Left, region.Left - 2), width = Math.Max(0.01, o.Right - o.Left);
-            if (covered / width > 0.9) selected.Add(i);
-            else if (covered / width > 0.25 && covered > 2) throw new NotSupportedException("este texto va unido a otro en una sola orden del PDF.");
-        }
+        if (owned is null) foreach (PdfContentBounds region in regions) selected.UnionWith(Within(texts, region));
         // La orden que tiene que ir delante de las elegidas (MoveTail), y las que se guardan hasta pasarla.
         int pivot = after is not { } word ? -1 : Enumerable.Range(0, texts.Count).LastOrDefault(i => !selected.Contains(i)
             && Math.Min(texts[i].Right, word.Right) - Math.Max(texts[i].Left, word.Left) > 0.8 * (texts[i].Right - texts[i].Left)
@@ -249,7 +251,7 @@ public static class PageSurgeon
                     if (chosen && delete) { dirty = true; fresh = false; continue; }
                     if (chosen && order < pivot)
                     {
-                        Affine at = (fresh && !dirty ? line : StartOf(texts[order], ins, state, line)).Then(state.Ctm).Then(move).Then(state.Ctm.Inverse());
+                        Affine at = (fresh && !dirty ? line : StartOf(texts[order], ins, state, line)).Then(state.Ctm).Then(MoveOf(order)).Then(state.Ctm.Inverse());
                         if (held.Count > 0 && Look(state) != heldLook) throw new NotSupportedException("lo que va detrás lleva varios formatos y no se puede reordenar.");
                         heldLook = Look(state);
                         held.Add(new PdfContentInstruction("Tm", 0, [PdfAccess.R(at.A), PdfAccess.R(at.B), PdfAccess.R(at.C), PdfAccess.R(at.D), PdfAccess.R(at.E), PdfAccess.R(at.F)]));
@@ -270,7 +272,7 @@ public static class PageSurgeon
                     if (chosen || dirty)
                     {
                         Affine start = fresh && !dirty ? line : StartOf(texts[order], ins, state, line);
-                        if (chosen) start = start.Then(state.Ctm).Then(move).Then(state.Ctm.Inverse());
+                        if (chosen) start = start.Then(state.Ctm).Then(MoveOf(order)).Then(state.Ctm.Inverse());
                         SetTm(start);
                         dirty = true;
                     }
@@ -283,6 +285,20 @@ public static class PageSurgeon
         }
         if (held.Count > 0) throw new NotSupportedException("no se puede reordenar lo que va detrás.");
         return output;
+    }
+
+    /// <summary>Las órdenes de texto que caen dentro de una zona.</summary>
+    private static IEnumerable<int> Within(List<PdfiumObject> texts, PdfContentBounds region)
+    {
+        for (int i = 0; i < texts.Count; i++)
+        {
+            PdfiumObject o = texts[i];
+            double cy = (o.Bottom + o.Top) / 2;
+            if (cy < region.Bottom - 1 || cy > region.Top + 1 || o.Right < region.Left || o.Left > region.Right) continue;
+            double covered = Math.Min(o.Right, region.Right + 2) - Math.Max(o.Left, region.Left - 2), width = Math.Max(0.01, o.Right - o.Left);
+            if (covered / width > 0.9) yield return i;
+            else if (covered / width > 0.25 && covered > 2) throw new NotSupportedException("este texto va unido a otro en una sola orden del PDF.");
+        }
     }
 
     /// <summary>Las órdenes que dibujan un recuadro (<paramref name="own"/>) o lo que tiene impreso encima. Cada orden es del texto que tiene una
@@ -359,7 +375,7 @@ public static class PageSurgeon
     }
 
     private static List<PdfContentInstruction> RewriteImage(PdfDocument document, int pageIndex, List<PdfContentInstruction> content,
-        List<PdfiumObject> objects, int target, Affine move, bool delete)
+        List<PdfiumObject> objects, int target, Affine move, bool delete, PdfContentBounds? keep = null)
     {
         List<(int Index, int Type)> draws = Draws(document, pageIndex, content);
         if (draws.Count != objects.Count || draws.Where((d, i) => d.Type != objects[i].Type).Any() || target >= draws.Count)
@@ -388,11 +404,11 @@ public static class PageSurgeon
         }
         // El grupo más grande que solo pinta esta imagen: así su recorte se mueve con ella.
         (int Start, int End, Affine Ctm)? group = null;
+        var painted = new int[content.Count + 1];
+        for (int i = 0; i < content.Count; i++) painted[i + 1] = painted[i] + (Paints(content[i].Operator) ? 1 : 0);
         foreach (var pair in enclosing)
         {
-            int painted = 0;
-            for (int i = pair.Start; i <= pair.End && painted < 2; i++) if (Paints(content[i].Operator)) painted++;
-            if (painted != 1) break;
+            if (painted[pair.End + 1] - painted[pair.Start] != 1) break;
             group = pair;
         }
         Affine basis = group?.Ctm ?? atCtm;
@@ -401,6 +417,16 @@ public static class PageSurgeon
         var output = new List<PdfContentInstruction>(content.Count + 3);
         for (int i = 0; i < content.Count; i++)
         {
+            if (keep is { } part && i == at)
+            {
+                // El recorte, en las medidas de quien dibuja la imagen: puede estar girada.
+                Affine back = atCtm.Inverse();
+                PdfContentInstruction Corner(string op, double x, double y) => back.Map(x, y) is var p
+                    ? new(op, 0, [new PdfReal(Math.Round(p.X, 7)), new PdfReal(Math.Round(p.Y, 7))]) : null!;
+                output.AddRange([new("q", 0, []), Corner("m", part.Left, part.Bottom), Corner("l", part.Right, part.Bottom), Corner("l", part.Right, part.Top), Corner("l", part.Left, part.Top),
+                    new("h", 0, []), new("W", 0, []), new("n", 0, []), content[i], new("Q", 0, [])]);
+                continue;
+            }
             if (group is null && i == at)
             {
                 output.Add(new PdfContentInstruction("q", 0, []));
@@ -433,6 +459,20 @@ public readonly record struct PageCheck(double OutsideRatio, int InsidePixels)
             var (x1, y1) = g.ToDevice(z.Right + g.CropLeft, z.Bottom + g.CropBottom, scale);
             return (L: Math.Min(x0, x1) - 2, T: Math.Min(y0, y1) - 2, R: Math.Max(x0, x1) + 2, B: Math.Max(y0, y1) + 2);
         }).ToList();
+        // Cuántas zonas tapan cada punto, con sumas acumuladas: preguntarlo zona por zona, con miles de trazos, no acaba.
+        int wide = a.Width + 1;
+        var cover = new int[wide * (a.Height + 1)];
+        foreach (var r in rects)
+        {
+            int l = (int)Math.Clamp(Math.Ceiling(r.L), 0, a.Width), t = (int)Math.Clamp(Math.Ceiling(r.T), 0, a.Height);
+            int e = (int)Math.Clamp(Math.Floor(r.R) + 1, 0, a.Width), f = (int)Math.Clamp(Math.Floor(r.B) + 1, 0, a.Height);
+            if (e <= l || f <= t) continue;
+            cover[t * wide + l]++; cover[t * wide + e]--; cover[f * wide + l]--; cover[f * wide + e]++;
+        }
+        for (int y = 0; y <= a.Height; y++)
+            for (int x = 1; x < wide; x++) cover[y * wide + x] += cover[y * wide + x - 1];
+        for (int y = 1; y <= a.Height; y++)
+            for (int x = 0; x < wide; x++) cover[y * wide + x] += cover[(y - 1) * wide + x];
         int outside = 0, inside = 0;
         for (int y = 0; y < a.Height; y++)
         {
@@ -442,7 +482,7 @@ public readonly record struct PageCheck(double OutsideRatio, int InsidePixels)
             {
                 int i = row + x * 4;
                 if (Math.Abs(a.Bgra[i] - b.Bgra[i]) <= 24 && Math.Abs(a.Bgra[i + 1] - b.Bgra[i + 1]) <= 24 && Math.Abs(a.Bgra[i + 2] - b.Bgra[i + 2]) <= 24) continue;
-                if (rects.Any(r => x >= r.L && x <= r.R && y >= r.T && y <= r.B)) inside++;
+                if (cover[y * wide + x] > 0) inside++;
                 else outside++;
             }
         }

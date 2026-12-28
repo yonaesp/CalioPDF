@@ -21,7 +21,7 @@ internal static partial class FormDetector
         bool Free(PdfContentBounds b) => !found.Any(f => Math.Min(f.Bounds.Right, b.Right) - Math.Max(f.Bounds.Left, b.Left) > 2 && Math.Min(f.Bounds.Top, b.Top) - Math.Max(f.Bounds.Bottom, b.Bottom) > 2);
         void Put(FormKind kind, PdfContentBounds b, string label, bool lines = false)
         {
-            if (b.Width < 5 || b.Height < 5 || !Free(b)) return;
+            if (found.Count >= 2000 || b.Width < 5 || b.Height < 5 || !Free(b)) return;
             found.Add(new FormField { Page = page, Kind = kind, Bounds = b, Tooltip = label, Multiline = lines, OnValue = "Si" });
         }
 
@@ -46,7 +46,7 @@ internal static partial class FormDetector
         }
 
         // Celdas: un hueco cerrado por rayas a los cuatro lados.
-        PdfContentBounds[] cells = [.. PageRules.Cells(across, down).Where(c => c.Width >= 18 && c.Height is >= 9 and <= 260).OrderByDescending(c => c.Top)];
+        PdfContentBounds[] cells = [.. PageRules.Cells(across, down).Where(c => c.Width >= 18 && c.Height is >= 9 and <= 260).OrderByDescending(c => c.Top).Take(3000)];
         Dictionary<PdfContentBounds, Word[]> contents = cells.Distinct().ToDictionary(c => c, c => words.Where(w => Inside(w, c)).ToArray());
         PdfContentBounds? Under(PdfContentBounds c) => cells.Where(u => Math.Abs(u.Top - c.Bottom) < 2.5 && Math.Abs(u.Left - c.Left) < 2.5 && Math.Abs(u.Right - c.Right) < 2.5).Select(u => (PdfContentBounds?)u).FirstOrDefault();
         // La cabecera de una tabla (toda la fila con texto y toda la de abajo vacía) no se rellena: da nombre a su columna.

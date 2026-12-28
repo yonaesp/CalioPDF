@@ -7,7 +7,7 @@ using KillerPdf.Engine.Formats.Epub;
 namespace CalioPdf.Core.Creation;
 
 /// <summary>Cómo ha de quedar lo que se crea. <see cref="Paper"/>: «a4», «a3», «a5», «carta», «legal» o, para imágenes, «imagen».</summary>
-public sealed record ImportOptions(string Paper = "a4", string Orientation = "auto", double Margin = 0, bool Numbers = true);
+public sealed record ImportOptions(string Paper = "a4", string Orientation = "auto", double Margin = 0, bool Numbers = true, bool Trusted = false);
 
 /// <summary>Cualquier fichero que se sepa leer, convertido en PDF.</summary>
 public static class Importer
@@ -23,10 +23,12 @@ public static class Importer
     {
         string ext = Path.GetExtension(path).ToLowerInvariant(), title = Path.GetFileNameWithoutExtension(path);
         if (PictureReader.Extensions.Contains(ext)) return (Pictures([path], options with { Paper = options.Paper }, cancel), null);
-        if (Programs.Web.Contains(ext)) return (Programs.Page(path, cancel), null);
+        // Los formatos antiguos no se pueden mirar por dentro antes de dárselos a Office, y una página puede llamar a otro equipo: lo decide el usuario.
+        if (!options.Trusted && Programs.NeedsTrust(path)) throw new NotSupportedException(Programs.TrustMessage);
+        if (Programs.Web.Contains(ext)) return (Programs.Page(path, cancel), Programs.UsesInternet(path) ? "No se han cargado las imágenes ni los estilos que la página toma de internet." : null);
         if (Programs.Word.Contains(ext) || Programs.Excel.Contains(ext) || Programs.Slides.Contains(ext))
         {
-            if (Programs.Office(path, cancel) is { } made) return (made, null);
+            if (Programs.Office(path, cancel, out bool cut) is { } made) return (made, cut ? "No se han cargado las imágenes o los datos que el documento toma de otro sitio." : null);
             const string Rough = "Este equipo no tiene Office ni LibreOffice: se ha pasado el contenido con su formato básico.";
             if (ext is ".docx" or ".docm" or ".dotx")
             {

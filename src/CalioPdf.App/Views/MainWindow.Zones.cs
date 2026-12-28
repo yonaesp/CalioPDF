@@ -25,6 +25,8 @@ public sealed partial class MainWindow
         public bool DimOutside { get; init; }
         /// <summary>Se aplica nada más marcarla, sin botón.</summary>
         public bool Immediate { get; init; }
+        /// <summary>No cambia el documento.</summary>
+        public bool OnlyLooks { get; init; }
         public Action<StackPanel>? Options { get; init; }
         /// <summary>En puntos: con un clic sin arrastrar se pone de este tamaño.</summary>
         public (double Width, double Height)? DefaultSize { get; init; }
@@ -42,7 +44,7 @@ public sealed partial class MainWindow
     private async Task StartZoneAsync(ZoneMode mode)
     {
         if (_session is null) { SetStatus("Abre antes un PDF."); return; }
-        if (!_session.CanModify) { SetStatus(LockedMessage, Paleta.Bad); return; }
+        if (!mode.OnlyLooks && !_session.CanModify) { SetStatus(LockedMessage, Paleta.Bad); return; }
         if (!await CommitAllAsync()) return;
         if (_tool != Tool.Select) SetTool(Tool.Select);
         StopPlacing();
@@ -156,9 +158,11 @@ public sealed partial class MainWindow
 
     private async Task<bool> SignedChangeAcceptedAsync()
     {
-        if (_session is not { IsSigned: true } || _signedPagesAccepted) return true;
+        if (_session is not { IsSigned: true } session || _signedAccepted == session) return true;
         if (await Dialogs.AskAsync(this, "Documento firmado", "Este PDF lleva firma digital. Si lo cambias, la firma deja de valer. ¿Seguir?", "Seguir", "Cancelar") != "Seguir") return false;
-        return _signedPagesAccepted = true;
+        _signedAccepted = session;
+        // Con la pregunta delante se puede haber pasado a otro documento.
+        return session == _session;
     }
 
     // ───────────────────────── Recortar a mano ─────────────────────────

@@ -9,7 +9,7 @@ using static CalioPdf.Core.Pdf.PdfAccess;
 namespace CalioPdf.Core.Archive;
 
 /// <summary>Qué letras se escriben con cada fuente y en qué páginas: hace falta para incrustar solo esas.</summary>
-internal sealed class FontUsage(PdfDocument document)
+internal sealed class FontUsage(PdfDocument document, CancellationToken cancel = default)
 {
     public sealed class Entry(PdfDictionary font)
     {
@@ -26,6 +26,8 @@ internal sealed class FontUsage(PdfDocument document)
 
     private readonly Dictionary<PdfDictionary, int> _loose = new(ReferenceEqualityComparer.Instance);
 
+    private readonly HashSet<(PdfStream Form, PdfDictionary Inherited, int Page, Entry? Font, int Mode)> _read = [];
+
     public void ReadPage(int page, PdfDictionary dictionary, PdfDictionary resources)
     {
         Read(new PdfPageContentReader(document).ReadInstructions(page), resources, page, 0, null, 0);
@@ -40,7 +42,8 @@ internal sealed class FontUsage(PdfDocument document)
 
     private void Form(PdfStream form, PdfDictionary inherited, int page, int depth, Entry? font, int mode)
     {
-        if (depth > 12) return;
+        // El mismo dibujo con la misma letra da lo mismo: leerlo otra vez, dentro de otros, puede no acabar.
+        if (depth > 12 || !_read.Add((form, inherited, page, font, mode))) return;
         PdfContentInstruction[] content;
         try { content = [.. PdfContentStreamReader.Read(PdfStreamDecoder.Decode(form))]; }
         catch (Exception e) when (e is FormatException or NotSupportedException or InvalidOperationException) { Hard.Add(page); return; }
@@ -57,6 +60,7 @@ internal sealed class FontUsage(PdfDocument document)
         foreach (string kind in new[] { "ColorSpace", "Shading", "Pattern", "XObject" })
             if (Get(document, resources, kind) is PdfDictionary entries) foreach (var entry in entries) if (Inks(entry.Value, 0)) Hard.Add(page);
         var saved = new Stack<(Entry?, int)>();
+        cancel.ThrowIfCancellationRequested();
         foreach (PdfContentInstruction ins in content)
             switch (ins.Operator)
             {

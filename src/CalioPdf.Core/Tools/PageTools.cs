@@ -118,7 +118,7 @@ public static class PageTools
         {
             using PdfiumDocument render = PdfiumDocument.Open(i.Bytes);
             // Un escaneo en blanco no es blanco del todo: se admite algo de suciedad.
-            List<int> blank = [.. Enumerable.Range(0, render.PageCount).Where(p => Dirt(render.Render(p, 0.6)) < (i.On("escaneo") ? 0.004 : 0.00001))];
+            List<int> blank = [.. Enumerable.Range(0, render.PageCount).Where(p => Dirt(Seen(render, i, p, 0.6)) < (i.On("escaneo") ? 0.004 : 0.00001))];
             if (blank.Count == 0) return new ToolResult(null, "No hay páginas vacías.");
             if (blank.Count == render.PageCount) return new ToolResult(null, "Todas las páginas están vacías: no se borra nada.");
             return ToolResult.Of(PageOperations.Delete(i.Bytes, blank), $"Quitadas {Count(blank.Count, "página", "páginas")}: {string.Join(", ", blank.Take(20).Select(p => p + 1))}{(blank.Count > 20 ? "…" : "")}.");
@@ -211,7 +211,7 @@ public static class PageTools
         byte[] bytes = ImageRecoder.Run(GrayConverter.Run(i.Bytes), new(0, 88, true), i.Cancel, i.Progress).Bytes;
         // Lo que quede en color (degradados, tintas, imágenes raras) se ve al pintarlo: esas páginas llevan encima una capa que quita el color.
         using PdfiumDocument render = PdfiumDocument.Open(bytes);
-        List<int> left = [.. Enumerable.Range(0, render.PageCount).Where(p => Colored(render.Render(p, 0.5)))];
+        List<int> left = [.. Enumerable.Range(0, render.PageCount).Where(p => Colored(Seen(render, i, p, 0.5)))];
         if (left.Count > 0)
         {
             var sizes = PageMarks.Sizes(TextEditService.OpenDocument(bytes));
@@ -333,14 +333,22 @@ public static class PageTools
             SetCrop(editor, g, at, first.Item1, first.Item2, first.Item3, first.Item4);
             SetCrop(editor, g, at + 1, second.Item1, second.Item2, second.Item3, second.Item4);
         }
-        return ToolResult.Of(editor.Build(), $"{Count(pages.Count, "página partida", "páginas partidas")} en dos.");
+        return ToolResult.Of(editor.Build(), $"{Count(pages.Count, "página partida", "páginas partidas")} en dos. Cada mitad guarda dentro la página entera: si la otra parte no debe verla nadie, táchala antes.");
+    }
+
+    /// <summary>Una página pintada, dejando parar entre una y otra.</summary>
+    private static PageBitmap Seen(PdfiumDocument render, ToolInput i, int page, double scale)
+    {
+        i.Cancel.ThrowIfCancellationRequested();
+        i.Progress?.Invoke($"Mirando la página {page + 1} de {render.PageCount}");
+        return render.Render(page, scale);
     }
 
     /// <summary>Para montar hojas: el motor solo copia el dibujo de cada página, así que antes se fija en ella lo rellenado, los comentarios y los objetos añadidos.</summary>
     private static byte[] Drawn(byte[] bytes)
     {
         foreach (var (objects, forms) in new[] { (true, false), (false, true) })
-            try { bytes = ProtectTools.Flat(bytes, objects, forms, out _); }
+            try { bytes = ProtectTools.Flat(bytes, objects, forms, out _, out _); }
             catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException)) { /* Una casilla imposible de fijar no impide montar lo demás. */ }
         return bytes;
     }
@@ -454,7 +462,7 @@ public static class PageTools
             case "vacías":
                 using (PdfiumDocument render = PdfiumDocument.Open(i.Bytes))
                 {
-                    List<int> blank = [.. Enumerable.Range(0, count).Where(p => Dirt(render.Render(p, 0.6)) < 0.004)];
+                    List<int> blank = [.. Enumerable.Range(0, count).Where(p => Dirt(Seen(render, i, p, 0.6)) < 0.004)];
                     if (blank.Count == 0) throw new ToolError("no hay páginas en blanco que separen.");
                     Cut(blank.Select(p => p + 1));
                     parts = [.. parts.Select(p => (p.Name, (IReadOnlyList<int>)[.. p.Pages.Except(blank)])).Where(p => p.Item2.Count > 0)];

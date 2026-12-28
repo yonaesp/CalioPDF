@@ -121,11 +121,11 @@ public sealed record SfntInfo(
                 for (int i = 0; i < numTables; i++)
                 {
                     string tag = Encoding.ASCII.GetString(records, i * 16, 4);
-                    if (tag is not ("name" or "OS/2" or "head" or "post" or "CFF " or "CFF2")) continue;
+                    if (tag is not ("name" or "OS/2" or "head" or "post" or "CFF " or "CFF2") || wanted.Any(w => w.Tag == tag)) continue;
                     long tableOffset = BinaryPrimitives.ReadUInt32BigEndian(records.AsSpan(i * 16 + 8));
-                    int tableLength = (int)BinaryPrimitives.ReadUInt32BigEndian(records.AsSpan(i * 16 + 12));
+                    int tableLength = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(records.AsSpan(i * 16 + 12)), 1u << 20);
                     // De las CFF solo importa que existan.
-                    wanted.Add((tag, tableOffset, tag.StartsWith("CFF", StringComparison.Ordinal) ? 0 : Math.Min(tableLength, 1 << 20)));
+                    wanted.Add((tag, tableOffset, tag.StartsWith("CFF", StringComparison.Ordinal) ? 0 : tableLength));
                 }
                 int size = 12 + wanted.Count * 16 + wanted.Sum(w => w.Length);
                 var mini = new byte[size];

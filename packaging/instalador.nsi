@@ -4,9 +4,8 @@
 Unicode true
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64
-; Sin la comprobación CRC previa: se ahorra leer los ~50 MB enteros antes de enseñar la primera página. Un fichero
-; dañado falla igualmente al descomprimir.
-CRCCheck off
+; Un fichero a medio bajar o dañado no se instala.
+CRCCheck on
 ManifestDPIAware true
 
 !define EXE "${APPID}.exe"
@@ -36,6 +35,7 @@ VIAddVersionKey /LANG=1034 "LegalCopyright" "© 2026 yonaesp. GPL-3.0"
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir ${APPNAME} ahora"
 ; Con /ACTUALIZAR (lo pone la app al actualizarse) no pregunta nada: enseña cómo avanza, se cierra y vuelve a abrir el programa.
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SaltarSiActualiza
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE CarpetaPropia
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SaltarSiActualiza
@@ -53,6 +53,19 @@ Function .onInit
   ${GetOptions} $0 "/ACTUALIZAR" $1
   IfErrors +2
   StrCpy $Actualiza 1
+FunctionEnd
+
+; La carpeta «app» se vacía al instalar y al desinstalar: si la que se ha elegido ya tiene una que no es nuestra, el programa va en una subcarpeta suya.
+Function CarpetaPropia
+  IfFileExists "$INSTDIR\app\*.*" 0 propia
+  IfFileExists "$INSTDIR\app\${EXE}" propia 0
+  StrCpy $INSTDIR "$INSTDIR\${APPID}"
+  IfFileExists "$INSTDIR\app\*.*" 0 propia
+  IfFileExists "$INSTDIR\app\${EXE}" propia 0
+  MessageBox MB_OK|MB_ICONEXCLAMATION "En esa carpeta ya hay otras cosas. Elige otra para ${APPNAME}." /SD IDOK
+  SetErrorLevel 2
+  Abort
+  propia:
 FunctionEnd
 
 Function SaltarSiActualiza
@@ -96,6 +109,8 @@ Section "Instalar"
   SetShellVarContext current
   StrCmp $Actualiza 1 0 +2
   SetAutoClose true
+  ; Sin páginas (/S), la carpeta no se ha mirado aún.
+  Call CarpetaPropia
   Call EsperarCierre
   ; Una versión anterior se sustituye entera (sin dejar ficheros viejos).
   RMDir /r "$INSTDIR\app"
@@ -175,6 +190,8 @@ Section "Uninstall"
   sinimpresora:
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
   Delete "$DESKTOP\${APPNAME}.lnk"
+  ; Solo si es la nuestra: el desinstalador puede haberse copiado a otra carpeta.
+  IfFileExists "$INSTDIR\app\${EXE}" 0 +2
   RMDir /r "$INSTDIR\app"
   Delete "$INSTDIR\app.ico"
   Delete "$INSTDIR\Desinstalar.exe"

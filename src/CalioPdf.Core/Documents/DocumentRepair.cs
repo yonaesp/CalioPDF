@@ -16,8 +16,13 @@ namespace CalioPdf.Core.Documents;
 public static partial class DocumentRepair
 {
     /// <summary>Los mismos bytes si no hay nada que arreglar. Lo arreglado se añade al final, sin tocar lo que había.</summary>
-    public static byte[] Fix(byte[] source)
+    public static byte[] Fix(byte[] source) => Fix(source, out _);
+
+    /// <param name="guessed">Se ha tenido que leer algo con la lectura tolerante, que puede no coincidir con lo que pinta PDFium.</param>
+    public static byte[] Fix(byte[] source, out bool guessed)
     {
+        guessed = false;
+        bool loosely = false;
         try
         {
             PdfDocument strict = PdfDocument.Open(source);
@@ -33,13 +38,15 @@ public static partial class DocumentRepair
                     {
                         loose ??= PdfDocument.OpenWithCompatibilityRecovery(source);
                         value = loose.Resolve(r);
-                        if (value is not PdfNull) fixes[r.ObjectNumber] = value;
+                        if (value is not PdfNull) { fixes[r.ObjectNumber] = value; loosely = true; }
                     }
                 }
                 return value;
             }
             PdfObject? Item(PdfDictionary d, string key) => d.TryGetValue(N(key), out PdfObject? v) ? Read(v) : null;
 
+            var tables = new HashSet<int>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             void Resources(PdfDictionary resources, int depth)
             {
                 foreach (string kind in new[] { "ExtGState", "ColorSpace", "Pattern", "Shading", "Properties" })
@@ -51,10 +58,12 @@ public static partial class DocumentRepair
                         if (Item(font, "DescendantFonts") is PdfArray inner) foreach (PdfObject one in inner) if (Read(one) is PdfDictionary child) { Item(child, "FontDescriptor"); Item(child, "W"); }
                         Item(font, "FontDescriptor");
                         if (!font.TryGetValue(N("ToUnicode"), out PdfObject? map) || map is not PdfIndirectReference reference || Read(map) is not PdfStream stream) continue;
+                        // La misma tabla puede servir a mil letras, y una hecha a propósito tarda: cada una, una vez, y con un tiempo para todas.
+                        if (!tables.Add(reference.ObjectNumber) || clock.ElapsedMilliseconds > 5000) continue;
                         byte[] text;
                         try { text = PdfStreamDecoder.Decode(stream); }
                         catch (Exception e) when (IsBroken(e)) { continue; }
-                        if (Mapped(text) is { } clean) fixes[reference.ObjectNumber] = new PdfStream(Dict(("Length", new PdfInteger(clean.Length))), clean);
+                        if (text.Length < 2_000_000 && Mapped(text) is { } clean) fixes[reference.ObjectNumber] = new PdfStream(Dict(("Length", new PdfInteger(clean.Length))), clean);
                     }
                 if (depth < 8 && Item(resources, "XObject") is PdfDictionary objects)
                     foreach (var (_, value) in objects)
@@ -70,6 +79,7 @@ public static partial class DocumentRepair
             var update = new PdfIncrementalUpdateBuilder(strict);
             foreach (var (number, value) in fixes) update.ReplaceObject(number, value);
             byte[] made = update.Build();
+            guessed = loosely;
             return Pages(PdfDocument.Open(made)).Count == Pages(strict).Count ? made : source;
         }
         // Lo que ni así se puede abrir se queda como está: se verá, aunque no se edite.

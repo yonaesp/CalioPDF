@@ -9,11 +9,18 @@ namespace CalioPdf.App.Views;
 /// <summary>Imágenes con SkiaSharp, que ya viene con Avalonia: abrir, quitar el fondo de una firma, y guardar páginas.</summary>
 public static class Pictures
 {
+    /// <summary>Hasta dónde se abre una imagen entera en memoria: 100 millones de píxeles son 400 MB.</summary>
+    public const long MaxPixels = 100_000_000;
+
     /// <summary>Abre una imagen ya derecha (los móviles guardan el giro aparte) y sin pasar de <paramref name="maxSide"/> px.</summary>
     public static SKBitmap Load(string path, int maxSide = 4000)
     {
         using SKCodec codec = SKCodec.Create(path) ?? throw new InvalidDataException("no es una imagen que se pueda abrir.");
-        var info = new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        // Un JPG enorme se puede abrir ya reducido, sin tenerlo entero en memoria.
+        SKSizeI open = codec.Info.Size;
+        if ((long)open.Width * open.Height > MaxPixels) open = codec.GetScaledDimensions(Math.Min(1, 2f * maxSide / Math.Max(open.Width, open.Height)));
+        if ((long)open.Width * open.Height > MaxPixels) throw new InvalidDataException("la imagen es demasiado grande.");
+        var info = new SKImageInfo(open.Width, open.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         var raw = new SKBitmap(info);
         if (codec.GetPixels(info, raw.GetPixels()) is not (SKCodecResult.Success or SKCodecResult.IncompleteInput))
         {
@@ -49,7 +56,7 @@ public static class Pictures
     {
         using (SKCodec? codec = SKCodec.Create(path))
             if (codec is { EncodedFormat: SKEncodedImageFormat.Jpeg, EncodedOrigin: SKEncodedOrigin.TopLeft })
-                try { return (PdfImage.FromJpeg(File.ReadAllBytes(path)), codec.Info.Width / (double)codec.Info.Height); }
+                try { return (PdfImage.FromJpeg(Core.Tools.JpegInfo.WithoutPrivate(File.ReadAllBytes(path))), codec.Info.Width / (double)codec.Info.Height); }
                 catch (Exception e) when (e is FormatException or NotSupportedException) { }
         using SKBitmap bitmap = Load(path);
         return (ForPdf(bitmap), bitmap.Width / (double)bitmap.Height);

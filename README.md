@@ -8,7 +8,7 @@ Pinchas en una palabra, la cambias y sigue con la letra del original.</p>
 
 ## Qué hace
 
-- **Edita el texto** que ya está en la página con su misma fuente o, si falta, con la más parecida. También mueve, cambia y borra imágenes.
+- **Edita el texto** que ya está en la página con su misma fuente o, si falta, con la más parecida. También mueve, cambia y borra imágenes, recuadros y líneas, de uno en uno o varios a la vez.
 - **Comenta**: resalta, subraya, dibuja, pone notas, sellos y medidas, y exporta los comentarios.
 - **Tacha datos de verdad**: el texto se borra del fichero, no se tapa. Encuentra por su cuenta los DNI, IBAN, teléfonos, tarjetas y correos.
 - **Formularios**: los rellena, los crea y reconoce las casillas de los que no las tenían. Rellena uno por cada fila de un CSV.
@@ -17,7 +17,8 @@ Pinchas en una palabra, la cambias y sigue con la letra del original.</p>
 - **Organiza páginas**: juntar, dividir, girar, extraer, numerar, recortar, varias por hoja, folleto y póster.
 - **Convierte** a Word, Excel, PowerPoint, imágenes, HTML, EPUB, Markdown y PDF/A, y crea PDF desde imágenes, texto y documentos.
 - **Compara** dos PDF, **comprime**, **protege** con contraseña, comprueba la accesibilidad y quita datos ocultos.
-- **Varios a la vez**: acciones encadenadas sobre muchos ficheros, desde la ventana, el menú del Explorador o la línea de órdenes.
+- **Se maneja como Acrobat**: los mismos atajos de teclado y una guía breve con un PDF de prácticas (F1, o [en la web](https://caliopdf.com/guia/)).
+- **Muchos ficheros de golpe**: acciones encadenadas sobre muchos ficheros, desde la ventana, el menú del Explorador o la línea de órdenes.
 
 ![Todas las herramientas, por grupos y con buscador](docs/capturas/herramientas.png)
 
@@ -33,7 +34,7 @@ No hay cuenta, ni publicidad, ni estadísticas de uso. El programa solo se conec
 **Windows avisará de que no conoce el programa** («Windows protegió su PC»). Sale porque el instalador no lleva una firma digital de pago, no porque haya encontrado nada. Para seguir: *Más información* › *Ejecutar de todas formas*. Si quieres comprobar antes que el fichero es el que se publicó aquí, su huella SHA-256 está en la página de la versión:
 
 ```powershell
-Get-FileHash .\CalioPDF-1.0.3-instalador.exe
+Get-FileHash .\CalioPDF-1.1.0-instalador.exe
 ```
 
 ## Lo que conviene saber
@@ -64,10 +65,10 @@ Está hecho con .NET 10 y Avalonia. Se compila en Linux o en Windows; el instala
 mkdir -p cache/nuget cache/dotnet-home
 docker compose -f docker/docker-compose.yml build
 docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
-docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.0.3
+docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.1.0
 ```
 
-Deja `dist/CalioPDF-1.0.3-instalador.exe`. Para compilar sin empaquetar: `scripts/compilar.sh`. Para probar la ventana en Linux, sin pantalla, con un guion que hace clics y saca capturas:
+Deja `dist/CalioPDF-1.1.0-instalador.exe`. Para compilar sin empaquetar: `scripts/compilar.sh`. Para probar la ventana en Linux, sin pantalla, con un guion que hace clics y saca capturas:
 
 ```sh
 docker compose -f docker/docker-compose.yml run --rm offline scripts/probar-app.sh docs/ejemplo/guion.txt

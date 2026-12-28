@@ -81,6 +81,7 @@ public static class Icons
     public const string Next = "M9 6L15 12L9 18";
     public const string Pages = "M4 3H11V11H4Z M13 3H20V11H13Z M4 13H11V21H4Z M13 13H20V21H13Z";
     public const string Sidebar = "M3 4H21V20H3Z M9 4V20";
+    public const string RotateRight = "M20 11A8 8 0 1 0 17.7 17 M20 4V11H13", FlipAcross = "M12 3V21 M9 7L3 17H9Z M15 7L21 17H15Z", FlipDown = "M3 12H21 M7 9L17 3V9Z M7 15L17 21V15Z";
     public const string RotateLeft = "M4 11A8 8 0 1 1 6.3 17 M4 4V11H11";
     public const string Insert = "M6 3H14L18 7V21H6Z M12 10V17 M8.5 13.5H15.5";
     public const string Extract = "M6 3H14L18 7V21H6Z M12 17V9 M9 12L12 9L15 12";
@@ -112,6 +113,10 @@ public static class Icons
     public const string Trash = "M4 7H20 M9 7V4H15V7 M6 7L7 21H17L18 7";
     public const string Search = "M10 3A7 7 0 1 1 10 17A7 7 0 1 1 10 3Z M15 15L21 21";
 
+    public const string EdgeLeft = "M4 3V21 M8 6H18V10H8Z M8 14H14V18H8Z", EdgeRight = "M20 3V21 M6 6H16V10H6Z M10 14H16V18H10Z", EdgeCenter = "M12 3V6 M12 10V14 M12 18V21 M6 6H18V10H6Z M8 14H16V18H8Z";
+    public const string EdgeTop = "M3 4H21 M6 8H10V18H6Z M14 8H18V14H14Z", EdgeBottom = "M3 20H21 M6 6H10V16H6Z M14 10H18V16H14Z", EdgeMiddle = "M3 12H6 M10 12H14 M18 12H21 M6 6H10V18H6Z M14 8H18V16H14Z";
+    public const string SpreadAcross = "M4 4V20 M20 4V20 M9.5 8H14.5V16H9.5Z", SpreadDown = "M4 4H20 M4 20H20 M8 9.5H16V14.5H8Z";
+    public const string SameWidth = "M4 5H20V9H4Z M4 17H20 M7 14L4 17L7 20 M17 14L20 17L17 20", SameHeight = "M5 4H9V20H5Z M17 4V20 M14 7L17 4L20 7 M14 17L17 20L20 17";
     public const string AlignLeft = "M4 5H20 M4 10H14 M4 15H20 M4 20H14";
     public const string AlignCenter = "M4 5H20 M7 10H17 M4 15H20 M7 20H17";
     public const string AlignRight = "M4 5H20 M10 10H20 M4 15H20 M10 20H20";

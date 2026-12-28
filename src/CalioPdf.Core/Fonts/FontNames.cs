@@ -9,6 +9,14 @@ public readonly record struct ParsedFontName(string Original, string WithoutSubs
 
 public static partial class FontNames
 {
+    /// <summary>El nombre de una familia, para dárselo a Avalonia. Lo puede haber puesto un PDF, y con <c>: / \ #</c> dejaría de ser un nombre: «file://servidor/x#y»
+    /// haría que Windows se conectase a ese servidor a por la letra.</summary>
+    public static string Plain(string family)
+    {
+        string plain = string.Concat(family.Where(c => !char.IsControl(c) && !":/\\#,?*".Contains(c))).Trim();
+        return plain.Length == 0 ? "Arial" : plain.Length > 100 ? plain[..100] : plain;
+    }
+
     [GeneratedRegex("^[A-Z]{6}\\+")]
     private static partial Regex SubsetPrefix();
 

@@ -67,7 +67,7 @@ public static class ConvertTools
         {
             i.Cancel.ThrowIfCancellationRequested();
             i.Progress?.Invoke($"Leyendo la página {read.Count + 1} de {pages.Count}");
-            read.Add(PageLayout.Read(document, render, p));
+            read.Add(PageLayout.Read(document, render, p, i.Cancel));
         }
         return read;
     }
@@ -168,7 +168,8 @@ public static class ConvertTools
         {
             i.Cancel.ThrowIfCancellationRequested();
             int n = 0;
-            foreach (PdfiumImage image in render.GetImages(p))
+            IReadOnlyList<PdfiumImage> images = render.GetImages(p);
+            foreach (PdfiumImage image in images)
             {
                 if (image.Pixels is { } px && (px.Width < least || px.Height < least)) continue;
                 byte[] data = image.Jpeg ?? PageLayout.Png(image.Pixels!);
@@ -177,6 +178,6 @@ public static class ConvertTools
                 files.Add(($"{Stem(i)}-pág{p + 1}-{++n}.{(image.Jpeg is null ? "png" : "jpg")}", data));
             }
         }
-        return files.Count == 0 ? throw new ToolError("no hay imágenes de ese tamaño.") : new ToolResult(null, $"{Many(files.Count, "imagen", "imágenes")}.") { Files = files };
+        return files.Count == 0 ? throw new ToolError("no hay imágenes de ese tamaño.") : new ToolResult(null, $"{Many(files.Count, "imagen", "imágenes")}.{(render.ImagesLeftOut > 0 ? $" Ojo: {Many(render.ImagesLeftOut, "se ha quedado", "se han quedado")} sin sacar, porque su página no cabe en la memoria." : "")}") { Files = files };
     }
 }

@@ -66,6 +66,8 @@ public static class WordWriter
         private readonly FlowStyles _styles = new(pages);
         private readonly StringBuilder _out = new();
         public List<FlowImage> Media { get; } = [];
+        private readonly Dictionary<string, int> _media = [];
+        private int _drawn;
         public SortedSet<string> Fonts { get; } = [];
 
         public string Styles()
@@ -181,11 +183,12 @@ public static class WordWriter
                     case FlowImage i:
                     {
                         double before = Give(Math.Max(0, y - i.Box.Top), cell);
-                        Media.Add(i);
-                        int id = Media.Count;
+                        // La misma imagen, repetida en cien páginas, va una sola vez en el fichero.
+                        string print = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(i.Data));
+                        if (!_media.TryGetValue(print, out int id)) { Media.Add(i); _media[print] = id = Media.Count; }
                         long cx = (long)(i.Box.Width * 12700), cy = (long)(i.Box.Height * 12700);
                         _out.Append("<w:p><w:pPr>").Append(newPage ? "<w:pageBreakBefore/>" : "").Append($"<w:spacing w:before=\"{I(before * 20)}\" w:after=\"0\"/>").Append(Indent(i.Box.Left - left, 0)).Append("</w:pPr><w:r><w:rPr><w:sz w:val=\"2\"/></w:rPr>")
-                            .Append($"<w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{id}\" name=\"Imagen {id}\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">")
+                            .Append($"<w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{++_drawn}\" name=\"Imagen {id}\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">")
                             .Append($"<pic:pic><pic:nvPicPr><pic:cNvPr id=\"{id}\" name=\"Imagen {id}\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rIdM{id}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>")
                             .Append($"<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>");
                         y -= before + i.Box.Height + 1;

@@ -24,13 +24,15 @@ public sealed partial class MainWindow
     {
         if (_session is not { } session) { SetStatus("Abre antes un PDF."); return; }
         if (!await CommitAllAsync()) return;
+        if (!await UnprotectedOutAsync(session, "la copia que se envía")) return;
         string path;
         try
         {
             // Va una copia tal como está ahora, aunque falte guardarla.
             string folder = Brand.NewTempFolder();
             path = Path.Combine(folder, Path.GetFileNameWithoutExtension(session.DisplayName) + ".pdf");
-            byte[] data = await Task.Run(() => session.BytesForSigning());
+            byte[] data = await Task.Run(() => session.BytesForSending());
+            if (!await StillInsideAsync(session, "Enviar así")) return;
             if (data.Length > 20 * 1024 * 1024 && !_testing)
             {
                 string answer = $"Este PDF ocupa {data.Length / 1048576.0:0} MB, y muchos correos no admiten más de 20 o 25. Puedes comprimirlo antes, con Herramientas › Optimizar › Comprimir.";
@@ -44,7 +46,7 @@ public sealed partial class MainWindow
         if (await Mail.SendAsync(path, Path.GetFileNameWithoutExtension(path))) { SetStatus(""); return; }
         SetStatus("");
         if (await YesAsync( "Enviar por correo", "Tu correo no deja que otro programa adjunte ficheros (pasa con Gmail en el navegador y con el Outlook nuevo). Se abre la carpeta con el PDF ya marcado: arrástralo al mensaje.", "Abrir la carpeta", "Cancelar"))
-            Mail.ShowInFolder(path);
+            Explorer.Select(path);
     }
 
     // ───────────────────────── Escáner ─────────────────────────
@@ -111,6 +113,8 @@ public sealed partial class MainWindow
     {
         string folder = Brand.NewTempFolder();
         var sheets = new List<string>();
+        // Las hojas van al documento que había al empezar, aunque entretanto se pase a otro.
+        DocTab? target = append ? _tab : null;
         try
         {
             while (true)
@@ -143,15 +147,15 @@ public sealed partial class MainWindow
                 }
                 return (pdf, problem);
             });
-            if (append && _session is { } session)
+            if (target is not null && _tabs.Contains(target) && target != _tab) await SwitchTabAsync(target);
+            if (target is not null && target == _tab && _session is { } session)
             {
                 int at = session.PageCount;
-                byte[] joined = await Task.Run(() => PageOperations.Combine([session.Bytes, made]));
-                session.Push(joined, new OtherChange(bytes => PageOperations.Combine([bytes, made])) { MovesPages = true });
+                if (!await RunPageOperationAsync(bytes => PageOperations.Combine([bytes, made]), "")) { await ShowNewAsync(DocumentSession.Unsaved(made, $"Escaneo {DateTime.Now:dd-MM-yyyy HH.mm}.pdf")); return; }
                 await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
                 GoToPage(at);
             }
-            else OpenTab(DocumentSession.Unsaved(made, $"Escaneo {DateTime.Now:dd-MM-yyyy HH.mm}.pdf"), keep: true);
+            else await ShowNewAsync(DocumentSession.Unsaved(made, $"Escaneo {DateTime.Now:dd-MM-yyyy HH.mm}.pdf"));
             SetStatus($"{Plural(sheets.Count, "hoja escaneada", "hojas escaneadas")}. Guárdalo con Ctrl+S." + (note is null ? "" : $" Un paso no se ha podido hacer: {note}"), note is null ? Paleta.Good : Paleta.Warn);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException || TextEditService.IsEngineRefusal(e)) { SetStatus($"No se pudo hacer el PDF: {Reason.Of(e)}", Paleta.Bad); }
@@ -166,14 +170,15 @@ public sealed partial class MainWindow
     private void WatchTray()
     {
         if (_tray is not null || !VirtualPrinter.Available || !VirtualPrinter.Installed && Environment.GetEnvironmentVariable("CALIOPDF_BANDEJA") is not { Length: > 0 }) return;
-        _tray = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) =>
+        _tray = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, async (_, _) =>
         {
-            if (VirtualPrinter.Take() is not { } printed) return;
+            // Con un diálogo abierto o algo a medio escribir, lo impreso espera en la bandeja.
+            if (Busy || WritingOnPage || _filling is not null || _drag is not null || VirtualPrinter.Take() is not { } printed) return;
             string? title = null;
             try { title = InfoTools.Current(TextEditService.OpenDocument(printed)).GetValueOrDefault("título"); }
             catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { }
             string name = string.Concat((title ?? "").Split(Path.GetInvalidFileNameChars())).Trim();
-            OpenTab(DocumentSession.Unsaved(printed, (name.Length > 0 ? Path.GetFileNameWithoutExtension(name) : $"Impreso {DateTime.Now:dd-MM-yyyy HH.mm}") + ".pdf"), keep: true);
+            await ShowNewAsync(DocumentSession.Unsaved(printed, (name.Length > 0 ? Path.GetFileNameWithoutExtension(name) : $"Impreso {DateTime.Now:dd-MM-yyyy HH.mm}") + ".pdf"));
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
             SetStatus($"Recibido de la impresora «{Brand.Name}». Guárdalo con Ctrl+S.", Paleta.Good);

@@ -43,7 +43,7 @@ public static class Tagger
         IReadOnlyList<PageNode> pages = Pages(document);
         progress?.Invoke("Entendiendo las páginas");
         var flow = new FlowPage[pages.Count];
-        for (int p = 0; p < pages.Count; p++) { cancel.ThrowIfCancellationRequested(); flow[p] = PageLayout.Read(document, render, p); }
+        for (int p = 0; p < pages.Count; p++) { cancel.ThrowIfCancellationRequested(); flow[p] = PageLayout.Read(document, render, p, cancel); }
         var styles = new FlowStyles(flow);
         HashSet<string> repeated = FlowStyles.Repeated(flow);
 
@@ -77,6 +77,7 @@ public static class Tagger
 
             foreach (var (reference, original) in annotations)
             {
+                cancel.ThrowIfCancellationRequested();
                 string type = Subtype(document, original);
                 PdfDictionary annotation = changed.GetValueOrDefault(reference.ObjectNumber, original);
                 if (type is "Popup" or "" or "PrinterMark") continue;
@@ -417,8 +418,11 @@ public static class Tagger
         rebuilt = false;
         var found = new List<(PdfIndirectReference, PdfDictionary)>();
         if (Get(document, page.Dictionary, "Annots") is not PdfArray array) return found;
+        var seen = new HashSet<int>();
         foreach (PdfObject entry in array)
         {
+            // La misma dos veces en la lista es una sola.
+            if (entry is PdfIndirectReference twice && !seen.Add(twice.ObjectNumber)) { rebuilt = true; continue; }
             if (Resolve(document, entry) is not PdfDictionary dictionary) { rebuilt = true; continue; }
             if (entry is PdfIndirectReference reference) found.Add((reference, dictionary));
             else

@@ -131,12 +131,14 @@ public sealed partial class OverlayService
         for (int i = 0; i < p.Count; i++) { var (a, b) = (p[i], p[(i + 1) % p.Count]); twice += a.X * b.Y - b.X * a.Y; }
         if (twice > 0) p.Reverse(); // En el sentido de las agujas del reloj, para que el arco salga hacia fuera.
         bool started = false;
+        int left = MostWaves;
         for (int i = 0; i < p.Count; i++)
         {
             var (a, b) = (p[i], p[(i + 1) % p.Count]);
             double dx = b.X - a.X, dy = b.Y - a.Y, length = Math.Sqrt(dx * dx + dy * dy);
             if (length < 0.5) continue;
-            int bumps = Math.Max(1, (int)Math.Round(length / CloudStep(spec)));
+            int bumps = Math.Max(1, (int)Math.Min(Math.Min(3000, left), Math.Round(length / CloudStep(spec))));
+            left -= bumps;
             for (int k = 0; k < bumps; k++)
             {
                 double sx = a.X + dx * k / bumps, sy = a.Y + dy * k / bumps, ex = a.X + dx * (k + 1) / bumps, ey = a.Y + dy * (k + 1) / bumps;
@@ -149,6 +151,9 @@ public sealed partial class OverlayService
         c.ClosePath();
         if (spec.Fill is null) c.Stroke(); else c.FillAndStroke();
     }
+
+    /// <summary>Las ondas que puede llevar un objeto entre todos sus lados: con miles de lados larguísimos no cabrían en la memoria.</summary>
+    private const int MostWaves = 20_000;
 
     /// <summary>Lo que mide cada onda de la nube.</summary>
     public static double CloudStep(OverlaySpec spec) => 9 + spec.Stroke * 2;
@@ -173,9 +178,9 @@ public sealed partial class OverlayService
         c.RestoreState();
     }
 
-    private static void DrawSquiggle(PdfContentStreamBuilder c, double from, double to, double bottom, double height)
+    private static void DrawSquiggle(PdfContentStreamBuilder c, double from, double to, double bottom, double height, int most)
     {
-        double wave = Math.Max(1.2, height * 0.1), y = bottom + height * 0.08;
+        double wave = Math.Max(Math.Max(1.2, height * 0.1), (to - from) / most), y = bottom + height * 0.08;
         c.SetLineWidth(Math.Max(0.5, height * 0.055)).SetLineJoin(PdfLineJoin.Round).MoveTo(from, y);
         int i = 1;
         for (double x = from + wave; x < to; x += wave, i++) c.LineTo(x, i % 2 == 0 ? y : y + wave);

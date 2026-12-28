@@ -127,6 +127,7 @@ public static class CommentExchange
             if (Attribute("inreplyto") is { Length: > 0 } to)
             {
                 ReviewState? state = Attribute("state") is { Length: > 0 } s ? Enum.TryParse(s, out ReviewState known) ? known : ReviewState.None : null;
+                if (replies.Count >= MaxComments) throw new InvalidDataException("trae demasiados comentarios.");
                 if (Attribute("statemodel") != "Marked") replies.Add((to, new CommentReply(author, contents, OverlayService.ReadDate(Attribute("date")), state)));
                 continue;
             }
@@ -173,10 +174,18 @@ public static class CommentExchange
                 _ => null
             };
             if (made is null or { Kind: OverlayKind.Ink, Strokes.Length: 0 }) continue;
+            // Lo mismo que se le exige a la ficha de un PDF: medidas con sentido y todo lo que hace falta para dibujarlo.
+            if (OverlaySpec.FromJson(made.ToJson()) is null) continue;
+            if (found.Count >= MaxComments || replies.Count >= MaxComments) throw new InvalidDataException("trae demasiados comentarios.");
             found.Add((Attribute("name"), new Comment(page, box, made, author, [])));
         }
-        return [.. found.Select(f => f.Comment with { Replies = [.. replies.Where(r => f.Name.Length > 0 && r.To == f.Name).Select(r => r.Reply)] })];
+        // Cada respuesta, a un solo comentario: con el nombre repetido se multiplicarían.
+        ILookup<string, CommentReply> answers = replies.ToLookup(r => r.To, r => r.Reply);
+        var named = new HashSet<string>();
+        return [.. found.Select(f => f.Name.Length > 0 && named.Add(f.Name) ? f.Comment with { Replies = [.. answers[f.Name]] } : f.Comment)];
     }
+
+    private const int MaxComments = 5000;
 
     private static OverlaySpec FreeText(OverlaySpec spec, string look, string align)
     {

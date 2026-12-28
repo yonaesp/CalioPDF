@@ -78,13 +78,15 @@ public sealed partial class MainWindow
         {
             PageView view = _pages[page.Key];
             var left = page.Select(f => (Field: f, Box: view.FromUser(f.Bounds))).OrderBy(f => f.Box.Top).ToList();
-            while (left.Count > 0)
+            var taken = new bool[left.Count];
+            for (int i = 0; i < left.Count; i++)
             {
-                Rect first = left[0].Box;
-                var row = left.Where(f => f.Box.Center.Y < first.Bottom && f.Box.Center.Y > first.Top - 4).ToList();
-                if (row.Count == 0) row = [left[0]];
+                if (taken[i]) continue;
+                var row = new List<(FormField Field, Rect Box)> { left[i] };
+                // Van por altura: en cuanto una empieza por debajo de la fila, las demás también.
+                for (int j = i + 1; j < left.Count && left[j].Box.Top < left[i].Box.Bottom; j++)
+                    if (!taken[j] && left[j].Box.Center.Y < left[i].Box.Bottom) { row.Add(left[j]); taken[j] = true; }
                 order.AddRange(row.OrderBy(f => f.Box.Left).Select(f => f.Field));
-                left.RemoveAll(row.Contains);
             }
         }
         return order;

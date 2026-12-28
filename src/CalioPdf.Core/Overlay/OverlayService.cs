@@ -37,15 +37,19 @@ public sealed partial class OverlayService(FontResolver fonts)
                 if (NumberArray(document, Get(document, a, "Rect")) is not { Length: 4 } r) continue;
                 var item = new OverlayItem(p, i, reference.ObjectNumber, subtype,
                     new(Math.Min(r[0], r[2]), Math.Min(r[1], r[3]), Math.Max(r[0], r[2]), Math.Max(r[1], r[3])),
-                    OverlaySpec.FromJson(ReadText(Get(document, a, SpecKey))), ReadText(Get(document, a, "Contents")) ?? "",
-                    ReadText(Get(document, a, "T")) ?? "", ReadDate(ReadText(Get(document, a, "M")))) { Replies = [.. replies[reference.ObjectNumber]] };
-                if (item.Spec is null) item = item with { Spec = Understand(document, a, subtype, item.Bounds, item.Contents), Foreign = true };
+                    OverlaySpec.FromJson(ReadText(Get(document, a, SpecKey))), Cut(ReadText(Get(document, a, "Contents")), 100_000),
+                    Cut(ReadText(Get(document, a, "T")), 200), ReadDate(ReadText(Get(document, a, "M")))) { Replies = [.. replies[reference.ObjectNumber]] };
+                // Un texto que no cabe entero no se ofrece para cambiarlo: al guardarlo se perdería lo que falta.
+                if (item.Contents.Length == 100_000) item = item with { Spec = null, Foreign = true };
+                else if (item.Spec is null) item = item with { Spec = Understand(document, a, subtype, item.Bounds, item.Contents), Foreign = true };
                 // La descripción que se le puso por ser un PDF etiquetado no es un comentario.
                 items.Add(item.Spec is { Text: "" } && item.Contents == item.Label ? item with { Contents = "" } : item);
             }
         }
         return items;
     }
+
+    private static string Cut(string? text, int most) => text is null ? "" : text.Length <= most ? text : text[..most];
 
     /// <summary>Añade un objeto. <paramref name="box"/> va en el espacio de usuario PDF; <paramref name="image"/>, solo para
     /// imágenes. <paramref name="replaces"/> es el objeto que sustituye, y conserva su puesto.</summary>
@@ -222,14 +226,17 @@ public sealed partial class OverlayService(FontResolver fonts)
         }
     }
 
-    private static PdfObject? InNumberTree(PdfDocument document, PdfDictionary node, long key, int depth = 0)
+    private static PdfObject? InNumberTree(PdfDocument document, PdfDictionary node, long key, HashSet<PdfDictionary>? seen = null)
     {
+        // Un árbol que se repite a sí mismo no acabaría nunca, y uno de miles de niveles agotaría la pila.
+        Limits.Deep();
+        if (!(seen ??= []).Add(node) || seen.Count > 100_000) return null;
         if (Get(document, node, "Nums") is PdfArray pairs)
             for (int i = 0; i + 1 < pairs.Count; i += 2)
                 if (Resolve(document, pairs[i]) is PdfInteger k && k.Value == key) return pairs[i + 1];
-        if (depth < 20 && Get(document, node, "Kids") is PdfArray kids)
+        if (Get(document, node, "Kids") is PdfArray kids)
             foreach (PdfObject kid in kids)
-                if (Resolve(document, kid) is PdfDictionary child && InNumberTree(document, child, key, depth + 1) is { } found) return found;
+                if (Resolve(document, kid) is PdfDictionary child && InNumberTree(document, child, key, seen) is { } found) return found;
         return null;
     }
 
@@ -251,7 +258,7 @@ public sealed partial class OverlayService(FontResolver fonts)
                 if (Get(document, annotation, "AP") is not PdfDictionary ap || !ap.TryGetValue(N("N"), out PdfObject? normal)
                     || normal is not PdfIndirectReference reference || Resolve(document, reference) is not PdfStream form)
                     throw new NotSupportedException("este objeto no trae su dibujo y no se puede fijar.");
-                double[] b = NumberArray(document, Get(document, form.Dictionary, "BBox")) ?? [0, 0, item.Bounds.Width, item.Bounds.Height];
+                double[] b = NumberArray(document, Get(document, form.Dictionary, "BBox")) is { Length: 4 } drawn ? drawn : [0, 0, item.Bounds.Width, item.Bounds.Height];
                 double[] m = NumberArray(document, Get(document, form.Dictionary, "Matrix")) is { Length: 6 } own ? own : [1, 0, 0, 1, 0, 0];
                 var matrix = new Affine(m[0], m[1], m[2], m[3], m[4], m[5]);
                 var corners = new[] { matrix.Map(b[0], b[1]), matrix.Map(b[2], b[1]), matrix.Map(b[0], b[3]), matrix.Map(b[2], b[3]) };
@@ -359,7 +366,7 @@ public sealed partial class OverlayService(FontResolver fonts)
                 }
                 break;
             case OverlayKind.Squiggly:
-                foreach (double[] q in spec.Quads ?? []) DrawSquiggle(c, q[0] - box.Left, q[2] - box.Left, q[1] - box.Bottom, q[3] - q[1]);
+                foreach (double[] q in spec.Quads ?? []) DrawSquiggle(c, q[0] - box.Left, q[2] - box.Left, q[1] - box.Bottom, q[3] - q[1], Math.Clamp(MostWaves / spec.Quads!.Length, 1, 3000));
                 break;
             case OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud or OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area:
                 DrawShape(c, spec, w, h);
@@ -462,23 +469,48 @@ public sealed partial class OverlayService(FontResolver fonts)
     private static List<string> Wrap(TrueTypeFont font, OverlaySpec spec, double width)
     {
         var lines = new List<string>();
+        long Units(string s) => s.EnumerateRunes().Sum(r => (long)font.GetAdvanceWidth(font.GetGlyphId(r.Value)));
+        bool Over(long u) => u * spec.Size / font.UnitsPerEm > width;
+        long space = Units(" ");
         foreach (string paragraph in spec.Text.Replace("\r\n", "\n").Split('\n'))
         {
-            string line = "";
+            // El ancho se lleva sumado, en unidades de la fuente: volver a medir la línea a cada paso, con un texto largo, no acaba.
+            var line = new StringBuilder();
+            long units = 0;
             foreach (string word in paragraph.Split(' '))
             {
-                string longer = line.Length == 0 ? word : line + " " + word;
-                if (line.Length > 0 && Width(font, longer, spec.Size) > width) { lines.Add(line); line = word; }
-                else line = longer;
-                while (line.Length > 1 && Width(font, line, spec.Size) > width)
+                long own = Units(word);
+                if (line.Length > 0 && Over(units + space + own)) { lines.Add(line.ToString()); line.Clear().Append(word); units = own; }
+                else
                 {
-                    int cut = line.Length - 1;
-                    while (cut > 1 && Width(font, line[..cut], spec.Size) > width) cut--;
-                    lines.Add(line[..cut]);
-                    line = line[cut..];
+                    if (line.Length > 0) { line.Append(' '); units += space; }
+                    line.Append(word);
+                    units += own;
                 }
+                if (line.Length < 2 || !Over(units)) continue;
+                // Una palabra que no cabe ni sola: se parte por donde quepa, sin separar las dos mitades de un emoji.
+                string all = line.ToString();
+                int start = 0;
+                while (all.Length - start > 1 && Over(units))
+                {
+                    int end = start;
+                    long part = 0;
+                    while (end < all.Length)
+                    {
+                        Rune.DecodeFromUtf16(all.AsSpan(end), out Rune rune, out int used);
+                        long one = font.GetAdvanceWidth(font.GetGlyphId(rune.Value));
+                        if (end > start && Over(part + one)) break;
+                        part += one;
+                        end += used;
+                    }
+                    if (end >= all.Length) break;
+                    lines.Add(all[start..end]);
+                    units -= part;
+                    start = end;
+                }
+                line.Clear().Append(all, start, all.Length - start);
             }
-            lines.Add(line);
+            lines.Add(line.ToString());
         }
         return lines;
     }

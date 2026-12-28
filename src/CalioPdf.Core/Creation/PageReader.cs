@@ -28,6 +28,7 @@ public static partial class PageReader
 
     private static void Inside(XElement parent, List<Block> to, double width, double indent, string? bar, Func<string, byte[]?> load)
     {
+        Limits.Deep();
         var runs = new List<Run>();
         foreach (XNode node in parent.Nodes())
         {
@@ -52,6 +53,7 @@ public static partial class PageReader
 
     private static void Add(XElement e, List<Block> to, double width, double indent, string? bar, Func<string, byte[]?> load)
     {
+        Limits.Deep();
         string name = Name(e);
         switch (name)
         {
@@ -85,6 +87,7 @@ public static partial class PageReader
 
     private static void Table(XElement table, List<Block> to, double width, Func<string, byte[]?> load)
     {
+        Limits.Deep();
         XElement[] lines = [.. table.Descendants().Where(r => Name(r) == "tr" && r.Ancestors().First(a => Name(a) == "table") == table)];
         if (lines.Length == 0) { Inside(table, to, width, 0, null, load); return; }
         var rows = new List<GridRow>();
@@ -109,6 +112,7 @@ public static partial class PageReader
 
     private static void Collect(XNode node, List<Run> runs, Run style, List<Block> to, double width, Func<string, byte[]?> load)
     {
+        Limits.Deep();
         if (node is XText text) { runs.Add(style with { Text = Spaces().Replace(text.Value, " ") }); return; }
         if (node is not XElement e) return;
         switch (Name(e))

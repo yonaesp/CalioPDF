@@ -147,7 +147,7 @@ public sealed partial class MainWindow
                         break;
                     case "screenshot":
                         await Settle(400);
-                        Screenshot(arg);
+                        { string[] shot = arg.Split(' '); Screenshot(shot[0], shot.Length > 1 ? double.Parse(shot[1], System.Globalization.CultureInfo.InvariantCulture) : 1); }
                         Log($"  captura: {arg}");
                         break;
                     case "wait":
@@ -372,10 +372,10 @@ public sealed partial class MainWindow
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
     }
 
-    private void Screenshot(string path)
+    private void Screenshot(string path, double scale = 1)
     {
-        var size = new PixelSize((int)Bounds.Width, (int)Bounds.Height);
-        using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+        var size = new PixelSize((int)(Bounds.Width * scale), (int)(Bounds.Height * scale));
+        using var bitmap = new RenderTargetBitmap(size, new Vector(96 * scale, 96 * scale));
         bitmap.Render(this);
         bitmap.Save(path);
     }

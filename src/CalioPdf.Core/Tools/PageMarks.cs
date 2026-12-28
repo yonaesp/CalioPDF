@@ -117,12 +117,13 @@ public static class PageMarks
     /// <summary>Copia un objeto de otro documento con todo aquello a lo que apunta. No sigue hacia arriba (<c>Parent</c>).</summary>
     internal static PdfObject Copy(PdfDocument from, PdfObject value, PdfIncrementalUpdateBuilder update, Dictionary<int, PdfIndirectReference> copied)
     {
+        Limits.Deep();
         switch (value)
         {
             case PdfIndirectReference reference:
                 if (copied.TryGetValue(reference.ObjectNumber, out PdfIndirectReference? known)) return known;
                 PdfObject target = Resolve(from, reference);
-                if (target is PdfDictionary page && Get(from, page, "Type") is PdfName type && type.ValueAsLatin1() is "Page" or "Pages") return PdfNull.Instance;
+                if (target is PdfDictionary page && Get(from, page, "Type") is PdfName type && type.ValueAsLatin1() is ("Page" or "Pages")) return PdfNull.Instance;
                 PdfIndirectReference slot = copied[reference.ObjectNumber] = update.ReserveObject();
                 update.SetObject(slot, Copy(from, target, update, copied));
                 return slot;

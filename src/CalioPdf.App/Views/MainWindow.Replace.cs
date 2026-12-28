@@ -70,6 +70,7 @@ public sealed partial class MainWindow
         }, "Reemplazado.");
         if (result is not { Replaced: > 0 } done) return;
         SetStatus((done.Replaced == 1 ? "1 cambio hecho." : $"{done.Replaced} cambios hechos.")
-            + (done.Refused == 0 ? "" : $" {done.Refused} no se han podido: {done.Why}"), done.Refused == 0 ? Paleta.Good : null);
+            + (done.Refused == 0 ? "" : $" {done.Refused} no se han podido: {done.Why}")
+            + (done.Unread == 0 ? "" : done.Unread == 1 ? " Hay 1 página que no se ha podido mirar." : $" Hay {done.Unread} páginas que no se han podido mirar."), done.Refused + done.Unread == 0 ? Paleta.Good : Paleta.Warn);
     }
 }

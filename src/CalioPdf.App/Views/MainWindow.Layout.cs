@@ -266,9 +266,8 @@ public sealed partial class MainWindow
             Title = "Elige el PDF", FileTypeFilter = [new FilePickerFileType("Documentos PDF") { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] }]
         });
         if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
-        LoadFile(path);
-        // Con contraseña o dañado, no se ha abierto: el aviso ya está en la barra de estado.
-        if (_session is null) return;
+        // Con contraseña o dañado, no se ha abierto: el aviso ya está en la barra de estado, y la herramienta iría a parar a otro documento.
+        if (!await OpenFileAsync(path)) return;
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
         await next();
     }
@@ -281,7 +280,7 @@ public sealed partial class MainWindow
         {
             Title = "Elige lo que quieres pasar a PDF", FileTypeFilter = [new FilePickerFileType("Word, Excel, imágenes, texto…") { Patterns = [.. Importer.Extensions.Select(e => "*" + e)] }]
         });
-        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) LoadFile(path);
+        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) await OpenFileAsync(path);
     }
 
     private void HighlightDrop(bool on)

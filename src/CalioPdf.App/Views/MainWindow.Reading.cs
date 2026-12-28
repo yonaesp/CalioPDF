@@ -206,7 +206,7 @@ public sealed partial class MainWindow
         {
             if (answer == "Recuperar")
             {
-                try { OpenTab(DocumentSession.Unsaved(await File.ReadAllBytesAsync(file + ".pdf"), $"{Path.GetFileNameWithoutExtension(about.Name)} (recuperado).pdf"), keep: true); }
+                try { await ShowNewAsync(DocumentSession.Rescued(await File.ReadAllBytesAsync(file + ".pdf"), $"{Path.GetFileNameWithoutExtension(about.Name)} (recuperado).pdf")); }
                 catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException) { SetStatus($"No se pudo recuperar {about.Name}.", Paleta.Bad); continue; }
             }
             DropRescue(file);

@@ -53,9 +53,29 @@ public sealed record OverlaySpec
     public static OverlaySpec? FromJson(string? json)
     {
         if (string.IsNullOrEmpty(json)) return null;
-        try { return JsonSerializer.Deserialize<OverlaySpec>(json, Options); }
+        try { return JsonSerializer.Deserialize<OverlaySpec>(json, Options) is { } spec && spec.IsSound() ? spec : null; }
         catch (JsonException) { return null; }
     }
+
+    /// <summary>La ficha viene dentro del PDF, y la puede haber escrito cualquiera: si le falta algo de lo que hace falta para dibujarla, o trae medidas sin sentido,
+    /// no se usa, y el objeto se trata como el de otro programa.</summary>
+    private bool IsSound()
+    {
+        static bool Ink(string? c) => c is { Length: 7 } && c[0] == '#' && c.AsSpan(1).IndexOfAnyExcept(Hexadecimal) < 0;
+        static bool In(double v, double from, double to) => v >= from && v <= to; // con NaN, falso
+        static bool Lists(double[][]? all, double limit, Func<int, bool> length) => all is null || all.Length <= 20_000 && all.All(l => l is not null && length(l.Length)) && all.Sum(l => (long)l.Length) <= 2_000_000 && all.All(l => l.All(v => In(v, -limit, limit)));
+        // La firma digital no es una anotación nuestra: esa ficha solo puede querer hacerse pasar por una.
+        if (!Enum.IsDefined(Kind) || Kind == OverlayKind.Seal || !Enum.IsDefined(Align) || Text is null or { Length: > 100_000 } || Family is null or { Length: > 200 } || Path is { Length: > 2_000_000 }) return false;
+        if (!Ink(Color) || Fill is not null && !Ink(Fill) || !In(Size, 0.1, 5000) || !In(Stroke, 0, 1000) || !In(Opacity, 0, 1)) return false;
+        if (!Lists(Strokes, 1000, n => n >= 2 && n % 2 == 0) || !Lists(Quads, 1_000_000, n => n == 4) || Frame is not null && !(Frame.Length == 4 && Frame.All(v => In(v, -1000, 1000)))) return false;
+        if (Scale is not null && !(In(Scale.PerPoint, 1e-9, 1e9) && Scale.Decimals is >= 0 and <= 10 && Scale.Unit is { Length: <= 20 })) return false;
+        if (IsMarkup) return Quads is { Length: > 0 };
+        if (IsLine || IsVertices) return Strokes is [{ Length: >= 4 }, ..];
+        if (Kind == OverlayKind.Callout) return Strokes is [{ Length: >= 4 }, ..] && Frame is not null;
+        return true;
+    }
+
+    private static readonly System.Buffers.SearchValues<char> Hexadecimal = System.Buffers.SearchValues.Create("0123456789abcdefABCDEF");
 
     public bool IsMarkup => Kind is OverlayKind.Highlight or OverlayKind.Underline or OverlayKind.StrikeOut or OverlayKind.Squiggly;
     /// <summary>Al cambiar de tamaño basta con estirar lo ya dibujado.</summary>

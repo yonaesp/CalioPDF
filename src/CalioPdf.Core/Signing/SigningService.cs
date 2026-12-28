@@ -83,9 +83,13 @@ public sealed record SignatureReport(string Name, string Issuer, DateTimeOffset?
     /// <summary>Cuántos bytes del fichero son el documento tal como se firmó.</summary>
     public long SignedLength { get; init; }
     public bool Revoked { get; init; }
+    /// <summary>Se ha preguntado si está anulado y nadie ha sabido contestar.</summary>
+    public bool RevocationUnknown { get; init; }
     /// <summary>La hora que da un servidor de sellos de tiempo, y quién.</summary>
     public DateTimeOffset? OfficialTime { get; init; }
     public string TimeAuthority { get; init; } = "";
+    /// <summary>Quien da la hora es de confianza en este equipo. Si no, cualquiera ha podido escribirla.</summary>
+    public bool TimeTrusted { get; init; }
     /// <summary>Es solo un sello de tiempo del documento, sin firmante.</summary>
     public bool IsTimeOnly { get; init; }
     public AfterSigning? Certifies { get; init; }
@@ -97,16 +101,23 @@ public sealed record SignatureReport(string Name, string Issuer, DateTimeOffset?
     public IReadOnlyList<string> LaterSigners { get; init; } = [];
     public IReadOnlyList<int> LaterPages { get; init; } = [];
 
+    /// <summary>Se ha podido comparar entero lo de ahora con lo que se firmó.</summary>
+    public bool Compared { get; init; } = true;
+
     public bool Good => Intact && !Revoked;
+    /// <summary>Vale, y además lo que se ve es lo que se firmó: solo esto se enseña en verde.</summary>
+    public bool Clean => Good && !RevocationUnknown && (CoversAll || Compared && LaterPages.Count == 0);
 
     private string After => CoversAll ? "Íntegra: nada ha cambiado desde que se firmó."
-        : LaterPages.Count > 0 ? $"Íntegra, pero después se cambió algo en {(LaterPages.Count == 1 ? $"la página {LaterPages[0] + 1}" : $"las páginas {string.Join(", ", LaterPages.Take(8).Select(p => p + 1))}{(LaterPages.Count > 8 ? "…" : "")}")}."
+        : LaterPages.Count > 0 ? $"Íntegra, pero después {(LaterSigners.Count > 0 ? $"se añadió la firma de {string.Join(" y la de ", LaterSigners)} y " : "")}se cambió algo en {(LaterPages.Count == 1 ? $"la página {LaterPages[0] + 1}" : $"las páginas {string.Join(", ", LaterPages.Take(8).Select(p => p + 1))}{(LaterPages.Count > 8 ? "…" : "")}")}."
+        : !Compared ? "La firma es buena, pero después se añadió algo al documento y no se ha podido comparar todo. Mira «Ver el documento tal como se firmó»."
         : LaterSigners.Count > 0 ? $"Íntegra: después solo se añadió la firma de {string.Join(" y la de ", LaterSigners)}." : "Íntegra: lo que se ve es lo que se firmó.";
 
     public string Summary => !Intact ? "NO VÁLIDA: el documento ha cambiado después de firmarse o la firma está dañada."
         : Revoked ? "NO VÁLIDA: quien emitió el certificado lo ha anulado."
         : After
           + (Trusted ? " El certificado es de confianza en este equipo." : " Este equipo no reconoce a quien emitió el certificado, así que la identidad está sin comprobar.")
+          + (RevocationUnknown ? " No se ha podido preguntar si lo han anulado." : "")
           + (Expired ? " El certificado está caducado hoy." : "");
 
     /// <summary>Todo lo que se sabe de ella, en filas.</summary>
@@ -116,7 +127,7 @@ public sealed record SignatureReport(string Name, string Issuer, DateTimeOffset?
         {
             var rows = new List<(string, string)> { (Good ? "Resultado" : "Problema", Summary) };
             if (Issuer.Length > 0) rows.Add(("Emitido por", Issuer + (ValidFrom is { } from && ValidTo is { } to ? $", válido del {from:dd/MM/yyyy} al {to:dd/MM/yyyy}" : "")));
-            if (OfficialTime is { } official) rows.Add(("Fecha", $"{official.ToLocalTime():dd/MM/yyyy HH:mm:ss}, con sello de tiempo de {TimeAuthority}"));
+            if (OfficialTime is { } official) rows.Add(("Fecha", $"{official.ToLocalTime():dd/MM/yyyy HH:mm:ss}, con sello de tiempo de {TimeAuthority}{(TimeTrusted ? "" : ", que este equipo no reconoce: la hora está sin comprobar")}"));
             else if (When is { } when) rows.Add(("Fecha", $"{when.ToLocalTime():dd/MM/yyyy HH:mm:ss}, según el reloj de quien firmó"));
             if (Reason.Length > 0) rows.Add(("Motivo", Reason));
             if (Location.Length > 0) rows.Add(("Lugar", Location));
@@ -179,7 +190,7 @@ public sealed class SigningService(OverlayService overlays)
             RequestTimestamp = request.TimeServer.Length > 0,
                         TimestampTransport = request.TimeServer.Length == 0 ? null : request.TimeTransport ?? TimeServers.Transport(request.TimeServer)
         });
-        return request.LongTerm ? ValidationData.Embed(signed, request.Fetch) : (signed, null);
+        return request.LongTerm ? ValidationData.Embed(signed, field, request.Fetch) : (signed, null);
     }
 
     /// <summary>Deja en la página un campo de firma vacío con nuestro dibujo dentro. El motor lo firma después sin tocar el
@@ -249,59 +260,104 @@ public sealed class SigningService(OverlayService overlays)
         var reports = new List<SignatureReport>();
         foreach (PdfSignatureInfo s in PdfSignatureReader.Read(document).Where(s => s.IsSigned))
         {
-            var trust = new PdfSignatureTrustOptions { UrlRetrievalTimeout = TimeSpan.FromSeconds(5), UseTrustedSignatureTimestamp = !s.IsDocumentTimestamp };
+            var trust = new PdfSignatureTrustOptions { UrlRetrievalTimeout = TimeSpan.FromSeconds(5), UseTrustedSignatureTimestamp = !s.IsDocumentTimestamp, DisableCertificateDownloads = true };
+            // Primero sin salir a internet: las direcciones de un certificado las pone quien lo hizo. Solo se pregunta por la anulación si ya es de confianza.
             PdfSignatureVerificationResult r = PdfSignatureVerifier.VerifyTrust(document, s, trust);
             bool trusted = r.IsCertificateTrusted;
-            bool revoked = online && trusted && PdfSignatureVerifier.VerifyTrust(document, s, trust with { RevocationMode = X509RevocationMode.Online }).RevocationStatus == PdfCertificateRevocationStatus.Revoked;
-            (DateTimeOffset? official, string authority) = OfficialTime(s);
+            PdfCertificateRevocationStatus? state = !online || !trusted ? null : PdfSignatureVerifier.VerifyTrust(document, s, trust with { RevocationMode = X509RevocationMode.Online, DisableCertificateDownloads = false }).RevocationStatus;
+            (DateTimeOffset? official, string authority, bool known) = OfficialTime(s);
             reports.Add(new SignatureReport(CommonName(r.SignerSubject) ?? s.SignerName ?? s.FieldName, CommonName(r.SignerIssuer) ?? "", s.SigningTime, s.Reason ?? "",
                 r.IsStructurallyValid && r.IsCryptographicallyValid, s.CoversWholeDocument, trusted, r.CertificateNotAfter < DateTimeOffset.Now, r.Error ?? "")
             {
-                Field = s.FieldName, Location = s.Location ?? "", Revoked = revoked, OfficialTime = official, TimeAuthority = authority, IsTimeOnly = s.IsDocumentTimestamp,
+                Field = s.FieldName, Location = s.Location ?? "", Revoked = state == PdfCertificateRevocationStatus.Revoked, RevocationUnknown = state is not null and not PdfCertificateRevocationStatus.Good and not PdfCertificateRevocationStatus.Revoked,
+                OfficialTime = official, TimeAuthority = authority, TimeTrusted = known, IsTimeOnly = s.IsDocumentTimestamp,
                 Certifies = s.IsCertificationSignature && s.CertificationPermission is { } p && (int)p is >= 1 and <= 3 ? (AfterSigning)(int)p : null,
                 LongTerm = HasEvidence(document, s), ValidFrom = r.CertificateNotBefore, ValidTo = r.CertificateNotAfter, SignedLength = s.ByteRange is { Count: 4 } range ? range[2] + range[3] : 0
             });
         }
+        int budget = ComparedPages;
         for (int n = 0; n < reports.Count; n++)
         {
             SignatureReport r = reports[n];
             if (!r.Intact || r.CoversAll || r.SignedLength <= 0 || r.SignedLength >= source.Length) continue;
             SignatureReport[] later = [.. reports.Where(o => o.SignedLength > r.SignedLength)];
-            reports[n] = r with { LaterSigners = [.. later.Select(o => o.Name).Distinct()], LaterPages = Changed(source, (int)r.SignedLength, [.. later.Select(o => o.Field)]) };
+            (List<int> pages, bool all) = Changed(source, (int)r.SignedLength,
+                // Un sello de tiempo lo consigue cualquiera, gratis y sin decir quién es: lo que dibuje cuenta como un cambio.
+                [.. later.Where(o => o is { Good: true, Trusted: true, IsTimeOnly: false }).Select(o => o.Field)], ref budget);
+            reports[n] = r with { LaterSigners = [.. later.Select(o => o.Name).Distinct()], LaterPages = pages, Compared = all };
         }
         return reports;
     }
 
-    /// <summary>Las páginas que hoy se ven distintas de como se firmaron, sin contar los sellos de las firmas posteriores.</summary>
-    private static List<int> Changed(byte[] source, int signedLength, HashSet<string> laterFields)
+    /// <summary>Páginas que se comparan entre todas las firmas: con cientos de firmas en un documento largo no acabaría.</summary>
+    private const int ComparedPages = 1000;
+
+    /// <summary>El documento sin el dibujo de esas firmas, y dónde estaban. Se quita el sello en vez de no mirar lo que hay debajo: una casilla de
+    /// firma puede ocupar la página entera.</summary>
+    private static (byte[] Bytes, ILookup<int, PdfContentBounds> Seals) WithoutSeals(byte[] source, HashSet<string> fields)
+    {
+        FormField[] seals = fields.Count == 0 ? [] : [.. FormService.Read(source).Where(f => f.Kind == FormKind.Signature && fields.Contains(f.Name))];
+        ILookup<int, PdfContentBounds> places = seals.ToLookup(f => f.Page, f => f.Bounds);
+        if (seals.Length == 0) return (source, places);
+        PdfDocument document = TextEditService.OpenDocument(source);
+        IReadOnlyList<PageNode> pages = PdfAccess.Pages(document);
+        var update = new PdfIncrementalUpdateBuilder(document);
+        bool any = false;
+        foreach (var group in seals.GroupBy(f => f.Page))
+        {
+            PageNode page = pages[group.Key];
+            if (PdfAccess.Get(document, page.Dictionary, "Annots") is not PdfArray annots) continue;
+            var numbers = group.Select(f => f.ObjectNumber).ToHashSet();
+            update.ReplaceObject(page.Reference.ObjectNumber, PdfAccess.With(page.Dictionary, ("Annots", new PdfArray([.. annots.Where(a => a is not PdfIndirectReference r || !numbers.Contains(r.ObjectNumber))]))));
+            any = true;
+        }
+        return (any ? update.Build() : source, places);
+    }
+
+    /// <summary>Si esos sellos tapan demasiado para ser solo una firma: buena parte de la página que se firmó, o un número, una fecha o una frase de las que tenía.</summary>
+    private static bool Hides(PdfiumDocument signed, int page, IReadOnlyList<PdfContentBounds> seals)
+    {
+        if (seals.Count == 0) return false;
+        PageGeometry g = signed.GetGeometry(page);
+        if (seals.Sum(s => s.Width * s.Height) > 0.25 * g.Width * g.Height) return true;
+        var under = signed.GetText(page).Letters.Where(l => l.HasBox && seals.Any(s => (l.Left + l.Right) / 2 is var x && (l.Bottom + l.Top) / 2 is var y && x > s.Left && x < s.Right && y > s.Bottom && y < s.Top)).ToList();
+        return under.Count(l => !string.IsNullOrWhiteSpace(l.Text)) > 30 || under.Any(l => l.Text.Any(char.IsDigit));
+    }
+
+    /// <summary>Las páginas que hoy se ven distintas de como se firmaron, sin contar los sellos de las firmas posteriores que valen.</summary>
+    private static (List<int> Pages, bool All) Changed(byte[] source, int signedLength, HashSet<string> laterFields, ref int budget)
     {
         var changed = new List<int>();
+        bool all = false;
         try
         {
-            using PdfiumDocument then = PdfiumDocument.Open(source[..signedLength]), now = PdfiumDocument.Open(source);
-            FormField[] seals = [.. FormService.Read(source).Where(f => laterFields.Contains(f.Name))];
-            for (int p = 0; p < Math.Max(then.PageCount, now.PageCount) && p < 80; p++)
+            // Un campo que ya estaba con ese nombre y no era una firma no es el sello de nadie: lo que cambie en él se tiene que ver.
+            laterFields.ExceptWith(FormService.Read(source[..signedLength]).Where(f => f.Kind != FormKind.Signature).Select(f => f.Name));
+            (byte[] today, ILookup<int, PdfContentBounds> seals) = WithoutSeals(source, laterFields);
+            using PdfiumDocument then = PdfiumDocument.Open(WithoutSeals(source[..signedLength], laterFields).Bytes), now = PdfiumDocument.Open(today);
+            int pages = Math.Max(then.PageCount, now.PageCount), most = Math.Min(pages, budget);
+            budget -= most;
+            for (int p = 0; p < most; p++)
             {
-                if (p >= then.PageCount || p >= now.PageCount) { changed.Add(p); continue; }
-                PageGeometry g = now.GetGeometry(p);
+                if (p >= then.PageCount || p >= now.PageCount || Hides(then, p, [.. seals[p]])) { changed.Add(p); continue; }
                 var a = then.Render(p, 0.6);
                 var b = now.Render(p, 0.6);
                 if (a.Width != b.Width || a.Height != b.Height) { changed.Add(p); continue; }
                 int far = 0;
-                var skip = seals.Where(f => f.Page == p).Select(f => (A: g.ToDevice(f.Bounds.Left, f.Bounds.Bottom, 0.6), B: g.ToDevice(f.Bounds.Right, f.Bounds.Top, 0.6))).ToList();
                 for (int y = 0; y < a.Height; y++)
                     for (int x = 0; x < a.Width; x++)
                     {
                         int at = (y * a.Width + x) * 4;
-                        if (Math.Abs(a.Bgra[at] - b.Bgra[at]) + Math.Abs(a.Bgra[at + 1] - b.Bgra[at + 1]) + Math.Abs(a.Bgra[at + 2] - b.Bgra[at + 2]) < 60) continue;
-                        if (skip.Any(s => x >= Math.Min(s.A.X, s.B.X) - 2 && x <= Math.Max(s.A.X, s.B.X) + 2 && y >= Math.Min(s.A.Y, s.B.Y) - 2 && y <= Math.Max(s.A.Y, s.B.Y) + 2)) continue;
+                        if (Math.Abs(a.Bgra[at] - b.Bgra[at]) + Math.Abs(a.Bgra[at + 1] - b.Bgra[at + 1]) + Math.Abs(a.Bgra[at + 2] - b.Bgra[at + 2]) < 30) continue;
                         far++;
                     }
                 if (far > 3) changed.Add(p);
             }
+            all = most == pages;
         }
+        // Si no se puede mirar, se dice: callarlo sería dar por bueno lo que no se ha visto.
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is InvalidDataException) { }
-        return changed;
+        return (changed, all);
     }
 
     private static bool HasEvidence(PdfDocument document, PdfSignatureInfo signature)
@@ -311,7 +367,7 @@ public sealed class SigningService(OverlayService overlays)
     }
 
     /// <summary>La hora del sello de tiempo que acompaña a la firma, si es de esta firma y está bien hecho.</summary>
-    private static (DateTimeOffset? Time, string Authority) OfficialTime(PdfSignatureInfo s)
+    private static (DateTimeOffset? Time, string Authority, bool Trusted) OfficialTime(PdfSignatureInfo s)
     {
         try
         {
@@ -320,10 +376,15 @@ public sealed class SigningService(OverlayService overlays)
             foreach (CryptographicAttributeObject attribute in cms.SignerInfos[0].UnsignedAttributes)
                 if (attribute.Oid.Value == PdfTimestampAuthority.SignatureTimestampTokenOid && attribute.Values.Count > 0
                     && Rfc3161TimestampToken.TryDecode(attribute.Values[0].RawData, out Rfc3161TimestampToken? token, out _) && token.VerifySignatureForSignerInfo(cms.SignerInfos[0], out X509Certificate2? by))
-                    return (token.TokenInfo.Timestamp, by.GetNameInfo(X509NameType.SimpleName, false));
+                {
+                    using var chain = new X509Chain { ChainPolicy = { RevocationMode = X509RevocationMode.NoCheck, DisableCertificateDownloads = true, VerificationTimeIgnored = false, VerificationTime = token.TokenInfo.Timestamp.LocalDateTime } };
+                    chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.8")); // sellar la hora
+                    chain.ChainPolicy.ExtraStore.AddRange(token.AsSignedCms().Certificates);
+                    return (token.TokenInfo.Timestamp, by.GetNameInfo(X509NameType.SimpleName, false), chain.Build(by));
+                }
         }
         catch (CryptographicException) { }
-        return (null, "");
+        return (null, "", false);
     }
 
     private static string? CommonName(string? subject)

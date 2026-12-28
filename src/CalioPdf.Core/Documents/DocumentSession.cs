@@ -29,7 +29,10 @@ public sealed class DocumentSession : IDisposable
     public byte[] Bytes { get => _current.Bytes; private set => _current.Bytes = value; }
     public PdfiumDocument Render { get; private set; }
     public int Version { get; private set; }
-    public bool Dirty { get; private set; }
+    public bool Dirty { get => field && !(Practice && FilePath is null); private set; }
+
+    /// <summary>El PDF de prácticas de la guía: se cierra sin preguntar, mientras no se haya guardado.</summary>
+    public bool Practice { get; init; }
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
     public int PageCount => Render.PageCount;
@@ -39,11 +42,15 @@ public sealed class DocumentSession : IDisposable
     /// <summary>La versión anterior, mientras se guarda en trozos (lo esperan las pruebas).</summary>
     public Task Packing { get; private set; } = Task.CompletedTask;
 
+    private const int MostPages = 50_000;
+
     private DocumentSession(byte[] bytes, string? path, string? password = null)
     {
         FilePath = path;
         Render = PdfiumDocument.Open(bytes, password);
-        _current = new DocumentVersion(bytes, [], [.. Enumerable.Range(0, Render.PageCount)]);
+        // Cada página lleva su vista: un fichero pequeño puede decir que tiene millones.
+        if (Render.PageCount > MostPages) { Render.Dispose(); throw new InvalidDataException($"tiene más de {MostPages:N0} páginas, y no caben en la memoria."); }
+        _saved = _current = new DocumentVersion(bytes, [], [.. Enumerable.Range(0, Render.PageCount)]);
         _nextPageId = Render.PageCount;
         if (!IsProtected(bytes)) return;
         // Con contraseña: se trabaja sobre una copia sin cifrar en memoria. El fichero no se toca.
@@ -56,6 +63,7 @@ public sealed class DocumentSession : IDisposable
         Bytes = Render.SaveCopy(removeSecurity: true);
         Render.Dispose();
         Render = PdfiumDocument.Open(Bytes);
+        _saved = _current;
     }
 
     public bool CanPrint { get; } = true;
@@ -67,17 +75,20 @@ public sealed class DocumentSession : IDisposable
     /// <summary>El fichero venía cifrado: al guardarlo queda sin contraseña, y hay que decirlo.</summary>
     public bool WasProtected { get; }
 
+    /// <summary>Lo que salga de aquí irá sin la contraseña que traía.</summary>
+    public bool LosesPassword => WasProtected && CanModify && Protection is null;
+
     /// <summary>La contraseña y los permisos que se ponen al guardar; null, sin protección. En memoria se trabaja siempre sin cifrar.</summary>
     public PdfPasswordEncryptionOptions? Protection { get; private set; }
 
     public void Protect(PdfPasswordEncryptionOptions? options)
     {
         Protection = options;
-        Dirty = true;
+        _protectionChanged = Dirty = true;
         Changed?.Invoke();
     }
 
-    private static bool IsProtected(byte[] bytes)
+    internal static bool IsProtected(byte[] bytes)
     {
         if (!ContainsAscii(bytes, "/Encrypt")) return false;
         try { return TextEditService.OpenDocument(bytes).IsEncrypted; }
@@ -113,8 +124,12 @@ public sealed class DocumentSession : IDisposable
 
     /// <summary>Un documento nuevo que aún no está en el disco (p. ej. al combinar): cuenta como cambiado, así que al
     /// cerrarlo se pregunta, y al guardarlo se propone <paramref name="suggestedName"/>.</summary>
-    public static DocumentSession Unsaved(byte[] bytes, string suggestedName) =>
-        new(bytes, null) { _suggestedName = suggestedName, Dirty = true };
+    public static DocumentSession Unsaved(byte[] bytes, string suggestedName, bool practice = false) =>
+        new(bytes, null) { _suggestedName = suggestedName, _saved = null, Dirty = true, Practice = practice };
+
+    /// <summary>Lo recuperado tras un cierre inesperado: trae dentro las versiones de antes, así que al guardarlo se limpia aunque no se cambie nada más.</summary>
+    public static DocumentSession Rescued(byte[] bytes, string suggestedName) => new(bytes, null) { _suggestedName = suggestedName, _saved = null, Dirty = true, _dirtyInside = true };
+    private bool _dirtyInside;
 
     public PdfDocument Engine
     {
@@ -123,7 +138,13 @@ public sealed class DocumentSession : IDisposable
             lock (EngineLock)
             {
                 if (_engine is not null) return _engine;
-                if (_undo.Count == 0 && _redo.Count == 0) Bytes = DocumentRepair.Fix(Repair(Bytes));
+                if (_undo.Count == 0 && _redo.Count == 0)
+                {
+                    byte[] whole = Repair(Bytes);
+                    byte[] made = DocumentRepair.Fix(whole, out bool guessed);
+                    // Lo que se edita y se firma tiene que ser lo que se ve: si al reparar se ha leído otra cosa que lo pintado, no se repara.
+                    Bytes = guessed && !LooksTheSame(made) ? whole : made;
+                }
                 return _engine = TextEditService.OpenDocument(Bytes);
             }
         }
@@ -135,6 +156,21 @@ public sealed class DocumentSession : IDisposable
         {
             lock (EngineLock) return _fonts ??= new EmbeddedFonts(Engine);
         }
+    }
+
+    private bool LooksTheSame(byte[] made)
+    {
+        try
+        {
+            using PdfiumDocument check = PdfiumDocument.Open(made);
+            if (check.PageCount != PageCount) return false;
+            // En un documento enorme no se tiene a nadie esperando: sin mirarlo entero, no se da por igual.
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < PageCount; i++)
+                if (clock.ElapsedMilliseconds > 10_000 || !check.Render(i, 0.4).Bgra.AsSpan().SequenceEqual(Render.Render(i, 0.4).Bgra)) return false;
+            return true;
+        }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is InvalidDataException) { return false; }
     }
 
     private DocumentFonts? _documentFonts;
@@ -160,7 +196,18 @@ public sealed class DocumentSession : IDisposable
     public PageText? TextIfLoaded(int pageIndex) => Render.TextIfLoaded(pageIndex);
 
     private readonly Dictionary<int, IReadOnlyList<PageObject>> _images = [];
+    private readonly Dictionary<int, IReadOnlyList<PageObject>> _paths = [];
     private IReadOnlyList<OverlayItem>? _overlays;
+
+    /// <summary>Los trazos de una página: recuadros de fondo, líneas y rellenos.</summary>
+    public IReadOnlyList<PageObject> GetPaths(int pageIndex)
+    {
+        lock (EngineLock)
+        {
+            if (!_paths.TryGetValue(pageIndex, out var found)) _paths[pageIndex] = found = PageSurgeon.FindPaths(Render, pageIndex);
+            return found;
+        }
+    }
 
     /// <summary>Las imágenes y grupos de una página que se pueden elegir para moverlos.</summary>
     public IReadOnlyList<PageObject> GetImages(int pageIndex)
@@ -212,8 +259,11 @@ public sealed class DocumentSession : IDisposable
         _undo.Push(_current);
         _redo.Clear();
         Replace(next);
-        Dirty = true;
     }
+
+    /// <summary>La versión que hay en el disco y su contraseña: si deshaciendo se vuelve a ella, no queda nada que guardar.</summary>
+    private DocumentVersion? _saved;
+    private bool _protectionChanged;
 
     private int _nextPageId;
 
@@ -233,7 +283,7 @@ public sealed class DocumentSession : IDisposable
     public TextHistory? HistoryOf(EditableBlock block)
     {
         DocumentVersion now = _current;
-        try { return now.Log.Any(c => c is TextChange) ? TextHistory.Of(now, block) : null; }
+        try { return now.Log.Any(c => c is TextChange or GroupMove) ? TextHistory.Of(now, block) : null; }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return null; }
     }
 
@@ -253,8 +303,7 @@ public sealed class DocumentSession : IDisposable
     {
         if (_undo.Count == 0) return false;
         _redo.Push(_current);
-        Replace(_undo.Pop());
-        Dirty = true;
+        Replace(_undo.Pop(), back: true);
         return true;
     }
 
@@ -262,12 +311,11 @@ public sealed class DocumentSession : IDisposable
     {
         if (_redo.Count == 0) return false;
         _undo.Push(_current);
-        Replace(_redo.Pop());
-        Dirty = true;
+        Replace(_redo.Pop(), back: true);
         return true;
     }
 
-    private void Replace(DocumentVersion version)
+    private void Replace(DocumentVersion version, bool back = false)
     {
         version.Use();
         PdfiumDocument next = PdfiumDocument.Open(version.Bytes);
@@ -276,10 +324,12 @@ public sealed class DocumentSession : IDisposable
         lock (EngineLock)
         {
             _current = version;
+            Dirty = !back || !ReferenceEquals(version, _saved) || _protectionChanged;
             Render = next;
             _engine = null;
             _fonts = null;
             _images.Clear();
+            _paths.Clear();
             _overlays = null;
             _fields = null;
             Version++;
@@ -295,14 +345,30 @@ public sealed class DocumentSession : IDisposable
 
     /// <summary>Si la firma ya no puede valer: el documento no empieza por los bytes que se firmaron, porque una herramienta lo ha rehecho entero (tachar,
     /// organizar páginas). Entonces no hay nada que proteger, y se guarda limpio.</summary>
-    private bool SignatureBroken => _undo.Count > 0 && _undo.Last().Bytes is var first && !(Bytes.Length >= first.Length && Bytes.AsSpan(0, first.Length).SequenceEqual(first));
+    private bool SignatureBroken => _undo.Count > 0 && _undo.Last().Bytes is var first && !(Bytes.Length >= first.Length && Bytes.AsSpan(0, first.Length).SequenceEqual(first))
+        // Un documento recuperado no tiene con qué compararse: se mira si le queda alguna firma que valga.
+        || _dirtyInside && !StillSigned;
+
+    private bool StillSigned
+    {
+        get
+        {
+            try { return Signing.SigningService.Check(Bytes).Any(r => r.Intact); }
+            catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return true; }
+        }
+    }
 
     /// <summary>Los bytes que se guardan. Si el documento no está firmado, se reescribe entero y limpio: las versiones
     /// anteriores (el texto que se cambió o se tachó) desaparecen del fichero. Si algo falla, se guarda tal cual.</summary>
     public (byte[] Bytes, bool Clean) BuildSaveBytes()
     {
         NotCleanBecause = null;
-        if (_undo.Count == 0 || IsSigned && !SignatureBroken) return (Bytes, false);
+        if (_undo.Count == 0 && !_dirtyInside) return (Bytes, false);
+        if (IsSigned && !SignatureBroken)
+        {
+            NotCleanBecause = KeepsSignature;
+            return (Bytes, false);
+        }
         try
         {
             byte[] clean;
@@ -312,8 +378,10 @@ public sealed class DocumentSession : IDisposable
                 clean = PdfOptimizer.CreatePlan(doc, PdfOptimizationOptions.ForDocument(doc) with { AllowSignatureInvalidation = true }).Apply().Data.ToArray();
             }
             using PdfiumDocument check = PdfiumDocument.Open(clean);
-            if (check.PageCount != PageCount) return (Bytes, false);
-            return (clean, true);
+            if (check.PageCount == PageCount) return (clean, true);
+            if (CleanWithPdfium() is { } other) return (other, true);
+            NotCleanBecause = "al rehacerlo cambiaba el número de páginas";
+            return (Bytes, false);
         }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is InvalidDataException)
         {
@@ -340,7 +408,10 @@ public sealed class DocumentSession : IDisposable
         catch (Exception) { return null; }
     }
 
-    /// <summary>Por qué el último guardado no se pudo reescribir limpio (lo apuntan las pruebas).</summary>
+    /// <summary>Lo cambiado se añade detrás de lo firmado, que tiene que quedar byte a byte como estaba.</summary>
+    public const string KeepsSignature = "está firmado, y rehacerlo rompería la firma";
+
+    /// <summary>Por qué lo último que se guardó, firmó o envió lleva dentro todavía lo que se borró o cambió. Null si no es así.</summary>
     public string? NotCleanBecause { get; private set; }
 
     /// <summary>Las firmas manuscritas se fijan a la página al guardar: quien reciba el PDF no puede moverlas ni quitarlas con
@@ -349,7 +420,15 @@ public sealed class DocumentSession : IDisposable
     {
         if (!CanModify) return;
         var signatures = Overlays.Where(o => o.Spec is { Kind: OverlayKind.Signature }).ToList();
-        if (signatures.Count > 0) Push(OverlayService.Flatten(Bytes, signatures), new OtherChange(b => OverlayService.Flatten(b, signatures)));
+        if (signatures.Count == 0) return;
+        try { Push(OverlayService.Flatten(Bytes, signatures), new OtherChange(b => OverlayService.Flatten(b, signatures))); }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e))
+        {
+            // Una mal hecha, que venía en el PDF, no puede impedir guardar: se fijan las demás.
+            foreach (OverlayItem one in signatures)
+                try { Push(OverlayService.Flatten(Bytes, [one]), new OtherChange(b => OverlayService.Flatten(b, [one]))); }
+                catch (Exception bad) when (TextEditService.IsEngineRefusal(bad)) { }
+        }
     }
 
     /// <summary>Lo que se firma con certificado: lo mismo que se guardaría.</summary>
@@ -359,16 +438,39 @@ public sealed class DocumentSession : IDisposable
         return BuildSaveBytes().Bytes;
     }
 
+    /// <summary>Lo que sale del programa sin pasar por Guardar, como el correo: con su contraseña, si se le ha puesto una.</summary>
+    public byte[] BytesForSending()
+    {
+        FixSignatures();
+        return Locked(BuildSaveBytes().Bytes);
+    }
+
+    /// <summary>Qué página es cada una. Cambia al quitar, poner u ordenar páginas.</summary>
+    public IReadOnlyList<int> PageIds => _current.PageIds;
+
+    /// <summary>Le pone a unos bytes la contraseña de este documento, si tiene una puesta: para las partes que se sacan de él.</summary>
+    public byte[] Locked(byte[] bytes) => Protection is null ? bytes : PdfDocumentEncryptionWriter.EncryptWithPasswords(PdfDocument.Open(bytes), Protection);
+
     public bool Save(string path)
     {
         FixSignatures();
+        // Lo que se guarda es esto: si mientras se escribe cambia algo, eso sigue sin guardar.
+        DocumentVersion saving = _current;
+        PdfPasswordEncryptionOptions? protection = Protection;
         var (bytes, clean) = BuildSaveBytes();
-        if (Protection is not null) bytes = PdfDocumentEncryptionWriter.EncryptWithPasswords(PdfDocument.Open(bytes), Protection);
-        string temp = path + ".guardando";
-        File.WriteAllBytes(temp, bytes);
-        File.Move(temp, path, overwrite: true);
+        bytes = Locked(bytes);
+        // Primero entero a un fichero de paso, que se crea nuevo: ni se deja a medias el bueno ni se escribe encima de otra cosa.
+        string temp = $"{path}.{Guid.NewGuid().ToString("N")[..8]}.guardando";
+        try
+        {
+            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write)) file.Write(bytes);
+            File.Move(temp, path, overwrite: true);
+        }
+        catch { try { File.Delete(temp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } throw; }
         FilePath = path;
-        Dirty = false;
+        _saved = saving;
+        _protectionChanged = !ReferenceEquals(Protection, protection);
+        Dirty = _protectionChanged || !ReferenceEquals(_current, saving);
         Changed?.Invoke();
         return clean;
     }

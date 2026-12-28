@@ -9,11 +9,21 @@ internal static class Program
     {
         AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write(e.ExceptionObject as Exception, crash: true);
         TaskScheduler.UnobservedTaskException += (_, e) => { CrashLog.Write(e.Exception); e.SetObserved(); };
-        if (args is ["--poner-impresora"] or ["--quitar-impresora"]) return Windows.VirtualPrinter.RunElevated(args[0] == "--poner-impresora");
+        if (args is ["--poner-impresora", ..] or ["--quitar-impresora", ..])
+        {
+            CrashLog.Off = true;
+            return Windows.VirtualPrinter.RunElevated(args[0] == "--poner-impresora", args.ElementAtOrDefault(1));
+        }
         if (CommandLine.Wants(args)) return CommandLine.Run(args);
         // Las pruebas con guion abren cada una su ventana.
         bool testing = Environment.GetEnvironmentVariable("CALIOPDF_PRUEBA") is { Length: > 0 };
         if (!testing && SingleInstance.HandOver(args)) return 0;
+        if (OperatingSystem.IsWindows())
+        {
+            // Con doble clic en un PDF, la carpeta de trabajo es la suya, y Windows busca también ahí programas y bibliotecas: pueden venir en el mismo ZIP.
+            args = [.. args.Select(a => !a.StartsWith("--", StringComparison.Ordinal) && File.Exists(a) ? Path.GetFullPath(a) : a)];
+            Environment.CurrentDirectory = AppContext.BaseDirectory;
+        }
         try
         {
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
@@ -45,6 +55,9 @@ internal static class CrashLog
     /// <summary>Está si el programa se cerró de golpe; se quita al volver a abrirlo.</summary>
     private static string Mark => Path.Combine(Folder, "cierre-de-golpe");
 
+    /// <summary>Con permiso de administrador no se escribe en la carpeta del usuario: otro programa suyo podría haberla cambiado por un enlace a un fichero del sistema.</summary>
+    public static bool Off { get; set; }
+
     public static bool TakeCrash()
     {
         try { if (!File.Exists(Mark)) return false; File.Delete(Mark); return true; }
@@ -53,7 +66,7 @@ internal static class CrashLog
 
     public static void Write(Exception? e, bool crash = false)
     {
-        if (e is null) return;
+        if (e is null || Off) return;
         try
         {
             Directory.CreateDirectory(Folder);
