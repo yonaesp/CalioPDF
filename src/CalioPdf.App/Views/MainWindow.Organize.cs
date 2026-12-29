@@ -118,7 +118,7 @@ public sealed partial class MainWindow
 
     private bool OrganizeKey(Key key, bool ctrl)
     {
-        if (key == Key.Delete) { _ = DeleteSelectedAsync(); return true; }
+        if (Keyboard.Deletes(key)) { _ = DeleteSelectedAsync(); return true; }
         if (ctrl && key == Key.A) { _organizer.SelectAll(); return true; }
         return false;
     }

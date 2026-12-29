@@ -1,0 +1,149 @@
+# Lo que salió en el repaso de la 1.1.0 (docs/repaso-1.1.0.md), punto por punto. Se ve con prisas o con dos documentos abiertos.
+open /workspace/bench-out/recuadros.pdf
+opentab /workspace/bench-out/cuadrantes.pdf
+docs 2
+doc 1
+tool edit
+zoom 100
+wait 900
+# 1. Lo elegido en un documento no puede seguir vivo al pasar a otro
+ctrlmouse 1 350,150 200,90 40,50
+group 2t 2r 0i 0a
+doc 2
+dirtyis False
+key Delete
+key Right
+dirtyis False
+doc 1
+textis 1 61,95 Uno
+group 0t 0r 0i 0a
+burst key Escape | mouse 1 150,75
+ctrlmouse 1 350,150 200,90 40,50
+burst key Right | key Right | doc 2
+dirtyis False
+doc 1
+textis 1 63,95 Uno
+undo
+textis 1 61,95 Uno
+# 2. Lo que se está escribiendo entra antes de ir a las prácticas o de cerrar
+place Text
+mouse 1 120,330
+type Escrito a medias
+guide practice 1
+docs 3
+doc 1
+itemis 1
+undo
+itemis 0
+place Text
+mouse 1 120,330
+type Al cerrar
+closewindow
+itemis 1
+dialogcancel
+docs 3
+undo
+itemis 0
+# 3. Tras poner negrita se sigue escribiendo: las letras no son atajos y Retroceso no borra el objeto
+place Text
+mouse 1 120,330
+type Seguir
+boldtext
+key Back
+written Seguir
+apply
+itemis 1
+undo
+key Escape
+tool edit
+dirtyis False
+# 5. Dos giros seguidos de una imagen añadida giran dos veces
+image /workspace/bench-out/cuadrantes.png
+mouse 1 250,400 300,425 350,450
+last 1 100x50
+burst turn Right | turn Right
+last 1 100x50
+pixel 1 275,412 #F0D020
+pixel 1 325,438 #E02020
+undo
+undo
+undo
+itemis 0
+# 6. Deshacer con un cambio en marcha: lo deshecho no vuelve
+tool edit
+mouse 1 150,75
+pathis 1 0 50,60
+burst paintpath #FF8800 | undo
+burst undo | undo
+pathis 1 0 50,60
+# 7. Flechas sobre uno y clic en otro: se mueve el primero
+key Escape
+mouse 1 150,75
+burst key Right | key Right | key Right | mouse 1 70,215
+textis 1 61,220 Tres
+pathis 1 0 53,60
+key Escape
+key Escape
+undo
+pathis 1 0 50,60
+# 8. Alt con flecha es volver a la vista de antes, no mover
+key Escape
+mouse 1 150,75
+key Alt+Left
+key Alt+Right
+pathis 1 0 50,60
+dirtyis False
+# 10. Esc en mitad de un arrastre lo deja como estaba, y no borra Rehacer
+mouse 1 150,75
+mouse 1 150,75 155,80 160,85
+pathis 1 0 60,70
+undo
+pathis 1 0 50,60
+mouse 1 150,75
+dragkey Escape 1 150,75 170,95 200,120
+pathis 1 0 50,60
+burst redo
+pathis 1 0 60,70
+undo
+mouse 1 150,75
+dragkey Delete 1 150,75 170,95 200,120
+wait 600
+undo
+pathis 1 0 50,60
+mouse 1 150,75
+dragkey Ctrl+Z 1 150,75 170,95 200,120
+wait 600
+pathis 1 0 50,60
+# 11. Los marcos de lo elegido van con el zoom
+key Escape
+ctrlmouse 1 350,150 200,90 40,50
+pickframe
+zoom 150
+wait 700
+pickframe
+zoom 100
+wait 700
+key Escape
+# 4. Lo que comparte recorte no desaparece al llevarlo lejos
+open /workspace/bench-out/recortes.pdf
+tool edit
+zoom 100
+wait 900
+ctrlmouse 1 190,125 100,60 35,25
+group 0t 2r 0i 0a
+mouse 1 70,80 100,200 130,380
+wait 500
+realshot /workspace/bench-out/app/111-recortes.png
+pixel 1 130,380 #FF0000
+pixel 1 190,380 #008000
+pixel 1 70,80 #FFFFFF
+undo
+pixel 1 70,80 #FF0000
+key Escape
+mouse 1 240,80
+mouse 1 240,80 240,200 240,300
+wait 400
+pixel 1 240,300 #0000FF
+pixel 1 205,300 #FFFFFF
+save /tmp/repaso-out.pdf
+quit

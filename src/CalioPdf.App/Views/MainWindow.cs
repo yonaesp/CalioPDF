@@ -92,6 +92,8 @@ public sealed partial class MainWindow : Window
         // Al pasar la ventana a otro monitor cambian los píxeles por DIP.
         ScalingChanged += (_, _) => { foreach (PageView page in _pages) page.SetScale(_zoom * PointsToDip, RenderScaling); ShowPicked(); ScheduleVisibleWork(); };
         _scroll.AddHandler(PointerWheelChangedEvent, OnWheel, RoutingStrategies.Tunnel);
+        // Pellizcar en el panel táctil del Mac: cada aviso trae cuánto ha crecido desde el anterior.
+        _scroll.AddHandler(PointerTouchPadGestureMagnifyEvent, (_, e) => { if (_session is null) return; e.Handled = true; ApplyZoom(_zoom * (1 + Math.Clamp(e.Delta.X, -0.5, 0.5))); });
         _scroll.AddHandler(PointerPressedEvent, OnWorkspacePressed, RoutingStrategies.Tunnel);
         _scroll.AddHandler(PointerMovedEvent, OnWorkspaceMoved, RoutingStrategies.Tunnel);
         _scroll.AddHandler(PointerReleasedEvent, (_, _) => _panStart = null, RoutingStrategies.Tunnel);
@@ -159,8 +161,9 @@ public sealed partial class MainWindow : Window
         Content = root;
 
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
-        AddHandler(KeyUpEvent, (_, e) => { if (e.Key is Key.LeftShift or Key.RightShift) EndPlacingMany(); FrameKey(e.Key, false); if (e.Key == Key.Space) ReleaseSpace(); }, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) => { if (e.Key is Key.LeftShift or Key.RightShift) EndPlacingMany(); FrameKey(e.MainKey(), false); if (e.Key == Key.Space) ReleaseSpace(); }, RoutingStrategies.Tunnel);
         SetupShell();
+        SetupMacMenu(menu);
         Closing += OnClosing;
         // Al irse a otra ventana, soltar la tecla ya no llega aquí.
         Deactivated += (_, _) => { ReleaseSpace(); EndPlacingMany(); };
@@ -190,11 +193,13 @@ public sealed partial class MainWindow : Window
     private static MenuItem Item(string header, string gesture, Action action)
     {
         var item = new MenuItem { Header = header };
-        if (gesture.Length > 0 && gesture != "Ctrl++" && gesture != "Ctrl+-")
+        gesture = Keyboard.Native(gesture);
+        if (gesture.Length > 0 && (Keyboard.Mac || gesture != "Ctrl++" && gesture != "Ctrl+-"))
         {
-            try { item.InputGesture = KeyGesture.Parse(gesture); } catch (Exception) { }
+            item.InputGesture = Keyboard.Gesture(gesture);
             // Avalonia lo escribe en inglés («Shift», «Delete»).
             string shown = gesture.Replace("Shift", "Mayús").Replace("Left", "←").Replace("Right", "→").Replace("Delete", "Supr");
+            shown = Keyboard.Say(shown);
             item.TemplateApplied += (_, e) => { if (e.NameScope.Find<Label>("PART_InputGestureText") is { } keys) keys.Text = shown; };
         }
         item.Click += (_, _) => action();
@@ -625,7 +630,7 @@ public sealed partial class MainWindow : Window
 
     private void OnWheel(object? sender, PointerWheelEventArgs e)
     {
-        if ((e.KeyModifiers & KeyModifiers.Control) == 0 || _session is null) return;
+        if ((e.Held() & KeyModifiers.Control) == 0 || _session is null) return;
         e.Handled = true;
         StepZoom(e.Delta.Y > 0 ? +1 : -1);
     }
@@ -893,7 +898,7 @@ public sealed partial class MainWindow : Window
 
     private void SetStatus(string text, IBrush? brush = null)
     {
-        _status.Text = text;
+        _status.Text = text = Keyboard.Say(text);
         _status.Foreground = brush ?? Paleta.TextMuted;
         if (_placingHint is { } hint && _placing is not null) hint.Text = text;
     }
@@ -907,14 +912,14 @@ public sealed partial class MainWindow : Window
             "Edita con KillerPdf.Engine (MPL-2.0), dibuja las páginas con PDFium (BSD-3 y Apache-2.0), reconoce el texto con Tesseract (Apache-2.0) y se maneja con Avalonia (MIT). " +
             "Las licencias completas están en la carpeta «licencias» del programa.", "Código fuente", "Web", "Cerrar");
         string? to = answer switch { "Código fuente" => Brand.Source, "Web" => Brand.Site, _ => null };
-        if (to is not null && !await Launcher.LaunchUriAsync(new Uri(to))) SetStatus("Windows no ha podido abrir el enlace.", Paleta.Bad);
+        if (to is not null && !await Launcher.LaunchUriAsync(new Uri(to))) SetStatus($"{Brand.System} no ha podido abrir el enlace.", Paleta.Bad);
     }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        bool ctrl = (e.KeyModifiers & KeyModifiers.Control) != 0;
-        bool shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
-        FrameKey(e.Key, true);
+        bool ctrl = (e.Held() & KeyModifiers.Control) != 0;
+        bool shift = (e.Held() & KeyModifiers.Shift) != 0;
+        FrameKey(e.MainKey(), true);
         if (_editorBox is not null && _editorBox.IsKeyboardFocusWithin)
         {
             if (e.Key == Key.Escape) { CloseEditor(); SetStatus("Edición cancelada."); e.Handled = true; }
@@ -938,6 +943,7 @@ public sealed partial class MainWindow : Window
         // Escribiendo en el panel o en el buscador, las teclas sueltas y Ctrl+C/V/Z son de ese cuadro.
         bool typing = FocusManager?.GetFocusedElement() is TextBox;
         if (typing && !(ctrl && e.Key is Key.S or Key.O or Key.P or Key.F || e.Key == Key.F1)) return;
+        if (Keyboard.Mac && MacKey(e.Key, e.Held())) { e.Handled = true; return; }
         if (ctrl && e.Key == Key.Tab) { StepTab(shift ? -1 : 1); e.Handled = true; return; }
         if (e.Key == Key.F1) { ShowGuide(); e.Handled = true; return; }
         if (e.Key == Key.F11 || e.Key == Key.Escape && _beforeFullScreen is not null) { ToggleFullScreen(); e.Handled = true; return; }
@@ -946,9 +952,9 @@ public sealed partial class MainWindow : Window
         // Con el foco en un botón del panel, el cuadro de la página sigue abierto.
         if (WritingOnPage && !ctrl && e.Key == Key.Escape) { Undo(); SetStatus("Cancelado."); e.Handled = true; return; }
         // Alt y las flechas vuelven a la vista de antes, aunque haya algo elegido.
-        if (e.KeyModifiers == KeyModifiers.Alt && e.Key is Key.Left or Key.Right && _session is not null && _tool != Tool.Organize) { StepView(e.Key == Key.Left); e.Handled = true; return; }
+        if (e.Held() == KeyModifiers.Alt && e.Key is Key.Left or Key.Right && _session is not null && _tool != Tool.Organize) { StepView(e.Key == Key.Left); e.Handled = true; return; }
         if (_tool != Tool.Organize && _session is not null && ObjectKey(e.Key, ctrl, shift)) { e.Handled = true; return; }
-        if (ShortcutKey(e.Key, e.KeyModifiers)) { e.Handled = true; return; }
+        if (ShortcutKey(e.Key, e.Held())) { e.Handled = true; return; }
         if (!ctrl)
         {
             if (e.Key == Key.F4) { ToggleSide(); e.Handled = true; }

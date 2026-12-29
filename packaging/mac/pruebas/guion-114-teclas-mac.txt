@@ -1,0 +1,57 @@
+# El teclado del Mac, probado en Linux: «Ctrl» en este guion es ⌘, y «Meta», la tecla Control (29-dic)
+open /workspace/bench-out/cuadrantes.pdf
+zoom 100
+wait 700
+says Deshacer (Ctrl+Z) = Deshacer (⌘Z)
+says Rehacer (Ctrl+Y) = Rehacer (⇧⌘Z)
+says Ctrl+Mayús+D = ⇧⌘D
+says Ctrl+Intro aplica, Esc cancela = ⌘↩ aplica, Esc cancela
+says Elige con clic, Ctrl+clic o Mayús+clic; arrastra = Elige con clic, ⌘ clic o ⇧ clic; arrastra
+says Supr elimina · Ctrl+A elige todas = ⌫ elimina · ⌘A elige todas
+says [[Ctrl+H]] = [[⌥⌘F]]
+says [[Ctrl+K]] = [[⌘,]]
+says [[Ctrl+Tab]] = [[⌃⇥]]
+says [[Ctrl+G]] = [[⌥⌘G]]
+says [[Ctrl++]] [[Ctrl+-]] = [[⌘+]] [[⌘-]]
+says [[F11]] = [[⌃⌘F]]
+says [[F1]] = [[fn F1]]
+says [[Mayús+F4]] = [[fn ⇧F4]]
+says Alt+← vuelve a la vista de antes. = ⌥← vuelve a la vista de antes.
+says PDF/A, Ficha 3 y A4 = PDF/A, Ficha 3 y A4
+# Las de siempre, con ⌘
+key Ctrl+Shift+T
+pagesare 6
+key Ctrl+Z
+wait 700
+pagesare 5
+key Ctrl+Shift+Z
+wait 700
+pagesare 6
+key Ctrl+Z
+wait 700
+pagesare 5
+# La tecla Control no hace de ⌘
+key Meta+Shift+T
+pagesare 5
+key Meta+Z
+pagesare 5
+# Las que en Mac son otras
+key Meta+Ctrl+F
+realshot /workspace/bench-out/app/114-completa.png
+key Meta+Ctrl+F
+key Ctrl+Alt+F
+screenshot /workspace/bench-out/app/114-reemplazar.png
+key Escape
+# En «Organizar», el retroceso borra la página, como en cualquier Mac
+tool organize
+wait 900
+key Back
+pagesare 4
+key Ctrl+Z
+wait 700
+pagesare 5
+tool select
+# La lista de atajos de la guía
+guide keys /workspace/bench-out/app/114-atajos.png
+guide close
+quit

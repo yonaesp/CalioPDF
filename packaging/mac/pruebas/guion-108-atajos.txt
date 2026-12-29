@@ -1,0 +1,76 @@
+# Atajos de teclado, como los de Acrobat (28-dic)
+open /workspace/bench-out/cuadrantes.pdf
+zoom 100
+wait 700
+shortcuts
+key T
+toolis EditText
+key H
+toolis Hand
+key V
+toolis Select
+key U
+placingis Highlight
+key Shift+U
+placingis Underline
+key Escape
+key D
+placingis Rectangle
+key Shift+D
+placingis Ellipse
+key Escape
+key Shift+Y
+placingis Tachar datos
+key Escape
+placingis nada
+key End
+view 5
+key Home
+view 1
+key Right
+view 2
+key Ctrl+PageDown
+view 3
+key Left
+view 2
+key Home
+key Ctrl+Shift+T
+pagesare 6
+undo
+pagesare 5
+key Ctrl+Shift+D
+pagesare 4
+undo
+pagesare 5
+# Alargar lo seleccionado con el teclado
+key Home
+mouse 1 62,66 70,66 82,66
+selis Una
+key Ctrl+Shift+Right
+selis Una frase
+key Shift+Left
+selis Una fras
+key Escape
+# La mano, mientras se mantiene el espacio
+key Space
+mouse 1 200,400 200,300 200,200
+keyup Space
+toolis Select
+# Ampliar una zona, y volver
+key Home
+wait 700
+key Z
+mouse 1 100,140 160,170 220,200
+wait 900
+zoomis 485
+key Alt+Left
+zoomis 100
+view 1
+# Apagadas, no hacen nada; las de Ctrl siguen
+singlekeys off
+key T
+toolis Select
+key Ctrl+Shift+N
+singlekeys on
+save /tmp/atajos-out.pdf
+quit

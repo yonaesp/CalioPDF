@@ -6,6 +6,10 @@ cd "$(dirname "$0")/../.."; . packaging/marca.sh
 S=${1:?falta la carpeta de salida}; shift; mkdir -p "$S/app"; S=$(cd "$S" && pwd); P=$PWD/packaging/mac/pruebas; EXE="$PWD/dist/mac/$APPNAME.app/Contents/MacOS/$APPID"; F=0
 DATOS="${HOME:?}/Library/Application Support/${APPID:?}"
 find "$P" -type f ! -name '*.txt' -exec cp {} "$S/" \;
+mkdir -p "$S/guia" "$S/firma/pki"; export CALIOPDF_FUENTES=$PWD
+# Un certificado de mentira para firmar, hecho aquí mismo.
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=Persona de Prueba" -keyout "$S/firma/k.pem" -out "$S/firma/c.pem" 2> /dev/null
+openssl pkcs12 -export -inkey "$S/firma/k.pem" -in "$S/firma/c.pem" -out "$S/firma/pki/firma.p12" -passout pass:prueba || { echo "FALLO: no se ha podido hacer el certificado de prueba"; exit 1; }
 [ $# -gt 0 ] || set -- $(cd "$P" && ls *.txt | sed 's/\.txt$//')
 for G in "$@"; do
   sed "s#/workspace/bench-out/#$S/#g" "$P/$G.txt" > "$S/app/$G.txt"; : > "$S/app/$G.log"

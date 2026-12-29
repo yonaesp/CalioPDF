@@ -1,0 +1,19 @@
+# El aviso de versión nueva, con respuestas de GitHub de mentira (bench-out/versiones, las hace scripts/datos-versiones.py).
+update bench-out/versiones/vieja.json
+expect última versión
+update bench-out/versiones/rara.json
+expect no se ha podido mirar
+update bench-out/versiones/no-json.json
+expect no se ha podido mirar
+update bench-out/versiones/sin-huella.json
+updatebar Ahora no
+update bench-out/versiones/nueva.json bench-out/versiones/cortado.bin
+expect versión nueva: 9.1.2
+screenshot /workspace/bench-out/app/101-aviso.png
+updatebar Actualizar
+expect incompleta
+update bench-out/versiones/nueva.json bench-out/versiones/instalador.bin
+updatebar Actualizar
+screenshot /workspace/bench-out/app/101-lista.png
+updatebar Ahora no
+quit

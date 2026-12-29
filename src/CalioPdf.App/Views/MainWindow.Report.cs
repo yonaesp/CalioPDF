@@ -31,7 +31,7 @@ public sealed partial class MainWindow
             "Cuenta qué falla o qué echas de menos. Se abre tu correo, o GitHub, con esto ya escrito; lo completas y lo envías tú:\n\n" + details +
             "\n\nNo lleva tus documentos ni sus nombres. Lo que escribas en GitHub es público, y hace falta una cuenta.", "Correo", "GitHub", "Copiar", "Cerrar");
         if (answer == "Copiar") await CopyReportAsync(details, "Informe copiado.");
-        else if (answer == "GitHub" && !await LaunchAsync(Report.Issue(details))) SetStatus("Windows no ha podido abrir el enlace.", Paleta.Bad);
+        else if (answer == "GitHub" && !await LaunchAsync(Report.Issue(details))) SetStatus($"{Brand.System} no ha podido abrir el enlace.", Paleta.Bad);
         else if (answer == "Correo" && !await LaunchAsync(Report.Mail(details))) await CopyReportAsync(details, "No hay ningún programa de correo, y el informe se ha copiado.");
     }
 

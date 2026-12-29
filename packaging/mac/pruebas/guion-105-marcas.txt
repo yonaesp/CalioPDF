@@ -1,0 +1,52 @@
+# Varias marcas seguidas con Mayúsculas, y el tamaño de la última para las siguientes (28-dic, encargo del user)
+open /workspace/bench-out/recuadros.pdf
+zoom 100
+wait 700
+place Check
+shiftmouse 1 60,420
+shiftmouse 1 90,420
+shiftmouse 1 120,420
+last 3 14x14
+screenshot /workspace/bench-out/app/105-1-varias.png
+shiftup
+expect 3 puestos
+# Ya no se pone nada más
+mouse 1 200,470
+last 3 14x14
+# Sin Mayúsculas, una y se acaba
+place Cross
+mouse 1 150,420
+last 4 14x14
+mouse 1 200,470
+last 4 14x14
+# Se agranda la cruz con el tirador: la siguiente sale igual
+mouse 1 150,420
+mouse 1 157,427 165,435 171,441
+last 4 28x28
+key Escape
+place Cross
+mouse 1 220,430
+last 5 28x28
+place Cross
+shiftmouse 1 260,430
+shiftmouse 1 300,430
+shiftup
+last 7 28x28
+# El tamaño de la marca de verificación no ha cambiado
+place Check
+mouse 1 60,460
+last 8 14x14
+# Un sello, a la mitad: el siguiente, con otro texto, a la misma escala
+place Stamp COPIA
+mouse 1 120,470
+key Escape
+undo
+last 8 14x14
+place Rectangle
+mouse 1 60,440 90,455 100,460
+last 9 40x20
+place Rectangle
+mouse 1 150,440
+last 10 40x20
+save /tmp/marcas--out.pdf
+quit

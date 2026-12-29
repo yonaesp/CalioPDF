@@ -1,0 +1,47 @@
+# Barra al seleccionar texto, vista anterior, orden, formato y sellos propios (28-dic)
+open /workspace/bench-out/cuadrantes.pdf
+zoom 100
+wait 800
+textbar off
+mouse 1 62,66 150,66 250,66
+textbar on 250,55
+screenshot /workspace/bench-out/app/107-1-barra.png
+key Escape
+textbar off
+# Vista anterior
+page 1
+wait 900
+page 4
+wait 900
+view 4
+key Alt+Left
+view 1
+key Alt+Right
+view 4
+key Alt+Left
+view 1
+# Orden: el que se pone detrás se deja de ver
+place Rectangle
+mouse 1 60,380 80,400 120,440
+expect Añadido
+style fondo=#FF0000;color=#FF0000
+key Escape
+place Rectangle
+mouse 1 90,380 110,400 150,440
+style fondo=#0000FF;color=#0000FF
+pixel 1 105,410 #0000FF
+order back
+pixel 1 105,410 #FF0000
+order front
+pixel 1 105,410 #0000FF
+# Copiar el formato
+key Ctrl+Shift+C
+key Escape
+mouse 1 70,410
+key Ctrl+Shift+V
+expect Formato pegado
+pixel 1 70,410 #0000FF
+key Escape
+stampimage /workspace/bench-out/cuadrantes.png
+save /tmp/remates--out.pdf
+quit

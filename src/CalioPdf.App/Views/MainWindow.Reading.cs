@@ -53,7 +53,7 @@ public sealed partial class MainWindow
         try
         {
             Speaker? voice = await Task.Run(Speaker.Create);
-            if (voice is null && !_testing) { SetStatus("Windows no tiene ninguna voz instalada (Configuración → Hora e idioma → Voz).", Paleta.Bad); return; }
+            if (voice is null && !_testing) { SetStatus(OperatingSystem.IsMacOS() ? "El Mac no tiene ninguna voz en español (Ajustes del Sistema → Accesibilidad → Contenido leído)." : "Windows no tiene ninguna voz instalada (Configuración → Hora e idioma → Voz).", Paleta.Bad); return; }
             // Desde lo elegido, y solo eso; si no hay nada elegido, desde esta página hasta el final.
             var ranges = SelectedRanges().Select(r => (r.Page, r.From, r.To)).ToList();
             int start = CurrentPage();

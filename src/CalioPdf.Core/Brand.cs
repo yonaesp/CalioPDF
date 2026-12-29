@@ -15,6 +15,9 @@ public static class Brand
     /// <summary>Su ficha en la Microsoft Store: apps.microsoft.com/detail/…</summary>
     public const string StoreId = "9PCQ2HDPR5WT";
 
+    /// <summary>Cómo se llama al sistema en un aviso: «Windows no ha podido abrir el enlace».</summary>
+    public static string System => OperatingSystem.IsMacOS() ? "El Mac" : "Windows";
+
     /// <summary>Donde se guardan los ajustes, las firmas y los idiomas descargados. No sale del equipo.</summary>
     public static string DataFolder => Store.Folder is { } own ? Path.Combine(own, "LocalState") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Id);
     /// <summary>Ficheros de paso, que Windows puede borrar.</summary>

@@ -41,6 +41,12 @@ public sealed partial class MainWindow
             await File.WriteAllBytesAsync(path, data);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus($"No se ha podido preparar: {Reason.Of(e)}", Paleta.Bad); return; }
+        if (OperatingSystem.IsMacOS() && !_testing)
+        {
+            if (Mac.MacServices.Mail(path, Path.GetFileNameWithoutExtension(path))) SetStatus("Abriendo el correo…");
+            else if (await YesAsync("Enviar por correo", "Tu programa de correo no deja que otro le adjunte ficheros. Se abre la carpeta con el PDF ya marcado: arrástralo al mensaje.", "Abrir la carpeta", "Cancelar")) Mac.MacServices.Show(path);
+            return;
+        }
         if (!OperatingSystem.IsWindows()) { SetStatus($"Preparado {Path.GetFileName(path)} para el correo."); return; }
         SetStatus("Abriendo el correo…");
         if (await Mail.SendAsync(path, Path.GetFileNameWithoutExtension(path))) { SetStatus(""); return; }
@@ -56,6 +62,11 @@ public sealed partial class MainWindow
 
     private async Task ScanAsync()
     {
+        if (OperatingSystem.IsMacOS() && !_testing)
+        {
+            if (await YesAsync("Escanear", "En Mac se escanea con «Captura de Imagen», que ya viene instalada. Elige allí el formato PDF, y abre aquí el fichero que salga.", "Abrir Captura de Imagen", "Cancelar") && !Mac.MacServices.OpenScanner()) SetStatus("El Mac no ha podido abrir Captura de Imagen.", Paleta.Bad);
+            return;
+        }
         if (Scanner is not { } scanner) { SetStatus("El escáner solo se puede usar en Windows."); return; }
         if (!await CommitAllAsync()) return;
         SetStatus("Buscando escáneres…");

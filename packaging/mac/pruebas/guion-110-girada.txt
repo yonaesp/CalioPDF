@@ -1,0 +1,66 @@
+# Restaurar un texto movido con otros, y elegir, mover y girar en una página girada (28-dic)
+open /workspace/bench-out/recuadros.pdf
+tool edit
+zoom 100
+wait 800
+ctrlmouse 1 350,150 200,90 40,50
+group 2t 2r 0i 0a
+mouse 1 70,90 75,95 80,110
+expect 4 movidos
+textis 1 71,115 Uno
+textis 1 241,115 Dos
+key Escape
+rightclicktext 1 Uno
+menu Restaurar como estaba
+expect restaurado
+textis 1 61,95 Uno
+textis 1 241,115 Dos
+pathis 1 0 60,80
+undo
+undo
+textis 1 61,95 Uno
+pathis 1 0 50,60
+# La página girada a la derecha: lo que se ve en (x, y) estaba en (y, 500 − x)
+key Escape
+rightclick 1 300,480
+menu Girar a la derecha
+wait 900
+ctrlmouse 1 350,350 400,200 450,40
+group 2t 2r 0i 0a
+mouse 1 410,70 410,80 410,90
+expect 4 movidos
+group 2t 2r 0i 0a
+key Escape
+rightclick 1 20,300
+menu Girar a la izquierda
+wait 900
+pathis 1 0 70,60
+textis 1 81,95 Uno
+textis 1 251,95 Dos
+textis 1 61,220 Tres
+save /tmp/girada-out.pdf
+open /workspace/bench-out/cuadrantes.pdf
+tool edit
+zoom 100
+wait 800
+rightclick 1 300,480
+menu Girar a la derecha
+wait 900
+pixel 1 345,130 #E02020
+pixel 1 345,190 #20A040
+pixel 1 315,130 #2040E0
+mouse 1 330,160
+turn Right
+pixel 1 300,145 #F0D020
+pixel 1 360,145 #2040E0
+pixel 1 360,175 #E02020
+pixel 1 300,175 #20A040
+turn Across
+pixel 1 360,145 #F0D020
+pixel 1 300,145 #2040E0
+undo
+undo
+pixel 1 345,130 #E02020
+key Escape
+save /tmp/girada2-out.pdf
+quit

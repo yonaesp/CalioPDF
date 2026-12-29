@@ -5,8 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."; . packaging/marca.sh
 V=${1:?falta la versión}; A=${2:-arm64}; D=dist/mac; APP="$D/$APPNAME.app"; P=$D/publicado-$A
 rm -rf "./dist/mac/${APPNAME:?}.app" "./dist/mac/publicado-${A:?}"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+# Sin «Composite»: precompilar todo junto, que en Mac es lo de fábrica, engorda la app 160 MB.
 # Un solo ejecutable con todo lo de .NET dentro: así en Contents/MacOS solo hay programas y la firma vale.
-dotnet publish src/CalioPdf.App -c Release -r "osx-$A" -o "$P" -p:Version="$V" -p:PublishSingleFile=true -nologo -v q
+dotnet publish src/CalioPdf.App -c Release -r "osx-$A" -o "$P" -p:Version="$V" -p:PublishSingleFile=true -p:PublishReadyToRunComposite=false -nologo -v q
 [ -x "$P/$APPID" ] || { echo "FALLO: no ha salido el programa"; exit 1; }
 mv "$P/idiomas" "$APP/Contents/Resources/idiomas"
 SOBRA=$(find "$P" -type f ! -name '*.dylib' ! -name "$APPID" ! -name '*.json'); [ -z "$SOBRA" ] || { echo "FALLO: en la carpeta del programa hay algo que no lo es:"; echo "$SOBRA"; exit 1; }
@@ -20,6 +21,11 @@ for T in 16 32 128 256 512; do
   sips -z $((T*2)) $((T*2)) packaging/mac/icono-1024.png --out "$I/icon_${T}x$T$DOBLE.png" > /dev/null
 done
 iconutil -c icns "$I" -o "$APP/Contents/Resources/app.icns"
+# Las bibliotecas vienen para los dos chips: se queda el de esta app.
+for L in "$APP"/Contents/MacOS/*.dylib; do
+  C=$([ "$A" = x64 ] && echo x86_64 || echo arm64)
+  case " $(lipo -archs "$L") " in " $C ") ;; *" $C "*) lipo "$L" -thin "$C" -output "$L.uno" && mv "$L.uno" "$L" ;; *) echo "FALLO: $(basename "$L") no es para $C"; exit 1 ;; esac
+done
 # De dentro afuera: primero las bibliotecas y al final la app.
 for L in "$APP"/Contents/MacOS/*.dylib; do codesign --force --sign - "$L" 2> /dev/null; done
 codesign --force --sign - "$APP" 2> /dev/null

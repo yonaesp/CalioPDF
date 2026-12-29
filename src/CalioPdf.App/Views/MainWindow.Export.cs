@@ -62,6 +62,7 @@ public sealed partial class MainWindow
         if (_session is not { } session) { SetStatus("Abre antes un PDF."); return; }
         if (!session.CanPrint) { SetStatus("El autor de este PDF no permite imprimirlo.", Paleta.Bad); return; }
         if (!await CommitAllAsync()) return;
+        if (OperatingSystem.IsMacOS()) { await PrintOnMacAsync(session, only, view); return; }
         IReadOnlyList<string> printers = await Task.Run(Printing.Printers);
         if (printers.Count == 0) { await Dialogs.AskAsync(this, "Imprimir", "No hay ninguna impresora instalada en este equipo.", "Cerrar"); return; }
         PrintJob? job = await AskPrintAsync(session, printers, Printing.DefaultPrinter(), only, view);

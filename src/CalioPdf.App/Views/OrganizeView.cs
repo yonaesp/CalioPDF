@@ -124,17 +124,17 @@ public sealed class OrganizeView : UserControl
     private void OnPressed(object? sender, PointerPressedEventArgs e)
     {
         PointerPoint point = e.GetCurrentPoint(_grid);
-        if (point.Properties.IsRightButtonPressed && TileAt(point.Position) is >= 0 and var under) { e.Handled = true; Focus(); MenuRequested?.Invoke(_tiles[under], under); return; }
+        if (e.IsSecondary(this) && TileAt(point.Position) is >= 0 and var under) { e.Handled = true; Focus(); MenuRequested?.Invoke(_tiles[under], under); return; }
         if (!point.Properties.IsLeftButtonPressed) return;
         Focus();
         int index = TileAt(point.Position);
         if (index < 0)
         {
-            if (e.KeyModifiers == KeyModifiers.None) { _selected.Clear(); RefreshSelection(); }
+            if (e.Held() == KeyModifiers.None) { _selected.Clear(); RefreshSelection(); }
             return;
         }
         if (e.ClickCount == 2) { OpenRequested?.Invoke(index); e.Handled = true; return; }
-        bool ctrl = (e.KeyModifiers & KeyModifiers.Control) != 0, shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
+        bool ctrl = (e.Held() & KeyModifiers.Control) != 0, shift = (e.Held() & KeyModifiers.Shift) != 0;
         if (shift && _anchor >= 0)
         {
             if (!ctrl) _selected.Clear();
@@ -182,7 +182,7 @@ public sealed class OrganizeView : UserControl
         if (!dragged)
         {
             // Un clic sin arrastrar sobre una página elegida (sin teclas): queda solo esa.
-            if (e.KeyModifiers == KeyModifiers.None && _pressTile >= 0 && _selected.Count > 1)
+            if (e.Held() == KeyModifiers.None && _pressTile >= 0 && _selected.Count > 1)
             {
                 _selected.Clear();
                 _selected.Add(_pressTile);

@@ -25,9 +25,10 @@ public static class ForeignFile
         return only.Length == 0 ? "adjunto" : only;
     }
 
-    /// <summary>La marca que pone un navegador al descargar: con ella, Windows avisa antes de ejecutarlo y Office lo abre en vista protegida.</summary>
+    /// <summary>La marca que pone un navegador al descargar: con ella, Windows avisa antes de ejecutarlo y Office lo abre en vista protegida. En Mac es otra, y sirve para lo mismo.</summary>
     public static void Mark(string path)
     {
+        if (OperatingSystem.IsMacOS()) { Quarantine.Put(path); return; }
         if (!OperatingSystem.IsWindows()) return;
         try { File.WriteAllText(path + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) { } // un disco que no la admite, como un USB en FAT

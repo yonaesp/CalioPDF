@@ -70,7 +70,7 @@ public sealed partial class MainWindow
             Mine("Documento", "Enviar por correo", Icons.Letter, "Un mensaje nuevo con el PDF adjunto", () => _ = SendByMailAsync(), "email mandar outlook adjuntar"),
             .. (CalioPdf.App.Windows.VirtualPrinter.Available ? new ToolEntry[] { new("Crear", $"Impresora «{Brand.Name}»", Icons.Print, "Para abrir aquí lo que imprimas desde cualquier programa", () => _ = SetPrinterAsync(), "virtual imprimir a pdf controlador") } : []),
             new("Crear", "Crear desde lo copiado", Icons.Paste, "El texto o la imagen del portapapeles, en un PDF", () => _ = NewFromClipboardAsync(), "pegar captura portapapeles nuevo"),
-            Mine("Documento", "Leer en voz alta", Icons.Voice, "Con la voz de Windows, desde esta página", () => _ = ReadAloudAsync(), "voz audio escuchar"),
+            Mine("Documento", "Leer en voz alta", Icons.Voice, OperatingSystem.IsMacOS() ? "Con la voz del Mac, desde esta página" : "Con la voz de Windows, desde esta página", () => _ = ReadAloudAsync(), "voz audio escuchar"),
         ];
         string[] order = ["Editar", "Comentar", "Firmar", "Páginas", "Marcas y numeración", "Proteger", "Optimizar", "Documento", "Formularios", "Escaneos y OCR", "Convertir", "Crear", "Comprobar"];
         var tools = ToolCatalog.All.Select(t => new ToolEntry(t.Group, t.Name, Icons.Find(t.Icon), t.Description, () => { if (t.Creates) _ = OpenToolAsync(t); else Need(() => _ = OpenToolAsync(t)); }, t.Words));

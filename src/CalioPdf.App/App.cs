@@ -13,6 +13,7 @@ public sealed class App : Application
     {
         // El nombre que sale en la barra de arriba del Mac.
         Name = CalioPdf.Core.Brand.Name;
+        Keyboard.FixTips();
         // Un fallo de la interfaz se apunta y no cierra la app: el documento abierto no se pierde.
         Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
         {

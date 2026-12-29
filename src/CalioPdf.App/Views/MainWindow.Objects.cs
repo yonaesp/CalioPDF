@@ -208,14 +208,14 @@ public sealed partial class MainWindow
     {
         if (sender is not PageView page || _session is null || _tool == Tool.Organize) return;
         bool hand = _tool == Tool.Hand || _spaceHand;
-        if (hand && e.GetCurrentPoint(page).Properties.IsLeftButtonPressed && !(e.Source is Visual inside && _filling is { } writing && IsInside(inside, writing.Box)) && FillPressed(page, e.GetPosition(page))) { e.Handled = true; return; }
-        if (hand && e.GetCurrentPoint(page).Properties.IsLeftButtonPressed && LinkAt(page, e.GetPosition(page)) is { } touched) { e.Handled = true; _ = FollowAsync(touched); return; }
-        if (hand && !e.GetCurrentPoint(page).Properties.IsRightButtonPressed) return;
+        if (hand && !e.IsSecondary(page) && e.GetCurrentPoint(page).Properties.IsLeftButtonPressed && !(e.Source is Visual inside && _filling is { } writing && IsInside(inside, writing.Box)) && FillPressed(page, e.GetPosition(page))) { e.Handled = true; return; }
+        if (hand && !e.IsSecondary(page) && e.GetCurrentPoint(page).Properties.IsLeftButtonPressed && LinkAt(page, e.GetPosition(page)) is { } touched) { e.Handled = true; _ = FollowAsync(touched); return; }
+        if (hand && !e.IsSecondary(page)) return;
         if (e.Source is Visual source && (_editorBox is not null && IsInside(source, _editorBox) || _textEditor is { } t && IsInside(source, t.Box) || _filling is { } f && IsInside(source, f.Box))) return;
         Point point = e.GetPosition(page);
         var buttons = e.GetCurrentPoint(page).Properties;
         if (_tool == Tool.EditText && _placing is null) LoadBlocksNow(page);
-        if (buttons.IsRightButtonPressed) { e.Handled = true; ShowPageMenu(page, point, onlyPage: hand); return; }
+        if (e.IsSecondary(page)) { e.Handled = true; ShowPageMenu(page, point, onlyPage: hand); return; }
         if (!buttons.IsLeftButtonPressed) return;
         e.Handled = true;
         _scroll.Focus();
@@ -252,11 +252,11 @@ public sealed partial class MainWindow
             _drag = Grab(page, point);
             return;
         }
-        bool more = (e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Control)) != 0;
+        bool more = (e.Held() & (KeyModifiers.Shift | KeyModifiers.Control)) != 0;
         if (more && _tool == Tool.EditText)
         {
             // Un clic pone o quita lo que hay debajo; arrastrar hace el marco, empiece donde empiece.
-            _drag = new Drag { Page = page, Mode = DragMode.Frame, Start = point, Last = point, Before = (e.KeyModifiers & KeyModifiers.Shift) != 0 ? PiecesOf(page) : [], Under = PieceAt(page, point), All = (e.KeyModifiers & KeyModifiers.Control) != 0, More = true };
+            _drag = new Drag { Page = page, Mode = DragMode.Frame, Start = point, Last = point, Before = (e.Held() & KeyModifiers.Shift) != 0 ? PiecesOf(page) : [], Under = PieceAt(page, point), All = (e.Held() & KeyModifiers.Control) != 0, More = true };
             return;
         }
         if (more && PieceAt(page, point) is { } piece) { TogglePiece(page, piece); return; }
@@ -311,8 +311,8 @@ public sealed partial class MainWindow
         {
             if (!e.GetCurrentPoint(page).Properties.IsLeftButtonPressed) return;
             if (drag.Mode == DragMode.Text) { ExtendTextSelection(e.GetPosition(_pagesPanel)); return; }
-            drag.Free = (e.KeyModifiers & KeyModifiers.Shift) != 0;
-            drag.All = (e.KeyModifiers & KeyModifiers.Control) != 0;
+            drag.Free = (e.Held() & KeyModifiers.Shift) != 0;
+            drag.All = (e.Held() & KeyModifiers.Control) != 0;
             ContinueDrag(drag, point);
             return;
         }
@@ -457,7 +457,7 @@ public sealed partial class MainWindow
     {
         if (_drag is not { } drag) return;
         _drag = null;
-        drag.Shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
+        drag.Shift = (e.Held() & KeyModifiers.Shift) != 0;
         _ = FinishDragAsync(drag);
     }
 

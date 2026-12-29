@@ -189,6 +189,7 @@ public static class Programs
         string ext = Path.GetExtension(path).ToLowerInvariant();
         if (Web.Contains(ext)) return CallsOthers(path);
         if (Modern.Contains(ext) || !Word.Contains(ext) && !Excel.Contains(ext) && !Slides.Contains(ext)) return false;
+        if (OperatingSystem.IsMacOS()) return Documents.Quarantine.Has(path);
         try
         {
             using var mark = new StreamReader(path + ":Zone.Identifier");
@@ -303,10 +304,15 @@ public static class Programs
 
     private static string? LibreOffice() => OperatingSystem.IsWindows()
         ? Installed(@"LibreOffice\program\soffice.exe")
+        : OperatingSystem.IsMacOS() ? InApplications("LibreOffice.app/Contents/MacOS/soffice")
         : new[] { "/usr/bin/soffice", "/usr/lib/libreoffice/program/soffice" }.FirstOrDefault(File.Exists);
 
     private static string? Installed(string tail) => new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData }
         .Select(f => Path.Combine(Environment.GetFolderPath(f), tail)).FirstOrDefault(File.Exists);
+
+    /// <summary>En Mac, en la carpeta de todos o en la del usuario.</summary>
+    private static string? InApplications(string tail) => new[] { "/Applications", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications") }
+        .Select(f => Path.Combine(f, tail)).FirstOrDefault(File.Exists);
 
     private static byte[] Convert(string office, string path, CancellationToken cancel, out bool cut)
     {
@@ -323,6 +329,7 @@ public static class Programs
 
     public static string? Browser() => OperatingSystem.IsWindows()
         ? Installed(@"Microsoft\Edge\Application\msedge.exe") ?? Installed(@"Google\Chrome\Application\chrome.exe")
+        : OperatingSystem.IsMacOS() ? InApplications("Google Chrome.app/Contents/MacOS/Google Chrome") ?? InApplications("Microsoft Edge.app/Contents/MacOS/Microsoft Edge")
         : new[] { "/usr/bin/chromium", "/usr/bin/google-chrome" }.FirstOrDefault(File.Exists);
 
     /// <summary>Una página web, o un HTML del disco, en PDF: la imprime el navegador del equipo, sin abrir ventana.</summary>

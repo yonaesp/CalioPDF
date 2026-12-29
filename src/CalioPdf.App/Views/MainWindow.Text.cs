@@ -194,7 +194,7 @@ public sealed partial class MainWindow
                 e.Handled = true;
                 timer.Stop();
                 if (_searchedFor != (_searchBox.Text ?? "") || _searchedVersion != _session?.Version) await SearchAsync();
-                else StepHit((e.KeyModifiers & KeyModifiers.Shift) != 0 ? -1 : 1);
+                else StepHit((e.Held() & KeyModifiers.Shift) != 0 ? -1 : 1);
             }
         };
         return _searchBar = new Border

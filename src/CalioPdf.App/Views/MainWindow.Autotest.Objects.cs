@@ -20,6 +20,7 @@ public sealed partial class MainWindow
 
     private async Task MouseAsync(PageView page, IReadOnlyList<Point> path, int clicks = 1, KeyModifiers keys = KeyModifiers.None, bool right = false, Action? middle = null)
     {
+        keys = Keyboard.Swap(keys);
         Point At(Point p) => page.TranslatePoint(new Point(p.X * page.Scale, p.Y * page.Scale), this)!.Value;
         RawInputModifiers button = right ? RawInputModifiers.RightMouseButton : RawInputModifiers.LeftMouseButton;
         var down = new PointerPointProperties(button, right ? PointerUpdateKind.RightButtonPressed : PointerUpdateKind.LeftButtonPressed);
@@ -77,7 +78,7 @@ public sealed partial class MainWindow
                 // dragkey <tecla> <pág> x,y x,y…: arrastra y, antes de soltar, pulsa esa tecla
                 KeyModifiers with = words[0].StartsWith("Ctrl+", StringComparison.Ordinal) ? KeyModifiers.Control : KeyModifiers.None;
                 await MouseAsync(_pages[int.Parse(words[1]) - 1], words.Skip(2).Select(ParsePoint).ToList(), middle: () =>
-                    RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Enum.Parse<Key>(words[0].Split('+')[^1]), KeyModifiers = with, Source = this }));
+                    RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Enum.Parse<Key>(words[0].Split('+')[^1]), KeyModifiers = Keyboard.Swap(with), Source = this }));
                 log($"  {_status.Text}");
                 return true;
             }
@@ -192,7 +193,7 @@ public sealed partial class MainWindow
                 // key [Ctrl+][Shift+][Alt+]<tecla>
                 string[] parts = arg.Split('+');
                 KeyModifiers held = parts[..^1].Aggregate(KeyModifiers.None, (m, k) => m | (k == "Ctrl" ? KeyModifiers.Control : Enum.Parse<KeyModifiers>(k)));
-                RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Enum.Parse<Key>(parts[^1]), KeyModifiers = held, Source = this });
+                RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Enum.Parse<Key>(parts[^1]), KeyModifiers = Keyboard.Swap(held), Source = this });
                 await Settle(1200);
                 log($"  {_status.Text}");
                 return true;
@@ -449,6 +450,9 @@ public sealed partial class MainWindow
                 log(shot.ExitCode == 0 ? $"  captura: {arg}" : "  FALLO no se pudo capturar la pantalla");
                 return true;
             }
+            case "mac":
+                if (OperatingSystem.IsMacOS()) await RunMacCommandAsync(arg, log); else log("  FALLO «mac» solo vale en un Mac");
+                return true;
             case "guidecheck":
             {
                 // Cada nombre en negrita de la guía tiene que estar en un menú, en una herramienta o en un botón de verdad.
@@ -461,7 +465,7 @@ public sealed partial class MainWindow
                 }
                 Collect(_menuBar, "");
                 foreach (ToolEntry tool in ToolEntries()) { names.Add(tool.Name); names.Add("Herramientas › " + tool.Name); }
-                foreach (string word in (string[])["Copiar el formato", "Restaurar como estaba"]) if (!File.ReadAllText("/workspace/src/CalioPdf.App/Views/MainWindow.Objects.cs").Contains($"\"{word}\"")) log($"  FALLO ya no existe «{word}»");
+                foreach (string word in (string[])["Copiar el formato", "Restaurar como estaba"]) if (!File.ReadAllText(Path.Combine(Environment.GetEnvironmentVariable("CALIOPDF_FUENTES") ?? "/workspace", "src/CalioPdf.App/Views/MainWindow.Objects.cs")).Contains($"\"{word}\"")) log($"  FALLO ya no existe «{word}»");
                 int seen = 0;
                 foreach (GuideChapter c in GuideChapter.Load())
                     foreach (string line in c.Steps.Concat(c.Tips))
@@ -472,6 +476,13 @@ public sealed partial class MainWindow
                 return true;
             }
             case "dirtyis": log((_session?.Dirty == true).ToString() == arg ? $"  bien, cambios sin guardar: {arg}" : $"  FALLO cambios sin guardar: {_session?.Dirty}"); return true;
+            case "says":
+            {
+                // says <texto> = <lo que enseña un Mac>
+                string[] w = arg.Split(" = ", 2);
+                log(Keyboard.Say(w[0]) == w[1] && Keyboard.Say(w[1]) == w[1] ? $"  bien «{w[1]}»" : $"  FALLO «{w[0]}» se enseña como «{Keyboard.Say(w[0])}» y no como «{w[1]}»");
+                return true;
+            }
             case "shortcuts":
             {
                 if (arg.Length > 0) File.WriteAllLines(arg, Shortcuts.Select(s => $"{s.Group}\t{s.Keys}\t{s.What}"));

@@ -33,7 +33,7 @@ public static partial class Reason
             case DirectoryNotFoundException: return "esa carpeta no existe.";
             case DriveNotFoundException: return "esa unidad no está conectada.";
             case PathTooLongException: return "la ruta es demasiado larga. Usa un nombre más corto o una carpeta más cercana.";
-            case UnauthorizedAccessException: return "Windows no da permiso para usar ese fichero o esa carpeta, o el fichero es de solo lectura.";
+            case UnauthorizedAccessException: return $"{Brand.System} no da permiso para usar ese fichero o esa carpeta, o el fichero es de solo lectura.";
             case EndOfStreamException: return "el fichero está cortado.";
             case XmlException x: return $"hay algo mal escrito en la línea {x.LineNumber}.";
             case JsonException j: return j.LineNumber is { } line ? $"hay algo mal escrito en la línea {line + 1}." : "hay algo mal escrito.";

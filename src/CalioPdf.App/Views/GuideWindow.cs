@@ -210,6 +210,7 @@ public sealed partial class GuideWindow : Window
     /// <summary>Un texto con sus **negritas** y sus [[teclas]].</summary>
     private static Label Rich(string text, double size = 13.5)
     {
+        text = Keyboard.Say(text);
         var label = new Label { FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = Paleta.TextMain, LineHeight = size * 1.55 };
         InlineCollection to = label.Inlines ??= [];
         int from = 0;

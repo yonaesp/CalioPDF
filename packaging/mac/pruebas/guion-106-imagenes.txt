@@ -1,0 +1,60 @@
+# Girar, voltear y recortar una imagen de la página y una añadida; instantánea (28-dic)
+open /workspace/bench-out/cuadrantes.pdf
+tool edit
+zoom 100
+wait 800
+imageis 1 0 100,140 120x60
+pixel 1 130,155 #E02020
+pixel 1 190,155 #20A040
+pixel 1 130,185 #2040E0
+pixel 1 190,185 #F0D020
+mouse 1 160,170
+turn Right
+imageis 1 0 130,110 60x120
+pixel 1 145,140 #2040E0
+pixel 1 175,140 #E02020
+pixel 1 145,200 #F0D020
+pixel 1 175,200 #20A040
+turn Left
+turn Across
+imageis 1 0 100,140 120x60
+pixel 1 130,155 #20A040
+pixel 1 190,155 #E02020
+pixel 1 130,185 #F0D020
+pixel 1 190,185 #2040E0
+turn Down
+pixel 1 130,155 #F0D020
+pixel 1 190,155 #2040E0
+pixel 1 130,185 #20A040
+pixel 1 190,185 #E02020
+undo
+undo
+undo
+undo
+pixel 1 130,155 #E02020
+pixel 1 190,155 #20A040
+pixel 1 130,185 #2040E0
+pixel 1 190,185 #F0D020
+# Recortar: se queda el cuarto de arriba a la izquierda, y se puede mover y girar
+mouse 1 160,170
+cropimage
+mouse 1 90,130 120,150 160,170
+expect Recortada
+imageis 1 0 100,140 60x30
+pixel 1 130,155 #E02020
+pixel 1 190,155 #FFFFFF
+pixel 1 130,185 #FFFFFF
+mouse 1 130,155 140,165 150,175
+imageis 1 0 120,160 60x30
+turn Right
+imageis 1 0 135,145 30x60
+pixel 1 150,175 #E02020
+# La otra imagen no se ha tocado
+imageis 1 1 100,300 100x50
+pixel 1 125,312 #E02020
+pixel 1 175,312 #20A040
+pixel 1 125,338 #2040E0
+pixel 1 175,338 #F0D020
+key Escape
+save /tmp/imagenes-out.pdf
+quit

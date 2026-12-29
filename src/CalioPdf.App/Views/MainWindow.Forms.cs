@@ -176,8 +176,8 @@ public sealed partial class MainWindow
         box.Foreground = Brushes.Black;
         box.AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (e.Key == Key.Tab) { e.Handled = true; _ = StepFieldAsync(field, e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1); }
-            else if (e.Key is Key.Enter && (!field.Multiline || e.KeyModifiers.HasFlag(KeyModifiers.Control))) { e.Handled = true; _ = CommitFieldAsync(); }
+            if (e.Key == Key.Tab) { e.Handled = true; _ = StepFieldAsync(field, e.Held().HasFlag(KeyModifiers.Shift) ? -1 : 1); }
+            else if (e.Key is Key.Enter && (!field.Multiline || e.Held().HasFlag(KeyModifiers.Control))) { e.Handled = true; _ = CommitFieldAsync(); }
             else if (e.Key == Key.Escape) { e.Handled = true; StopFilling(); SetStatus(""); }
         }, RoutingStrategies.Tunnel);
         _filling = new FillState(page, box, field);

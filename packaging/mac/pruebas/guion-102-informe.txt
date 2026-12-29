@@ -1,0 +1,16 @@
+# Sugerencias y fallos: lo que se enseña es lo que se manda, y del fallo no sale nada del documento.
+dialog report
+dialogshot /workspace/bench-out/app/102-sugerencia.png
+dialogpress Correo
+dialog report
+dialogpress GitHub
+fail No se puede abrir C:\Users\Zutana\Nómina 12345678Z.pdf
+screenshot /workspace/bench-out/app/102-franja.png
+updatebar Ver el informe…
+dialogshot /workspace/bench-out/app/102-fallo.png
+dialogpress Correo
+dialog report
+dialogpress Copiar
+expect soporte@caliopdf.com
+fail otra vez
+quit

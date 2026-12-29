@@ -29,14 +29,14 @@ public static class Importer
         if (Programs.Word.Contains(ext) || Programs.Excel.Contains(ext) || Programs.Slides.Contains(ext))
         {
             if (Programs.Office(path, cancel, out bool cut) is { } made) return (made, cut ? "No se han cargado las imágenes o los datos que el documento toma de otro sitio." : null);
-            const string Rough = "Este equipo no tiene Office ni LibreOffice: se ha pasado el contenido con su formato básico.";
+            string Rough = OperatingSystem.IsMacOS() ? "Este Mac no tiene LibreOffice, que es quien conserva el formato: se ha pasado el contenido con el básico." : "Este equipo no tiene Office ni LibreOffice: se ha pasado el contenido con su formato básico.";
             if (ext is ".docx" or ".docm" or ".dotx")
             {
                 (List<Block> blocks, Sheet sheet) = OfficeReaders.Word(File.ReadAllBytes(path), Page(options, title, false));
                 return (new Composer(fonts, sheet with { Foot = null }).Build(Filled(blocks), cancel), Rough);
             }
             if (ext is ".xlsx" or ".xlsm") return (Book(File.ReadAllBytes(path), fonts, options, title, cancel), Rough);
-            throw new NotSupportedException("para este tipo de fichero hace falta tener instalado Office o LibreOffice.");
+            throw new NotSupportedException(OperatingSystem.IsMacOS() ? "para este tipo de fichero hace falta tener instalado LibreOffice." : "para este tipo de fichero hace falta tener instalado Office o LibreOffice.");
         }
         byte[] data = File.ReadAllBytes(path);
         if (ext == ".epub") return Epub(data, fonts, options, title, cancel);

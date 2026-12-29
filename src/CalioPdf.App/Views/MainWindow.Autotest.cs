@@ -369,7 +369,7 @@ public sealed partial class MainWindow
         return true;
     }
 
-    /// <summary>Espera <paramref name="ms"/>. Con CALIOPDF_PAUSAS=cortas, solo hasta que el programa esté quieto, con eso como tope: aún sin medir con la máquina libre.</summary>
+    /// <summary>Espera <paramref name="ms"/>. Con CALIOPDF_PAUSAS=cortas, solo hasta que el programa esté quieto, con eso como tope. Medido el 29-dic: mismos registros y casi el mismo tiempo (4 guiones: 171 y 167 s; cortas, 167 y 165), así que se quedan apagadas.</summary>
     private static async Task Settle(int ms)
     {
         long end = Environment.TickCount64 + ms;

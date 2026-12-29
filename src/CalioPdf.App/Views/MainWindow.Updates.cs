@@ -73,7 +73,7 @@ public sealed partial class MainWindow
 
     private async Task OpenUpdatePageAsync()
     {
-        if (!await Launcher.LaunchUriAsync(new Uri(_update!.Page))) SetStatus("Windows no ha podido abrir el enlace.", Paleta.Bad);
+        if (!await Launcher.LaunchUriAsync(new Uri(_update!.Page))) SetStatus($"{Brand.System} no ha podido abrir el enlace.", Paleta.Bad);
     }
 
     private TextBlock ShowUpdateBar(string text, params (string Text, bool Main, Action Do)[] actions)

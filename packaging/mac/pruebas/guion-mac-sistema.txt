@@ -1,0 +1,24 @@
+# Lo que hace el propio Mac: menú de arriba, imprimir, voz, marca de internet, llavero
+open /workspace/bench-out/cuadrantes.pdf
+wait 900
+mac menus
+mac menu Ver > Tamaño real
+zoomis 100
+mac menu Página > Eliminar página
+pagesare 4
+mac menu Edición > Deshacer
+wait 700
+pagesare 5
+mac menu Ver > Pantalla completa
+realshot /workspace/bench-out/app/mac-completa.png
+mac menu Ver > Pantalla completa
+wait 900
+realshot /workspace/bench-out/app/mac-vuelta.png
+mac print /workspace/bench-out/app/impreso-todo.pdf
+mac print /workspace/bench-out/app/impreso-pagina-2.pdf 2
+mac print /workspace/bench-out/app/impreso-zona.pdf 1 60,120,260,200
+mac voice
+mac mark /workspace/bench-out/app/marca.txt
+mac certificates
+mac programs
+quit

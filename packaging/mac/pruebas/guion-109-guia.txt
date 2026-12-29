@@ -1,0 +1,38 @@
+# La guía: capítulos, nombres de verdad, PDF de prácticas y cerrar sin preguntar (28-dic)
+guide 1 /workspace/bench-out/app/109-g1.png
+guidecheck
+guide 5
+guide 12
+guide keys /workspace/bench-out/app/109-gk.png
+guide 2 /workspace/bench-out/app/109-g2.png 420
+guide close
+shortcuts /workspace/bench-out/guia/atajos.tsv
+guide practice 1
+toolis EditText
+view 1
+dirtyis False
+guide practice 4
+placingis Check
+view 2
+mouse 2 456,183
+expect Añadido
+dirtyis False
+guide practice 6
+placingis Tachar datos
+view 3
+key Escape
+guide practice 8
+toolis Organize
+guide practice 11
+toolis Select
+view 4
+key F1
+guide 3
+guide close
+menubar Edición
+wait 300
+realshot /workspace/bench-out/app/109-menu.png
+menubar
+save /tmp/guia-out.pdf
+dirtyis False
+quit

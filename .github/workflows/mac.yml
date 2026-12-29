@@ -10,13 +10,16 @@ concurrency:
   cancel-in-progress: true
 jobs:
   app:
-    # La imagen «xcode-27» es un Mac con chip de Apple y macOS 27.
-    runs-on: xcode-27
+    # Las dos son un Mac con chip de Apple. «xcode-27» lleva macOS 27 y suele tener cola: solo si el mensaje del commit dice [27].
+    runs-on: ${{ contains(github.event.head_commit.message, '[27]') && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - name: Elegir .NET 10
         run: dotnet new globaljson --sdk-version 10.0.100 --roll-forward latestFeature && dotnet --version && sw_vers
+      # Como el Mac de una persona de aquí: en español. Las máquinas de GitHub vienen en inglés.
+      - name: Poner el Mac en español
+        run: defaults write -g AppleLocale es_ES && defaults write -g AppleLanguages -array es
       - name: Compilar el reconocedor de texto, si no está
         run: "[ -f native/ocr/libcaliopdf-ocr.dylib ] || { docker/ocr/compilar-mac.sh arm64 x86_64 && mkdir -p salida/ocr && cp native/ocr/libcaliopdf-ocr.dylib salida/ocr/; }"
       - name: Hacer la app

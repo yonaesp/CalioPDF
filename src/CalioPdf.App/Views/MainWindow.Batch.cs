@@ -168,7 +168,7 @@ public sealed partial class MainWindow
         if (_testing) return results;
         var rows = Rows(LastReport);
         if (await Dialogs.FormAsync(this, good == results.Count && look == 0 ? "Terminado" : "Terminado, con avisos", 560, new ScrollViewer { MaxHeight = Dialogs.Room(this, 420), Padding = new Thickness(0, 0, 14, 0), Content = rows }, "Abrir la carpeta") && OperatingSystem.IsWindows())
-            Windows.Explorer.Open(folder);
+            if (OperatingSystem.IsMacOS()) Mac.MacServices.OpenFolder(folder); else Windows.Explorer.Open(folder);
         return results;
     }
 

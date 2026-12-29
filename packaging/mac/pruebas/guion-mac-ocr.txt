@@ -1,0 +1,11 @@
+# Reconocer el texto de un escaneo
+open /workspace/bench-out/escaneo.pdf
+wait 900
+form ocr
+dialogok
+wait 14000
+status
+find cerámica
+status
+save /workspace/bench-out/app/mac-leido.pdf
+quit
