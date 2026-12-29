@@ -7,9 +7,9 @@ S=${1:?falta la carpeta de salida}; shift; mkdir -p "$S/app"; S=$(cd "$S" && pwd
 DATOS="${HOME:?}/Library/Application Support/${APPID:?}"
 find "$P" -type f ! -name '*.txt' -exec cp {} "$S/" \;
 mkdir -p "$S/guia" "$S/firma/pki"; export CALIOPDF_FUENTES=$PWD
-# Un certificado de mentira para firmar, hecho aquí mismo.
-openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=Persona de Prueba" -keyout "$S/firma/k.pem" -out "$S/firma/c.pem" 2> /dev/null
-openssl pkcs12 -export -inkey "$S/firma/k.pem" -in "$S/firma/c.pem" -out "$S/firma/pki/firma.p12" -passout pass:prueba || { echo "FALLO: no se ha podido hacer el certificado de prueba"; exit 1; }
+# Un certificado de mentira para firmar, hecho aquí mismo. Con el openssl del propio Mac: lo que hace el de Homebrew no lo lee su llavero.
+/usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=Persona de Prueba" -keyout "$S/firma/k.pem" -out "$S/firma/c.pem" 2> /dev/null
+/usr/bin/openssl pkcs12 -export -inkey "$S/firma/k.pem" -in "$S/firma/c.pem" -out "$S/firma/pki/firma.p12" -passout pass:prueba || { echo "FALLO: no se ha podido hacer el certificado de prueba"; exit 1; }
 # Y el mismo, en un llavero aparte, como si fuera el de la FNMT. Solo en las máquinas de GitHub: en el Mac de alguien no se toca su lista de llaveros.
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
   K="$S/firma/prueba.keychain-db"; security create-keychain -p prueba "$K" && security unlock-keychain -p prueba "$K" && security set-keychain-settings "$K"
@@ -28,7 +28,7 @@ for G in "$@"; do
   wait $N 2> /dev/null; C=$?
   [ ! -f "$DATOS/errores.log" ] || cp "$DATOS/errores.log" "$S/app/$G-errores.log"
   if [ ! -s "$S/app/$G.log" ]; then echo "FALLO $G: no ha llegado a arrancar (rc $C)"; tail -20 "$S/app/$G.out"; F=1
-  elif grep -qE 'FALLO |ERROR ' "$S/app/$G.log" || [ $C != 0 ]; then echo "FALLO $G (rc $C)"; grep -E 'FALLO |ERROR ' "$S/app/$G.log" | head -6 | sed 's/^/FALLO     /'; F=1
+  elif grep -qE 'FALLO |ERROR ' "$S/app/$G.log" || [ $C != 0 ]; then echo "FALLO $G (rc $C)"; grep -E 'FALLO |ERROR ' "$S/app/$G.log" | head -6 | sed 's/^/FALLO     /'; echo "--- $G, entero:"; cut -c1-300 "$S/app/$G.log"; F=1
   else echo "bien    $G $(grep -c '  bien' "$S/app/$G.log") comprobaciones"; fi
 done
 exit $F

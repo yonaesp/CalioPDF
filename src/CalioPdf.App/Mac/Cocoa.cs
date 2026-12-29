@@ -36,6 +36,16 @@ internal static class Cocoa
     public static IntPtr App => Send(Class("NSApplication"), "sharedApplication");
     public static IntPtr Text(string text) => Msg(Class("NSString"), sel_registerName("stringWithUTF8String:"), text);
     public static IntPtr FileUrl(string path) => Send(Class("NSURL"), "fileURLWithPath:", Text(path));
+    public static string? Read(IntPtr text) => text == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(Send(text, "UTF8String"));
+
+    /// <summary>El idioma y la región elegidos en el Mac («es_ES»). .NET no los coge, y pondría los números y las fechas a la americana.</summary>
+    public static void UseRegion()
+    {
+        string name = (Read(Send(Send(Class("NSUserDefaults"), "standardUserDefaults"), "stringForKey:", Text("AppleLocale"))) ?? "").Split('@')[0].Replace('_', '-');
+        try { if (name.Length > 0) System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(name); }
+        catch (System.Globalization.CultureNotFoundException) { }
+    }
+
     public static IntPtr New(string name) => Send(Send(Class(name), "alloc"), "init");
     /// <summary>Un texto con nombre propio de AppKit, como <c>NSPrintJobSavingURL</c>.</summary>
     public static IntPtr Constant(string name) => Marshal.ReadIntPtr(NativeLibrary.GetExport(AppKit, name));

@@ -28,7 +28,10 @@ jobs:
       - name: Hacer la app
         run: packaging/mac/empaquetar.sh "$(sed -n 's/.*<Version>\(.*\)<.*/\1/p' Directory.Build.props)" arm64
       - name: Pasar los guiones
-        run: packaging/mac/probar.sh salida
+        # «[solo: guion-a guion-b]» en el mensaje del commit pasa solo esos.
+        env:
+          MENSAJE: ${{ github.event.head_commit.message }}
+        run: packaging/mac/probar.sh salida $(printf '%s' "$MENSAJE" | sed -n 's/.*\[solo: \([a-z0-9 -]*\)\].*/\1/p')
       - name: Abrir desde el Finder
         if: ${{ !cancelled() }}
         run: packaging/mac/probar-finder.sh salida/finder
@@ -38,8 +41,9 @@ jobs:
       - name: Abrirla como recién bajada
         if: ${{ !cancelled() }}
         run: packaging/mac/probar-bajada.sh salida/bajada
+        timeout-minutes: 3
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         with:
           name: salida
           path: salida

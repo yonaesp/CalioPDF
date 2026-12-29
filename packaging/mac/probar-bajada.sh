@@ -11,6 +11,7 @@ mkdir -p "$T/Aplicaciones"; ditto "$T/m/$APPNAME.app" "$T/Aplicaciones/$APPNAME.
 A="$T/Aplicaciones/$APPNAME.app"; xattr -r -w com.apple.quarantine "$M" "$A"
 codesign --verify --deep --strict "$A" && echo "bien    la firma local sigue valiendo después de copiarla" || { echo "FALLO: la firma se rompe al copiarla"; F=1; }
 spctl --assess --type execute -vv "$A" 2>&1 | sed 's/^/    /' | tee "$S/spctl.txt"
-open "$A" 2>&1 | sed 's/^/    /'; sleep 8; screencapture -x "$S/bajada.png"
+# «open» no vuelve hasta que alguien contesta al aviso: por eso va aparte.
+open "$A" > "$S/open.txt" 2>&1 & O=$!; sleep 10; screencapture -x "$S/bajada.png"
 if pgrep -x "$APPID" > /dev/null; then echo "bien    se abre sin pedir permiso (en esta máquina)"; pkill -x "$APPID"; else echo "bien    el Mac la para y pide permiso: mirar bajada.png"; fi
-pkill -x CoreServicesUIAgent; exit $F
+pkill -x CoreServicesUIAgent; kill $O 2> /dev/null; cat "$S/open.txt"; exit $F

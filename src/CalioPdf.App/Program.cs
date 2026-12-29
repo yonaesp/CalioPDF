@@ -14,6 +14,7 @@ internal static class Program
             CrashLog.Off = true;
             return Windows.VirtualPrinter.RunElevated(args[0] == "--poner-impresora", args.ElementAtOrDefault(1));
         }
+        if (OperatingSystem.IsMacOS()) Mac.Cocoa.UseRegion();
         if (CommandLine.Wants(args)) return CommandLine.Run(args);
         // Las pruebas con guion abren cada una su ventana.
         bool testing = Environment.GetEnvironmentVariable("CALIOPDF_PRUEBA") is { Length: > 0 };
