@@ -1,16 +1,15 @@
 # Hacer PDF de una página web (con el Chrome o el Edge del Mac), de un Markdown y de una imagen
 mac programs
 open /workspace/bench-out/pagina.html
-wait 9000
-status
+expect pagina.html» convertido
 pagesare 1
 save /workspace/bench-out/app/mac-pagina.pdf
 open /workspace/bench-out/notas.md
-wait 2500
+expect notas.md» convertido
 pagesare 1
 save /workspace/bench-out/app/mac-notas.pdf
 open /workspace/bench-out/cuadrantes.png
-wait 2000
+expect cuadrantes.png» convertido
 pagesare 1
 realshot /workspace/bench-out/app/mac-convertir.png
 quit

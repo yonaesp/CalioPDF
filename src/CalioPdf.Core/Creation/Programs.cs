@@ -343,7 +343,9 @@ public static class Programs
         {
             Launch(browser, ["--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", $"--user-data-dir={Path.Combine(folder, "perfil")}", "--no-pdf-header-footer", "--virtual-time-budget=10000", $"--print-to-pdf={made}",
                 // Una página del disco se imprime sin red: no puede avisar a nadie de que se ha abierto ni mandar nada.
-                .. uri.IsFile ? ["--host-resolver-rules=MAP * ~NOTFOUND", "--disable-background-networking", "--blink-settings=scriptEnabled=false"] : Array.Empty<string>(), uri.AbsoluteUri], 90, cancel);
+                .. uri.IsFile ? ["--host-resolver-rules=MAP * ~NOTFOUND", "--disable-background-networking", "--blink-settings=scriptEnabled=false"] : Array.Empty<string>(),
+                // En un Mac, un perfil nuevo pide una clave en el llavero, y sin nadie que conteste se queda esperando.
+                .. OperatingSystem.IsMacOS() ? ["--use-mock-keychain", "--no-default-browser-check", "--disable-component-update"] : Array.Empty<string>(), uri.AbsoluteUri], 90, cancel, () => Whole(made));
             // En Windows el proceso que se lanza puede acabar antes que el que imprime.
             for (int i = 0; i < 100 && !(File.Exists(made) && new FileInfo(made).Length > 0); i++) { cancel.ThrowIfCancellationRequested(); Thread.Sleep(200); }
             return File.Exists(made) ? File.ReadAllBytes(made) : throw new NotSupportedException("el navegador no ha podido abrir la página. Mira si hay conexión.");
@@ -351,8 +353,24 @@ public static class Programs
         finally { Clean(folder); }
     }
 
-    private static void Launch(string program, string[] args, int seconds, CancellationToken cancel)
+    /// <summary>¿Está el PDF escrito hasta el final?</summary>
+    private static bool Whole(string pdf)
     {
+        try
+        {
+            using var file = new FileStream(pdf, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            Span<byte> tail = stackalloc byte[(int)Math.Min(64, file.Length)];
+            file.Seek(-tail.Length, SeekOrigin.End);
+            file.ReadExactly(tail);
+            return tail.IndexOf("%%EOF"u8) >= 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <param name="ready">Si lo que se le pide ya está hecho: hay navegadores que lo escriben y luego no se cierran.</param>
+    private static void Launch(string program, string[] args, int seconds, CancellationToken cancel, Func<bool>? ready = null)
+    {
+        int done = 0;
         var info = new ProcessStartInfo(program) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (string a in args) info.ArgumentList.Add(a);
         using Process p = Process.Start(info) ?? throw new NotSupportedException("no arranca el programa que convierte.");
@@ -363,8 +381,11 @@ public static class Programs
         p.BeginErrorReadLine();
         for (int i = 0; !p.WaitForExit(200); i++)
         {
-            if (!cancel.IsCancellationRequested && i < seconds * 5) continue;
+            // Hecho, y tres segundos para que se cierre solo.
+            if (ready is not null && i % 5 == 0 && ready()) done++;
+            if (!cancel.IsCancellationRequested && done < 4 && i < seconds * 5) continue;
             try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            if (done >= 4 && !cancel.IsCancellationRequested) return;
             cancel.ThrowIfCancellationRequested();
             throw new NotSupportedException("ha tardado demasiado en convertirlo.");
         }

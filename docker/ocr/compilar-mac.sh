@@ -7,7 +7,7 @@ git clone -q --depth 1 -b 5.5.6 https://github.com/tesseract-ocr/tesseract "$T/t
 git clone -q --depth 1 -b 1.87.0 https://github.com/DanBloomberg/leptonica "$T/leptonica"
 cat docker/ocr/puente.cpp >> "$T/tesseract/src/api/capi.cpp"
 # Las mismas funciones que en Windows, con la raya que les pone el Mac delante.
-sed -n 's/^  \([A-Za-z]*\)\r*$/_\1/p' docker/ocr/funciones.def > "$T/funciones.txt"; [ "$(wc -l < "$T/funciones.txt")" -gt 20 ]
+sed -n 's/^  \([A-Za-z0-9]*\)\r*$/_\1/p' docker/ocr/funciones.def > "$T/funciones.txt"; [ "$(wc -l < "$T/funciones.txt")" -gt 20 ]
 HECHAS=()
 for A in ${*:-arm64}; do
   B=$T/$A; I=$B/i; mkdir -p "$B"
@@ -27,6 +27,12 @@ for A in ${*:-arm64}; do
   strip -x "$B/libcaliopdf-ocr.dylib"; HECHAS+=("$B/libcaliopdf-ocr.dylib")
 done
 mkdir -p native/ocr; lipo -create "${HECHAS[@]}" -output native/ocr/libcaliopdf-ocr.dylib; codesign --force --sign - native/ocr/libcaliopdf-ocr.dylib
+# Tienen que estar todas: una que falte no se nota hasta que alguien reconoce un texto.
+for A in $(lipo -archs native/ocr/libcaliopdf-ocr.dylib); do
+  nm -gU -arch "$A" native/ocr/libcaliopdf-ocr.dylib | awk '{print $NF}' | sort > "$T/estan.txt"
+  FALTAN=$(grep -oE '^  [A-Za-z0-9]+' docker/ocr/funciones.def | sed 's/^  /_/' | sort | comm -23 - "$T/estan.txt")
+  [ -z "$FALTAN" ] || { echo "FALLO: a la biblioteca ($A) le faltan funciones: $FALTAN"; exit 1; }
+done
 # Solo puede pedir lo que trae cualquier Mac.
 otool -L native/ocr/libcaliopdf-ocr.dylib | grep '^	' | grep -vE '@rpath/libcaliopdf-ocr|/usr/lib/(libc\+\+|libSystem)' && { echo "FALLO: pide una biblioteca que un Mac normal no trae"; exit 1; }
 echo "bien    libcaliopdf-ocr.dylib: $(lipo -archs native/ocr/libcaliopdf-ocr.dylib), $(du -k native/ocr/libcaliopdf-ocr.dylib | cut -f1) KB, $(nm -gU native/ocr/libcaliopdf-ocr.dylib | wc -l | tr -d ' ') funciones"

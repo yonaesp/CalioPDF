@@ -13,8 +13,10 @@ mkdir -p "$S/guia" "$S/firma/pki"; export CALIOPDF_FUENTES=$PWD
 # Y el mismo, en un llavero aparte, como si fuera el de la FNMT. Solo en las máquinas de GitHub: en el Mac de alguien no se toca su lista de llaveros.
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
   K="$S/firma/prueba.keychain-db"; security create-keychain -p prueba "$K" && security unlock-keychain -p prueba "$K" && security set-keychain-settings "$K"
-  security import "$S/firma/pki/firma.p12" -k "$K" -P prueba -A > /dev/null && security set-key-partition-list -S apple-tool:,apple:,unsigned: -s -k prueba "$K" > /dev/null
+  security import "$S/firma/pki/firma.p12" -k "$K" -P prueba -A > /dev/null && security set-key-partition-list -S "apple-tool:,apple:,unsigned:,cdhash:$(codesign -dvvv "$EXE" 2>&1 | sed -n 's/^CDHash=//p')" -s -k prueba "$K" > /dev/null
   security list-keychains -d user -s "$K" $(security list-keychains -d user | tr -d '"')
+  # .NET solo mira el predeterminado, que en un Mac normal es «Inicio de sesión»: ahí va el de la FNMT al abrirlo con doble clic.
+  security default-keychain -d user -s "$K"; security find-identity "$K" | sed 's/^/    /'
 fi
 [ $# -gt 0 ] || set -- $(cd "$P" && ls *.txt | sed 's/\.txt$//')
 for G in "$@"; do
