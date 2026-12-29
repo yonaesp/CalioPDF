@@ -353,7 +353,7 @@ public sealed partial class MainWindow
     {
         IsVisible = false, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 24),
         Padding = new Thickness(16, 8), CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromArgb(0xD0, 0x20, 0x20, 0x20)),
-        Child = new Label { Text = "Esc o F11 para salir · flechas para pasar de página", Foreground = Brushes.White, FontSize = 14 }
+        Child = new Label { Text = Keyboard.Say("Esc o F11 para salir · flechas para pasar de página"), Foreground = Brushes.White, FontSize = 14 }
     };
 
     private void ToggleFullScreen()

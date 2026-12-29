@@ -1,11 +1,17 @@
 # Reconocer el texto de un escaneo
 open /workspace/bench-out/escaneo.pdf
 wait 900
-form ocr
-dialogok
-wait 14000
-status
+runtool ocr
+expect Reconocidas
 find cerámica
-status
 save /workspace/bench-out/app/mac-leido.pdf
+# Y con su formulario, como lo hace una persona
+open /workspace/bench-out/escaneo.pdf
+wait 900
+form ocr
+dialogshot /workspace/bench-out/app/mac-ocr-antes.png
+dialogok
+wait 6000
+dialogshot /workspace/bench-out/app/mac-ocr-despues.png
+expect Reconocidas
 quit

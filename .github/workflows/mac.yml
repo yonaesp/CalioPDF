@@ -20,6 +20,9 @@ jobs:
       # Como el Mac de una persona de aquí: en español. Las máquinas de GitHub vienen en inglés.
       - name: Poner el Mac en español
         run: defaults write -g AppleLocale es_ES && defaults write -g AppleLanguages -array es
+      # Vienen con una pantalla de 1024×768, más pequeña que la de cualquier Mac de ahora.
+      - name: Poner una pantalla normal
+        run: swift packaging/mac/pantalla.swift 1440 900 || true
       - name: Compilar el reconocedor de texto, si no está
         run: "[ -f native/ocr/libcaliopdf-ocr.dylib ] || { docker/ocr/compilar-mac.sh arm64 x86_64 && mkdir -p salida/ocr && cp native/ocr/libcaliopdf-ocr.dylib salida/ocr/; }"
       - name: Hacer la app
@@ -29,9 +32,12 @@ jobs:
       - name: Abrir desde el Finder
         if: ${{ !cancelled() }}
         run: packaging/mac/probar-finder.sh salida/finder
-      - name: Guardar la app
+      - name: Hacer el .dmg
         if: ${{ !cancelled() }}
-        run: mkdir -p salida && ditto -c -k --keepParent "dist/mac/Calio PDF.app" salida/app-mac.zip && ls -la salida
+        run: packaging/mac/dmg.sh "$(sed -n 's/.*<Version>\(.*\)<.*/\1/p' Directory.Build.props)" arm64 && mkdir -p salida && cp dist/mac/*.dmg salida/
+      - name: Abrirla como recién bajada
+        if: ${{ !cancelled() }}
+        run: packaging/mac/probar-bajada.sh salida/bajada
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

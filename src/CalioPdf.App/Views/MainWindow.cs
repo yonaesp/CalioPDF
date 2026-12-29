@@ -910,7 +910,8 @@ public sealed partial class MainWindow : Window
             "Se lee «Calío-pe-de-efe»: dentro está Calíope, la musa griega de la poesía épica, a la que se representa con una tablilla y un punzón para escribir.\n\n" +
             "© 2026 yonaesp. Es un programa libre, con licencia GPL-3.0: puedes usarlo, copiarlo y cambiarlo. Se ofrece sin ninguna garantía.\n\n" +
             "Edita con KillerPdf.Engine (MPL-2.0), dibuja las páginas con PDFium (BSD-3 y Apache-2.0), reconoce el texto con Tesseract (Apache-2.0) y se maneja con Avalonia (MIT). " +
-            "Las licencias completas están en la carpeta «licencias» del programa.", "Código fuente", "Web", "Cerrar");
+            (OperatingSystem.IsMacOS() ? "Las licencias completas van dentro de la app." : "Las licencias completas están en la carpeta «licencias» del programa."), [.. OperatingSystem.IsMacOS() ? (string[])["Licencias"] : [], "Código fuente", "Web", "Cerrar"]);
+        if (answer == "Licencias" && OperatingSystem.IsMacOS()) Mac.MacServices.OpenFolder(Path.Combine(AppContext.BaseDirectory, "../Resources/licencias"));
         string? to = answer switch { "Código fuente" => Brand.Source, "Web" => Brand.Site, _ => null };
         if (to is not null && !await Launcher.LaunchUriAsync(new Uri(to))) SetStatus($"{Brand.System} no ha podido abrir el enlace.", Paleta.Bad);
     }

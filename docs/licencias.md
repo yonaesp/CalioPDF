@@ -4,8 +4,8 @@
 |---|---|---|---|
 | KillerPdf.Engine | 2.0.1 | MPL-2.0 (nuspec y `engine/LICENSE` del repo) | Motor: leer, editar texto, guardar. Sin modificar |
 | Microsoft.ML.OnnxRuntime (solo la parte .NET) | 1.32.0 | MIT | La pide el motor para su OCR, que no se usa: su parte nativa no se instala |
-| PDFium (bblanchon.PDFium.Win32 / .Linux) | 162.0.8230 | BSD-3 y Apache-2.0 (PDFium); MIT (pdfium-binaries) | Dibujar las páginas |
-| Avalonia (+ Desktop, Themes.Fluent) | 12.2.2 | MIT | Interfaz |
+| PDFium (bblanchon.PDFium.Win32 / .Linux / .macOS) | 162.0.8230 | BSD-3 y Apache-2.0 (PDFium); MIT (pdfium-binaries) | Dibujar las páginas |
+| Avalonia (+ Desktop, Themes.Fluent; en Mac, Avalonia.Native) | 12.2.2 | MIT | Interfaz |
 | SkiaSharp / HarfBuzzSharp | 3.119.4 / 8.3.1.3 | MIT | Dibujo y texto de la interfaz (los trae Avalonia); SkiaSharp, además, imágenes en el núcleo |
 | ANGLE (Avalonia.Angle.Windows.Natives) | 2.1.27548 | BSD | OpenGL sobre DirectX en Windows |
 | .NET 10 (autocontenido) | 10.0.16 | MIT | Entorno de ejecución |

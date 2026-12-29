@@ -8,6 +8,10 @@ cp packaging/mac/pruebas/programa-otono.pdf "$S/sueltos/uno.pdf"; cp packaging/m
 mira() { # mira <fichero> <captura>: abierto quiere decir que está en los recientes
   for i in $(seq 30); do grep -rqsF -- "$1" "$DATOS"/*.json && break; sleep 1; done; sleep 3; screencapture -x "$S/$2.png"
   if grep -rqsF -- "$1" "$DATOS"/*.json; then echo "bien    abierto desde el Finder: $1"; else echo "FALLO no se ha abierto desde el Finder: $1"; F=1; fi; }
+# Desde el Finder no llega el idioma por el entorno, como en un terminal: tiene que salir del propio Mac.
+printf 'quit\n' > "$S/idioma.txt"; open -W --env "CALIOPDF_PRUEBA=$S/idioma.txt" "$APP"
+L=$(defaults read -g AppleLocale 2>/dev/null | sed 's/@.*//; s/_/-/'); grep -q "cultura $L," "$S/idioma.log" && echo "bien    con el idioma y los números del Mac: $L" || { echo "FALLO el Mac está en $L y la app dice: $(head -1 "$S/idioma.log")"; F=1; }
+[ ! -d "$DATOS" ] || mv "$DATOS" "$(mktemp -d)/"
 open -a "$APP" "$S/sueltos/uno.pdf"; mira uno.pdf finder-1
 open -a "$APP" "$S/sueltos/con acentós y espacios.pdf"; mira "y espacios.pdf" finder-2
 N=$(pgrep -x "$APPID" | wc -l | tr -d ' '); [ "$N" = 1 ] && echo "bien    una sola copia abierta" || { echo "FALLO hay $N copias abiertas"; F=1; }

@@ -162,7 +162,8 @@ public sealed class SigningService(OverlayService overlays)
 
     public static SigningCertificate FromFile(string path, string password)
     {
-        X509Certificate2Collection all = X509CertificateLoader.LoadPkcs12CollectionFromFile(path, password, X509KeyStorageFlags.EphemeralKeySet);
+        // Un Mac no sabe tener la clave solo en memoria: .NET usa allí un llavero de paso, que borra al acabar.
+        X509Certificate2Collection all = X509CertificateLoader.LoadPkcs12CollectionFromFile(path, password, OperatingSystem.IsMacOS() ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet);
         X509Certificate2 own = all.FirstOrDefault(c => c.HasPrivateKey) ?? throw new CryptographicException("El fichero no trae clave privada.");
         return new SigningCertificate(own, (AsymmetricAlgorithm?)own.GetRSAPrivateKey() ?? own.GetECDsaPrivateKey());
     }

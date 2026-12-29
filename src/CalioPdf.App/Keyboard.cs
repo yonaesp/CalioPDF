@@ -46,6 +46,8 @@ internal static partial class Keyboard
     public static KeyGesture? Gesture(string gesture)
     {
         if (gesture is "Ctrl++" or "Ctrl+-") return Mac ? new KeyGesture(gesture == "Ctrl++" ? Key.OemPlus : Key.OemMinus, KeyModifiers.Meta) : null;
+        // «Ctrl+1» se entendería como la tecla número 1 de la lista, no como la del 1.
+        if (gesture.Length > 1 && char.IsDigit(gesture[^1]) && gesture[^2] == '+') gesture = gesture[..^1] + "D" + gesture[^1];
         try { return KeyGesture.Parse(gesture) is var made && Mac ? new KeyGesture(made.Key, Swap(made.KeyModifiers)) : made; }
         catch (Exception e) when (e is ArgumentException or FormatException) { return null; }
     }

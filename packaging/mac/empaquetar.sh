@@ -12,6 +12,7 @@ dotnet publish src/CalioPdf.App -c Release -r "osx-$A" -o "$P" -p:Version="$V" -
 mv "$P/idiomas" "$APP/Contents/Resources/idiomas"
 SOBRA=$(find "$P" -type f ! -name '*.dylib' ! -name "$APPID" ! -name '*.json'); [ -z "$SOBRA" ] || { echo "FALLO: en la carpeta del programa hay algo que no lo es:"; echo "$SOBRA"; exit 1; }
 cp "$P/$APPID" "$P"/*.dylib "$APP/Contents/MacOS/"
+NUGET_PACKAGES=${NUGET_PACKAGES:-$HOME/.nuget/packages} packaging/licencias.sh "$APP/Contents/Resources" "osx-$A" "$(find src/CalioPdf.App/obj/Release -path "*osx-$A*" -name "$APPID.deps.json" | head -1)"
 sed "s/@@NOMBRE@@/$APPNAME/g; s/@@PROGRAMA@@/$APPID/g; s/@@VERSION@@/$V/g" packaging/mac/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint -s "$APP/Contents/Info.plist"
 I=$(mktemp -d)/app.iconset; mkdir "$I"

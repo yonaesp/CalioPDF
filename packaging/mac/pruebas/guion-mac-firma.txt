@@ -1,0 +1,11 @@
+# Firmar con un .p12 y con un certificado del llavero del Mac (el de la FNMT se usa así)
+open /workspace/bench-out/programa-otono.pdf
+wait 900
+mac certificates
+cert /workspace/bench-out/firma/pki/firma.p12|prueba|Conforme|/workspace/bench-out/app/mac-firmado-p12.pdf|no
+expect irmado
+open /workspace/bench-out/programa-otono.pdf
+wait 900
+cert llavero|Persona de Prueba|Conforme|/workspace/bench-out/app/mac-firmado-llavero.pdf|no
+expect irmado
+quit

@@ -231,10 +231,10 @@ public sealed partial class MainWindow
             }
             case "cert":
             {
-                // cert <p12>|<contraseña>|<motivo>|<destino>|<sello: sí/no>[|<casilla>[|<qué se permite: 0-3>]]
+                // cert <p12, o «llavero»>|<contraseña>|<motivo>|<destino>|<sello: sí/no>[|<casilla>[|<qué se permite: 0-3>]]
                 string[] v = arg.Split('|');
                 _signTo = v[3];
-                var request = new SealRequest(SigningService.FromFile(v[0], v[1]), new SignRequest(v[2], "Madrid")
+                var request = new SealRequest(v[0] == "llavero" ? SigningService.Installed().First(c => c.Name.Contains(v[1])) : SigningService.FromFile(v[0], v[1]), new SignRequest(v[2], "Madrid")
                 {
                     Field = v.Length > 5 && v[5].Length > 0 ? FormService.Read(_session!.Bytes).First(f => f.Name == v[5]) : null, After = v.Length > 6 ? (AfterSigning)int.Parse(v[6]) : AfterSigning.Anything
                 }, _prefs.Signatures.FirstOrDefault());

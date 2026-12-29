@@ -1,0 +1,24 @@
+# Cambiar un texto con su misma letra, y otros con letras del Mac: una suelta (Arial) y dos de las que van varias en un fichero (.ttc)
+open /workspace/bench-out/programa-otono.pdf
+wait 900
+tool edit
+wait 900
+clicktext 1 Cursos para adultos
+replace adultos => jóvenes y adultos
+commit
+status
+clicktext 1 Cursos y horarios
+format familia=Arial
+commit
+status
+clicktext 1 Cómo apuntarse
+format familia=Helvetica Neue;negrita
+commit
+status
+clicktext 1 Quien ya vino
+format familia=Avenir Next
+commit
+status
+realshot /workspace/bench-out/app/mac-letras.png
+save /workspace/bench-out/app/mac-letras.pdf
+quit
