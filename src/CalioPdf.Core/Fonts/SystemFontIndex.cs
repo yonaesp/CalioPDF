@@ -11,7 +11,7 @@ public sealed record SystemFontFace(string Path, int Index, SfntInfo Info)
     public string FamilyKey => FontNames.Normalize(Info.Family);
 }
 
-/// <summary>Índice de las fuentes instaladas: carpetas de Windows (sistema y del usuario) o de Linux.
+/// <summary>Índice de las fuentes instaladas: carpetas de Windows (sistema y del usuario), de Mac o de Linux.
 /// Se construye una vez, en segundo plano, leyendo solo las cabeceras.</summary>
 public sealed class SystemFontIndex
 {
@@ -27,6 +27,12 @@ public sealed class SystemFontIndex
             yield return Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             yield return System.IO.Path.Combine(local, "Microsoft", "Windows", "Fonts");
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            yield return "/System/Library/Fonts";
+            yield return "/Library/Fonts";
+            yield return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Fonts");
         }
         else
         {

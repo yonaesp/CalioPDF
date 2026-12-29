@@ -444,7 +444,7 @@ public sealed partial class MainWindow
             case "realshot":
             {
                 // realshot <fichero>: lo que se ve de verdad en la pantalla (Xvfb), no lo que Avalonia vuelve a dibujar.
-                using var shot = System.Diagnostics.Process.Start("import", ["-window", "root", arg]);
+                using var shot = OperatingSystem.IsMacOS() ? System.Diagnostics.Process.Start("screencapture", ["-x", arg]) : System.Diagnostics.Process.Start("import", ["-window", "root", arg]);
                 await shot.WaitForExitAsync();
                 log(shot.ExitCode == 0 ? $"  captura: {arg}" : "  FALLO no se pudo capturar la pantalla");
                 return true;

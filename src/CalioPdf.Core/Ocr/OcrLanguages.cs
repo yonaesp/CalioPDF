@@ -28,7 +28,8 @@ public static class OcrLanguages
         new("jpn", "Japonés", 2471260, "1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d"),
     ];
 
-    private static string Own => Path.Combine(AppContext.BaseDirectory, "idiomas");
+    // En la app de Mac los datos van aparte del programa: dentro de Contents/MacOS romperían su firma.
+    private static string Own { get; } = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsMacOS() && Directory.Exists(Path.Combine(AppContext.BaseDirectory, "../Resources/idiomas")) ? "../Resources/idiomas" : "idiomas"));
     private static string Downloaded => Path.Combine(Brand.DataFolder, "idiomas");
 
     public static bool Installed(string code) => File.Exists(Path.Combine(Own, code + ".traineddata")) || File.Exists(Path.Combine(Downloaded, code + ".traineddata"));

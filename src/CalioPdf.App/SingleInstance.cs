@@ -16,6 +16,8 @@ internal static class SingleInstance
     /// <summary>Entrega los argumentos a la ventana abierta. False: no la hay, y esta es la primera.</summary>
     public static bool HandOver(string[] args)
     {
+        // En Mac no hay más que una, y los ficheros le llegan por un aviso del sistema (App.cs).
+        if (OperatingSystem.IsMacOS()) return false;
         _owner = new Mutex(true, "Local\\" + Name, out bool first);
         if (first) return false;
         try
@@ -33,6 +35,7 @@ internal static class SingleInstance
 
     public static void Listen(Action<string[]> received)
     {
+        if (OperatingSystem.IsMacOS()) return;
         static NamedPipeServerStream Open() => new(Name, PipeDirection.In, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly);
         var thread = new Thread(() =>
         {

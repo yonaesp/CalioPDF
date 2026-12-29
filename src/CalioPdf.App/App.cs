@@ -11,6 +11,8 @@ public sealed class App : Application
 {
     public override void Initialize()
     {
+        // El nombre que sale en la barra de arriba del Mac.
+        Name = CalioPdf.Core.Brand.Name;
         // Un fallo de la interfaz se apunta y no cierra la app: el documento abierto no se pierde.
         Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
         {
@@ -57,6 +59,12 @@ public sealed class App : Application
             string? autotest = Environment.GetEnvironmentVariable("CALIOPDF_PRUEBA");
             window.Receive(desktop.Args ?? []);
             if (string.IsNullOrEmpty(autotest)) SingleInstance.Listen(window.Receive);
+            // En Mac, un PDF abierto desde el Finder o soltado en el Dock no llega como argumento, sino por este aviso.
+            if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime arrivals)
+                arrivals.Activated += (_, e) =>
+                {
+                    if (e is FileActivatedEventArgs { Files: { Count: > 0 } files }) window.Receive([.. files.Select(f => Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(f)).OfType<string>()]);
+                };
             if (!string.IsNullOrEmpty(autotest)) window.RunAutotestOnStart(autotest);
         }
         base.OnFrameworkInitializationCompleted();

@@ -3,7 +3,7 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>$(AppId)</AssemblyName>
     <RootNamespace>CalioPdf.App</RootNamespace>
-    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
+    <RuntimeIdentifiers>win-x64;linux-x64;osx-arm64;osx-x64</RuntimeIdentifiers>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
@@ -23,11 +23,12 @@
   <!-- Fuera de la instalación: símbolos nativos de depuración (100 MB) y el OCR nativo del motor: se usa Tesseract (Core/Ocr). -->
   <Target Name="QuitarSobrantes" AfterTargets="Publish">
     <ItemGroup>
-      <Sobrante Include="$(PublishDir)*.pdb;$(PublishDir)onnxruntime*;$(PublishDir)*.lib" />
+      <Sobrante Include="$(PublishDir)*.pdb;$(PublishDir)onnxruntime*;$(PublishDir)libonnxruntime*;$(PublishDir)*.lib" />
       <!-- Solo sirven para depurar o volcar un proceso: el usuario no los necesita (6 MB). -->
-      <Sobrante Include="$(PublishDir)Microsoft.DiaSymReader.Native.*.dll;$(PublishDir)mscordaccore*.dll;$(PublishDir)mscordbi.dll;$(PublishDir)createdump.exe;$(PublishDir)createdump" />
-      <Sobrante Include="$(PublishDir)libcaliopdf-ocr.so" Condition="$(RuntimeIdentifier.StartsWith('win'))" />
-      <Sobrante Include="$(PublishDir)caliopdf-ocr.dll" Condition="$(RuntimeIdentifier.StartsWith('linux'))" />
+      <Sobrante Include="$(PublishDir)Microsoft.DiaSymReader.Native.*.dll;$(PublishDir)mscordaccore*.dll;$(PublishDir)mscordbi.dll;$(PublishDir)createdump.exe;$(PublishDir)createdump;$(PublishDir)libmscordaccore.*;$(PublishDir)libmscordbi.*" />
+      <Sobrante Include="$(PublishDir)libcaliopdf-ocr.so" Condition="!$(RuntimeIdentifier.StartsWith('linux'))" />
+      <Sobrante Include="$(PublishDir)caliopdf-ocr.dll" Condition="!$(RuntimeIdentifier.StartsWith('win'))" />
+      <Sobrante Include="$(PublishDir)libcaliopdf-ocr.dylib" Condition="!$(RuntimeIdentifier.StartsWith('osx'))" />
     </ItemGroup>
     <Delete Files="@(Sobrante)" />
   </Target>

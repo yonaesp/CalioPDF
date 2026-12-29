@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>CalioPdf.Core</RootNamespace>
-    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
+    <RuntimeIdentifiers>win-x64;linux-x64;osx-arm64;osx-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="KillerPdf.Engine" />
@@ -14,6 +14,7 @@
     <!-- Binarios nativos de PDFium (BSD-3/Apache-2.0; empaquetado MIT). Solo el del sistema de destino. -->
     <PackageReference Include="bblanchon.PDFium.Win32" Condition="'$(RuntimeIdentifier)' == '' Or $(RuntimeIdentifier.StartsWith('win'))" />
     <PackageReference Include="bblanchon.PDFium.Linux" Condition="'$(RuntimeIdentifier)' == '' Or $(RuntimeIdentifier.StartsWith('linux'))" />
+    <PackageReference Include="bblanchon.PDFium.macOS" Condition="$(RuntimeIdentifier.StartsWith('osx'))" />
   </ItemGroup>
   <!-- El reconocedor de texto (Tesseract, scripts/compilar-ocr.sh) y sus tres idiomas. Al publicar, CalioPdf.App quita la biblioteca del otro sistema. -->
   <ItemGroup>

@@ -487,7 +487,8 @@ public sealed partial class MainWindow : Window
         {
             bool clean;
             await _editGate.WaitAsync();
-            try { clean = await Task.Run(() => session.Save(path)); }
+            // Guardar fija la firma dibujada a la página: la lista se pone al día antes de dejar tocar nada, o por un instante aún parece que se puede mover.
+            try { clean = await Task.Run(() => session.Save(path)); await LoadOverlaysAsync(); }
             finally { _editGate.Release(); }
             SetStatus(clean
                 ? $"Guardado en {Path.GetFileName(path)} · reescrito limpio: el texto cambiado no queda dentro del fichero."

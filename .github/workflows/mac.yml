@@ -1,0 +1,37 @@
+# La versión para Mac, en pruebas: solo en la rama «mac». Compila la app, la arranca de verdad y deja las capturas y los registros.
+name: Mac
+on:
+  push:
+    branches: [mac]
+permissions:
+  contents: read
+concurrency:
+  group: mac
+  cancel-in-progress: true
+jobs:
+  app:
+    # La imagen «xcode-27» es un Mac con chip de Apple y macOS 27.
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Elegir .NET 10
+        run: dotnet new globaljson --sdk-version 10.0.100 --roll-forward latestFeature && dotnet --version && sw_vers
+      - name: Compilar el reconocedor de texto, si no está
+        run: "[ -f native/ocr/libcaliopdf-ocr.dylib ] || { docker/ocr/compilar-mac.sh arm64 x86_64 && mkdir -p salida/ocr && cp native/ocr/libcaliopdf-ocr.dylib salida/ocr/; }"
+      - name: Hacer la app
+        run: packaging/mac/empaquetar.sh "$(sed -n 's/.*<Version>\(.*\)<.*/\1/p' Directory.Build.props)" arm64
+      - name: Pasar los guiones
+        run: packaging/mac/probar.sh salida
+      - name: Abrir desde el Finder
+        if: ${{ !cancelled() }}
+        run: packaging/mac/probar-finder.sh salida/finder
+      - name: Guardar la app
+        if: ${{ !cancelled() }}
+        run: mkdir -p salida && ditto -c -k --keepParent "dist/mac/Calio PDF.app" salida/app-mac.zip && ls -la salida
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: salida
+          path: salida
+          retention-days: 7

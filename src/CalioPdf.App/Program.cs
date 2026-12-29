@@ -38,13 +38,17 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp()
     {
         AppBuilder builder = AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();
-        return OperatingSystem.IsLinux() ? OnLinux(builder) : builder;
+        return OperatingSystem.IsLinux() ? OnLinux(builder) : OperatingSystem.IsMacOS() ? OnMac(builder) : builder;
     }
 
     /// <summary>En las pruebas con guion, los menús se dibujan dentro de la ventana para que salgan en las capturas. Aparte y sin integrar en quien
     /// lo llama: en Windows, Avalonia.X11 no se instala (tools/Cierre), y nombrarlo en el arranque impide abrir la app.</summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static AppBuilder OnLinux(AppBuilder builder) => builder.With(new X11PlatformOptions { OverlayPopups = Environment.GetEnvironmentVariable("CALIOPDF_PRUEBA") is { Length: > 0 } });
+
+    /// <summary>Lo mismo en Mac: Avalonia.Native tampoco se instala en Windows.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static AppBuilder OnMac(AppBuilder builder) => builder.With(new AvaloniaNativePlatformOptions { OverlayPopups = Environment.GetEnvironmentVariable("CALIOPDF_PRUEBA") is { Length: > 0 } });
 }
 
 /// <summary>Deja el error en la carpeta de datos, en errores.log, para poder mandarlo.</summary>
