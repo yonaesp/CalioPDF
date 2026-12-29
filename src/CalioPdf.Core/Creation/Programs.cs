@@ -347,7 +347,7 @@ public static class Programs
                 // En un Mac, un perfil nuevo pide una clave en el llavero, y sin nadie que conteste se queda esperando.
                 .. OperatingSystem.IsMacOS() ? ["--use-mock-keychain", "--no-default-browser-check", "--disable-component-update"] : Array.Empty<string>(), uri.AbsoluteUri], 90, cancel, () => Whole(made));
             // En Windows el proceso que se lanza puede acabar antes que el que imprime.
-            for (int i = 0; i < 100 && !(File.Exists(made) && new FileInfo(made).Length > 0); i++) { cancel.ThrowIfCancellationRequested(); Thread.Sleep(200); }
+            for (int i = 0; i < (OperatingSystem.IsWindows() ? 100 : 10) && !(File.Exists(made) && new FileInfo(made).Length > 0); i++) { cancel.ThrowIfCancellationRequested(); Thread.Sleep(200); }
             return File.Exists(made) ? File.ReadAllBytes(made) : throw new NotSupportedException("el navegador no ha podido abrir la página. Mira si hay conexión.");
         }
         finally { Clean(folder); }

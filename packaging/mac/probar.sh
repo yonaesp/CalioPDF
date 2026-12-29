@@ -30,7 +30,7 @@ for G in "$@"; do
   wait $N 2> /dev/null; C=$?
   [ ! -f "$DATOS/errores.log" ] || cp "$DATOS/errores.log" "$S/app/$G-errores.log"
   if [ ! -s "$S/app/$G.log" ]; then echo "FALLO $G: no ha llegado a arrancar (rc $C)"; tail -20 "$S/app/$G.out"; F=1
-  elif grep -qE 'FALLO |ERROR ' "$S/app/$G.log" || [ $C != 0 ]; then echo "FALLO $G (rc $C)"; grep -E 'FALLO |ERROR ' "$S/app/$G.log" | head -6 | sed 's/^/FALLO     /'; echo "--- $G, entero:"; cut -c1-300 "$S/app/$G.log"; F=1
+  elif grep -qE 'FALLO |ERROR ' "$S/app/$G.log" || [ $C != 0 ]; then echo "FALLO $G (rc $C)"; grep -E 'FALLO |ERROR ' "$S/app/$G.log" | head -6 | sed 's/^/FALLO     /'; echo "--- $G, entero:"; cut -c1-300 "$S/app/$G.log"; F=1; [ "$G" != guion-mac-convertir ] || packaging/mac/probar-navegador.sh "$S/pagina.html"
   else echo "bien    $G $(grep -c '  bien' "$S/app/$G.log") comprobaciones"; fi
 done
 exit $F
