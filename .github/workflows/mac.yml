@@ -31,7 +31,8 @@ jobs:
         # «[solo: guion-a guion-b]» en el mensaje del commit pasa solo esos.
         env:
           MENSAJE: ${{ github.event.head_commit.message }}
-        run: packaging/mac/probar.sh salida $(printf '%s' "$MENSAJE" | sed -n 's/.*\[solo: \([a-z0-9 -]*\)\].*/\1/p')
+        run: |
+          packaging/mac/probar.sh salida $(printf '%s' "$MENSAJE" | sed -n 's/.*\[solo: \([a-z0-9 -]*\)\].*/\1/p')
       - name: Abrir desde el Finder
         if: ${{ !cancelled() }}
         run: packaging/mac/probar-finder.sh salida/finder
