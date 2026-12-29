@@ -341,9 +341,11 @@ public static class Programs
         string folder = Brand.NewTempFolder(), made = Path.Combine(folder, "pagina.pdf");
         try
         {
+            // Ni ejecuta el código que lleve dentro. Se dice en los ajustes del perfil: con «--blink-settings=scriptEnabled=false» el navegador apaga también el suyo, y acaba sin hacer el PDF ni dar error.
+            if (uri.IsFile) File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "perfil", "Default")).FullName, "Preferences"), """{"profile":{"default_content_setting_values":{"javascript":2}}}""");
             Launch(browser, ["--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", $"--user-data-dir={Path.Combine(folder, "perfil")}", "--no-pdf-header-footer", "--virtual-time-budget=10000", $"--print-to-pdf={made}",
                 // Una página del disco se imprime sin red: no puede avisar a nadie de que se ha abierto ni mandar nada.
-                .. uri.IsFile ? ["--host-resolver-rules=MAP * ~NOTFOUND", "--disable-background-networking", "--blink-settings=scriptEnabled=false"] : Array.Empty<string>(),
+                .. uri.IsFile ? ["--host-resolver-rules=MAP * ~NOTFOUND", "--disable-background-networking"] : Array.Empty<string>(),
                 // En un Mac, un perfil nuevo pide una clave en el llavero, y sin nadie que conteste se queda esperando.
                 .. OperatingSystem.IsMacOS() ? ["--use-mock-keychain", "--no-default-browser-check", "--disable-component-update"] : Array.Empty<string>(), uri.AbsoluteUri], 90, cancel, () => Whole(made));
             // En Windows el proceso que se lanza puede acabar antes que el que imprime.

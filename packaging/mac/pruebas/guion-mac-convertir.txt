@@ -3,6 +3,9 @@ mac programs
 open /workspace/bench-out/pagina.html
 expect pagina.html» convertido
 pagesare 1
+# El código de la página, si se ejecutara, cambiaría esa línea.
+textis 1 no EJECUTADO
+find El código está parado
 save /workspace/bench-out/app/mac-pagina.pdf
 open /workspace/bench-out/notas.md
 expect notas.md» convertido
