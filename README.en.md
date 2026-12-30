@@ -18,10 +18,11 @@ Click a word, change it, and it keeps the original typeface.</p>
 - **Signs** by hand or with a digital certificate installed in Windows (PAdES), with a timestamp and long-term validation. It also checks other people's signatures.
 - **Recognises scanned text** (OCR) in 17 languages, without sending anything anywhere.
 - **Organises pages**: merge, split, rotate, extract, number, crop, several per sheet, booklet and poster.
-- **Converts** to Word, Excel, PowerPoint, images, HTML, EPUB, Markdown and PDF/A, and creates PDFs from images, text and documents.
+- **Converts** to Word, Excel, PowerPoint, images, HTML, EPUB, Markdown and PDF/A, and creates PDFs from images (iPhone HEIC photos too), text, documents and saved emails (`.eml` and `.msg`) with their attachments.
 - **Compares** two PDFs, **compresses**, **protects** with a password, checks accessibility and removes hidden data.
+- **Two PDFs side by side**, with linked scrolling, and a light or dark window.
 - **Feels like Acrobat**: the same keyboard shortcuts and a short guide with a practice PDF (F1, or [on the web](https://caliopdf.com/en/guide/)).
-- **Works in bulk**: chained actions on many files, from the window, the Explorer menu or the command line.
+- **Works in bulk**: chained actions on many files, from the window, a watched folder, the Explorer menu or the command line.
 
 ![All the tools, grouped and searchable](docs/capturas/herramientas.png)
 
@@ -37,7 +38,7 @@ No account, no ads, no usage statistics. The program only goes online for what t
 **Windows will say it does not recognise the program** ("Windows protected your PC"). That is because the installer has no paid code-signing certificate, not because it found anything. To continue: *More info* › *Run anyway*. To check first that the file is the one published here, its SHA-256 hash is on the release page:
 
 ```powershell
-Get-FileHash .\CalioPDF-1.1.0-instalador.exe
+Get-FileHash .\CalioPDF-1.2.0-instalador.exe
 ```
 
 ## Good to know
@@ -57,10 +58,10 @@ It is written with .NET 10 and Avalonia. It builds on Linux or Windows; the inst
 mkdir -p cache/nuget cache/dotnet-home
 docker compose -f docker/docker-compose.yml build
 docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
-docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.1.0
+docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.2.0
 ```
 
-The result is `dist/CalioPDF-1.1.0-instalador.exe`. Code comments are in Spanish.
+The result is `dist/CalioPDF-1.2.0-instalador.exe`. Code comments are in Spanish.
 
 ## The name
 
