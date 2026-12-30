@@ -3,6 +3,7 @@
 | Pieza | Versión | Licencia | Para qué |
 |---|---|---|---|
 | KillerPdf.Engine | 2.0.1 | MPL-2.0 (nuspec y `engine/LICENSE` del repo) | Motor: leer, editar texto, guardar. Sin modificar |
+| OpenJPEG (`openjp2.dll`, viene con KillerPdf.Engine) | 2.5.4 | BSD-2 (`third_party/OpenJPEG` del repo; el texto va en `KillerPdf.Engine-terceros.txt`) | Imágenes JPEG 2000 dentro del motor |
 | Microsoft.ML.OnnxRuntime (solo la parte .NET) | 1.32.0 | MIT | La pide el motor para su OCR, que no se usa: su parte nativa no se instala |
 | PDFium (bblanchon.PDFium.Win32 / .Linux / .macOS) | 162.0.8230 | BSD-3 y Apache-2.0 (PDFium); MIT (pdfium-binaries) | Dibujar las páginas |
 | Avalonia (+ Desktop, Themes.Fluent; en Mac, Avalonia.Native) | 12.2.2 | MIT | Interfaz |

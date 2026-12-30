@@ -5,14 +5,15 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."; . packaging/marca.sh
 V=${1:?falta la versión}; A=${2:-arm64}; D=dist/mac; APP="$D/$APPNAME.app"; P=$D/publicado-$A
 rm -rf "./dist/mac/${APPNAME:?}.app" "./dist/mac/publicado-${A:?}"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-# Sin «Composite»: precompilar todo junto, que en Mac es lo de fábrica, engorda la app 160 MB.
-# Un solo ejecutable con todo lo de .NET dentro: así en Contents/MacOS solo hay programas y la firma vale.
-dotnet publish src/CalioPdf.App -c Release -r "osx-$A" -o "$P" -p:Version="$V" -p:PublishSingleFile=true -p:PublishReadyToRunComposite=false -nologo -v q
+# A código máquina, como la de Windows: un solo ejecutable, que en Contents/MacOS solo hay programas y la firma vale. Con NATIVA=0, la de siempre.
+if [ "${NATIVA:-1}" = 1 ]; then MODO="-p:Nativo=1"; else MODO="-p:PublishSingleFile=true -p:PublishReadyToRunComposite=false"; fi   # Composite es lo de fábrica en Mac, y engorda 160 MB
+dotnet publish src/CalioPdf.App -c Release -r "osx-$A" -o "$P" -p:Version="$V" $MODO -nologo -v q
+rm -rf "$P/${APPID:?}.dSYM"
 [ -x "$P/$APPID" ] || { echo "FALLO: no ha salido el programa"; exit 1; }
 mv "$P/idiomas" "$APP/Contents/Resources/idiomas"
 SOBRA=$(find "$P" -type f ! -name '*.dylib' ! -name "$APPID" ! -name '*.json'); [ -z "$SOBRA" ] || { echo "FALLO: en la carpeta del programa hay algo que no lo es:"; echo "$SOBRA"; exit 1; }
 cp "$P/$APPID" "$P"/*.dylib "$APP/Contents/MacOS/"
-NUGET_PACKAGES=${NUGET_PACKAGES:-$HOME/.nuget/packages} packaging/licencias.sh "$APP/Contents/Resources" "osx-$A" "$(find src/CalioPdf.App/obj/Release -path "*osx-$A*" -name "$APPID.deps.json" | head -1)"
+NUGET_PACKAGES=${NUGET_PACKAGES:-$HOME/.nuget/packages} packaging/licencias.sh "$APP/Contents/Resources" "osx-$A" "$(find src/CalioPdf.App/obj/Release src/CalioPdf.App/bin/Release -path "*osx-$A*" -name "$APPID.deps.json" | head -1)"
 sed "s/@@NOMBRE@@/$APPNAME/g; s/@@PROGRAMA@@/$APPID/g; s/@@VERSION@@/$V/g" packaging/mac/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint -s "$APP/Contents/Info.plist"
 I=$(mktemp -d)/app.iconset; mkdir "$I"
