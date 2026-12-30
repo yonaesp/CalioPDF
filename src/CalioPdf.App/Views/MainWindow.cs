@@ -95,6 +95,7 @@ public sealed partial class MainWindow : Window
         _scroll.AddHandler(PointerWheelChangedEvent, OnWheel, RoutingStrategies.Tunnel);
         // Pellizcar en el panel táctil del Mac: cada aviso trae cuánto ha crecido desde el anterior.
         _scroll.AddHandler(PointerTouchPadGestureMagnifyEvent, (_, e) => { if (_session is null) return; e.Handled = true; ApplyZoom(_zoom * (1 + Math.Clamp(e.Delta.X, -0.5, 0.5))); });
+        _ = new WheelPan(_scroll, moving => { foreach (PageView page in _pages) SetCursor(page, moving || _spaceHand || _tool == Tool.Hand ? StandardCursorType.Hand : _tool == Tool.EditText ? StandardCursorType.Ibeam : StandardCursorType.Arrow); });
         _scroll.AddHandler(PointerPressedEvent, OnWorkspacePressed, RoutingStrategies.Tunnel);
         _scroll.AddHandler(PointerMovedEvent, OnWorkspaceMoved, RoutingStrategies.Tunnel);
         _scroll.AddHandler(PointerReleasedEvent, (_, _) => _panStart = null, RoutingStrategies.Tunnel);
@@ -598,14 +599,19 @@ public sealed partial class MainWindow : Window
         if (wholePage) Dispatcher.UIThread.Post(() => GoToPage(page), DispatcherPriority.Loaded);
     }
 
-    private void StepZoom(int direction)
+    private void StepZoom(int direction, Point? at = null)
     {
         double next = direction > 0 ? ZoomSteps.FirstOrDefault(z => z > _zoom + 0.001, 4) : ZoomSteps.LastOrDefault(z => z < _zoom - 0.001, 0.25);
-        ApplyZoom(next);
+        ApplyZoom(next, at: at);
     }
 
-    private void ApplyZoom(double zoom, bool keepFit = false)
+    /// <param name="at">El punto de la ventana que no se mueve, el del puntero. Sin él, se queda el centro.</param>
+    private void ApplyZoom(double zoom, bool keepFit = false, Point? at = null)
     {
+        (PageView Page, Point Inside, Point Seen)? under = null;
+        if (at is { } seen)
+            foreach (PageView page in _pages)
+                if (_scroll.TranslatePoint(seen, page) is { } inside && new Rect(page.Bounds.Size).Contains(inside)) { under = (page, inside / page.Scale, seen); break; }
         _fitWidth = keepFit;
         zoom = Math.Clamp(zoom, 0.1, 6);
         double anchor = _scroll.Extent.Height > 0 ? (_scroll.Offset.Y + _scroll.Viewport.Height / 2) / _scroll.Extent.Height : 0;
@@ -624,7 +630,8 @@ public sealed partial class MainWindow : Window
         if (changed)
             Dispatcher.UIThread.Post(() =>
             {
-                if (_scroll.Extent.Height > 0)
+                if (under is { } u && u.Page.TranslatePoint(u.Inside * u.Page.Scale, _scroll) is { } now) _scroll.Offset += now - u.Seen;
+                else if (_scroll.Extent.Height > 0)
                     _scroll.Offset = new Vector(_scroll.Offset.X, Math.Max(0, anchor * _scroll.Extent.Height - _scroll.Viewport.Height / 2));
                 ScheduleVisibleWork();
             }, DispatcherPriority.Loaded);
@@ -635,7 +642,7 @@ public sealed partial class MainWindow : Window
     {
         if ((e.Held() & KeyModifiers.Control) == 0 || _session is null) return;
         e.Handled = true;
-        StepZoom(e.Delta.Y > 0 ? +1 : -1);
+        StepZoom(e.Delta.Y > 0 ? +1 : -1, e.GetPosition(_scroll));
     }
 
     private int CurrentPage()
@@ -860,6 +867,8 @@ public sealed partial class MainWindow : Window
 
     private void OnWorkspacePressed(object? sender, PointerPressedEventArgs e)
     {
+        // La rueda pulsada es de WheelPan, y no confirma lo que se escribe. Se mira aquí porque este aviso llega antes que el suyo.
+        if (e.GetCurrentPoint(_scroll).Properties.IsMiddleButtonPressed) return;
         if ((_tool == Tool.Hand || _spaceHand) && e.GetCurrentPoint(_scroll).Properties.IsLeftButtonPressed)
         {
             _panStart = e.GetPosition(_scroll);

@@ -232,7 +232,7 @@ public sealed partial class MainWindow
         bar.Children.Add(zoomIn);
         bar.Children.Add(afterZoom);
         var pointer = ToolToggle(Tool.Select, Icons.Pointer, "Seleccionar texto y objetos");
-        var hand = ToolToggle(Tool.Hand, Icons.Hand, "Mano: arrastra para moverte");
+        var hand = ToolToggle(Tool.Hand, Icons.Hand, "Mano: arrastra para moverte. Con otra herramienta, arrastra con la rueda pulsada");
         bar.Children.Add(pointer);
         bar.Children.Add(hand);
         bar.Children.Add(ToolToggle(Tool.EditText, Icons.EditText, "Editar el texto y las imágenes de la página", "Editar"));

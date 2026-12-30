@@ -40,6 +40,8 @@ public sealed record GuideChapter(string Title, string Icon, string Lead, IReadO
                 else if (line.StartsWith("@prueba ", StringComparison.Ordinal)) { string[] w = line[8..].Split(' '); (page, mode) = (int.Parse(w[0]), w[1]); }
                 else if (line.StartsWith("@imagen ", StringComparison.Ordinal)) { string[] w = line[8..].Split('|', 2, StringSplitOptions.TrimEntries); (image, about) = (w[0], w[1]); }
                 else if (line.StartsWith("> ", StringComparison.Ordinal)) tips.Add(line[2..]);
+                // La de la Store y la de Mac no llevan impresora.
+                else if (line.StartsWith("@impresora ", StringComparison.Ordinal)) { if (CalioPdf.App.Windows.VirtualPrinter.Available) tips.Add(line[11..]); }
                 else if (char.IsAsciiDigit(line[0]) && line.IndexOf(". ", StringComparison.Ordinal) is > 0 and < 3 and int dot) steps.Add(line[(dot + 2)..]);
                 else lead = line;
             }

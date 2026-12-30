@@ -45,6 +45,49 @@ public sealed partial class MainWindow
         await Settle(100);
     }
 
+    /// <summary>wheelpan &lt;pág|otro&gt; x,y x,y…: arrastra con la rueda pulsada, y mira que la página se haya movido lo mismo. wheelturn &lt;pág&gt; x,y &lt;pasos&gt; [Ctrl|Shift]:
+    /// gira la rueda; con Ctrl, mira que lo que había bajo el puntero siga debajo; con Shift, que se haya movido a los lados.</summary>
+    private async Task WheelAsync(bool pan, PageView page, string[] words, Action<string> log)
+    {
+        // Los puntos de la ventana se fijan al empezar: la página se mueve, el ratón no la sigue.
+        Point origin = page.TranslatePoint(default, this)!.Value;
+        double scale = page.Scale;
+        Point At(string p) => origin + ParsePoint(p) * scale;
+        ScrollViewer scroll = page.FindAncestorOfType<ScrollViewer>()!;
+        Vector before = scroll.Offset;
+        ulong time = (ulong)Environment.TickCount64;
+        if (pan)
+        {
+            var held = new PointerPointProperties(RawInputModifiers.MiddleMouseButton, PointerUpdateKind.MiddleButtonPressed);
+            page.RaiseEvent(new PointerPressedEventArgs(page, _testPointer, this, At(words[0]), time, held, KeyModifiers.None));
+            foreach (string to in words[1..])
+            {
+                page.RaiseEvent(new PointerEventArgs(PointerMovedEvent, page, _testPointer, this, At(to), time += 10, new PointerPointProperties(RawInputModifiers.MiddleMouseButton, PointerUpdateKind.Other), KeyModifiers.None));
+                await Settle(40);
+            }
+            page.RaiseEvent(new PointerReleasedEventArgs(page, _testPointer, this, At(words[^1]), time + 10, new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.MiddleButtonReleased), KeyModifiers.None, MouseButton.Middle));
+            // Ya soltada, el ratón no arrastra nada.
+            page.RaiseEvent(new PointerEventArgs(PointerMovedEvent, page, _testPointer, this, At(words[0]), time + 20, PointerPointProperties.None, KeyModifiers.None));
+            await Settle(100);
+            Vector moved = scroll.Offset - before, wanted = At(words[0]) - At(words[^1]);
+            log($"  {(Math.Abs(moved.X - wanted.X) < 1 && Math.Abs(moved.Y - wanted.Y) < 1 && _testPointer.Captured is null ? "bien" : "FALLO")}, se ha movido {moved.X:0},{moved.Y:0} y el ratón {wanted.X:0},{wanted.Y:0}");
+            return;
+        }
+        KeyModifiers keys = words.Length > 2 ? Enum.Parse<KeyModifiers>(words[2] == "Ctrl" ? "Control" : words[2]) : KeyModifiers.None;
+        page.RaiseEvent(new PointerWheelEventArgs(page, _testPointer, this, At(words[0]), time, PointerPointProperties.None, Keyboard.Swap(keys), new Vector(0, double.Parse(words[1], CultureInfo.InvariantCulture))));
+        await Settle(500);
+        if (keys == KeyModifiers.Control)
+        {
+            Point now = page.TranslatePoint(ParsePoint(words[0]) * page.Scale, this)!.Value;
+            log($"  {(page.Scale != scale && Point.Distance(now, At(words[0])) < 1.5 ? "bien" : "FALLO")}, de {scale:0.00} a {page.Scale:0.00}, y lo de debajo del puntero se ha ido {Point.Distance(now, At(words[0])):0.0}");
+        }
+        else
+        {
+            Vector moved = scroll.Offset - before;
+            log($"  {((keys == KeyModifiers.Shift ? moved.X != 0 && moved.Y == 0 : moved.X == 0 && moved.Y != 0) ? "bien" : "FALLO")}, se ha movido {moved.X:0},{moved.Y:0}");
+        }
+    }
+
     private static Point ParsePoint(string text)
     {
         double[] v = text.Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray();
@@ -72,6 +115,24 @@ public sealed partial class MainWindow
                 await MouseAsync(_pages[int.Parse(words[0]) - 1], words.Skip(1).Select(ParsePoint).ToList(), command == "dblclick" ? 2 : 1,
                     command == "shiftmouse" ? KeyModifiers.Shift : command == "ctrlmouse" ? KeyModifiers.Control : KeyModifiers.None, command == "rightclick");
                 log($"  {_status.Text}");
+                return true;
+            case "realpan":
+            {
+                // realpan <pág> x,y x,y: lo mismo que wheelpan, con el ratón del sistema (xdotool). Solo en Linux.
+                if (!OperatingSystem.IsLinux()) return true;
+                PageView on = _pages[int.Parse(words[0]) - 1];
+                PixelPoint[] to = [.. words[1..].Select(w => on.PointToScreen(ParsePoint(w) * on.Scale))];
+                Vector was = _scroll.Offset;
+                string Go(PixelPoint p) => $"mousemove {p.X} {p.Y} sleep 0.1 ";
+                PixelPoint half = new((to[0].X + to[1].X) / 2, (to[0].Y + to[1].Y) / 2);
+                using (var mouse = System.Diagnostics.Process.Start("xdotool", Go(to[0]) + "mousedown 2 sleep 0.1 " + Go(half) + Go(to[1]) + "mouseup 2 sleep 0.1 " + Go(to[0]))) await mouse.WaitForExitAsync();
+                await Settle(500);
+                Vector went = (_scroll.Offset - was) * RenderScaling;
+                log($"  {(Math.Abs(went.X - (to[0].X - to[1].X)) < 2 && Math.Abs(went.Y - (to[0].Y - to[1].Y)) < 2 ? "bien" : "FALLO")}, con el ratón de verdad: {went.X:0},{went.Y:0} píxeles, y el ratón {to[0].X - to[1].X},{to[0].Y - to[1].Y}");
+                return true;
+            }
+            case "wheelpan" or "wheelturn":
+                await WheelAsync(command == "wheelpan", words[0] == "otro" ? _second!.PageAt(0) : _pages[int.Parse(words[0]) - 1], words[1..], log);
                 return true;
             case "dragkey":
             {

@@ -49,6 +49,7 @@ internal sealed class SecondView : DockPanel
         _scroll = new ScrollViewer { Content = _panel, Background = Paleta.Workspace, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = true };
         Children.Add(head);
         Children.Add(_scroll);
+        _ = new WheelPan(_scroll, moving => { foreach (PageView page in _pages) page.Cursor = new Cursor(moving ? StandardCursorType.Hand : StandardCursorType.Ibeam); });
         _scroll.ScrollChanged += (_, _) => { Render(); Scrolled?.Invoke(); };
         _scroll.SizeChanged += (_, _) => { if (_fit) Zoom(null); Render(); };
         _scroll.AddHandler(PointerWheelChangedEvent, (_, e) => { if ((e.Held() & KeyModifiers.Control) == 0) return; e.Handled = true; Zoom(_zoom * (e.Delta.Y > 0 ? 1.15 : 1 / 1.15)); }, RoutingStrategies.Tunnel);

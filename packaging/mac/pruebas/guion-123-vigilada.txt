@@ -8,8 +8,9 @@ put /workspace/bench-out/varios/programa-otono.pdf|/tmp/vigilada/entrada/nuevo.p
 put /workspace/bench-out/varios/correo.eml|/tmp/vigilada/entrada/correo.eml
 put /workspace/bench-out/varios/con-clave.pdf|/tmp/vigilada/entrada/clave.pdf
 wait 9000
-watched
 files /tmp/vigilada/hecho|correo.pdf 1, nuevo.pdf 1
+wait 1000
+watched
 # No se repite: ni al seguir mirando ni al volver a empezar
 watch /tmp/vigilada/entrada|/tmp/vigilada/hecho|comprimir|sí
 wait 6000

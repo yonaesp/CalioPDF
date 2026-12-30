@@ -1,0 +1,46 @@
+# Moverse con la rueda pulsada, con cualquier herramienta, y zoom con Ctrl y la rueda hacia el puntero
+open /workspace/bench-out/cuadrantes.pdf
+zoom 300
+wait 900
+tool select
+# No se pierde lo seleccionado
+mouse 1 62,66 70,66 82,66
+selis Una
+wheelpan 1 100,110 90,95 60,60
+selis Una
+wheelpan 1 80,80 95,95 100,100
+toolis Select
+# Ni se cierra lo que se está escribiendo
+tool edit
+clicktext 1 Una frase
+replace Una => Otra
+wheelpan 1 200,120 170,110 150,105
+replace Otra => Nueva
+expect Editando
+key Escape
+# Lo mismo con el ratón del sistema, también con un texto a medias
+realpan 1 150,110 120,95
+clicktext 1 Una frase
+replace Una => Otra
+realpan 1 200,120 160,90
+replace Otra => Nueva
+expect Editando
+key Escape
+# Girar la rueda: arriba y abajo, a los lados con Mayúsculas y zoom con Ctrl
+wheelturn 1 150,200 -1
+wheelturn 1 150,200 -1 Shift
+wheelturn 1 150,200 1 Ctrl
+wheelturn 1 150,200 -1 Ctrl
+wheelturn 1 120,170 1 Ctrl
+# Con la mano sigue igual
+tool hand
+wheelpan 1 180,220 150,200
+toolis Hand
+# Y en el documento de al lado
+keeptabs
+opentab /workspace/bench-out/varios/dos-b.pdf
+opentab /workspace/bench-out/varios/dos-a.pdf
+second 1
+second junto no
+wheelpan otro 200,300 200,280 200,240
+quit

@@ -106,6 +106,7 @@ Si lo haces todos los meses, que lo haga el programa.
 2. Elige los pasos: numerar, poner una marca de agua, comprimir…
 3. Añade los ficheros y ponle un nombre para repetirlo otro día.
 > **Archivo › Carpeta vigilada**: lo que dejes en una carpeta sale convertido, reconocido o comprimido en otra, sin pedirlo.
+@impresora **Ayuda › Impresora «Calio PDF»** la añade a Windows: lo que imprimas desde otro programa se abre aquí como PDF, o se guarda solo en la carpeta que elijas.
 > **Edición › Buscar en varios PDF** ([[Ctrl+Mayús+F]]) busca un texto en toda una carpeta, y la lista se guarda para Excel. En el buscador, «?» vale por una letra y «*» por varias.
 > **Rellenar uno por fila** hace un documento por cada línea de una hoja de cálculo: cartas, diplomas, certificados.
 
@@ -115,7 +116,7 @@ Si lo haces todos los meses, que lo haga el programa.
 Lo pequeño que se usa cien veces al día.
 1. [[Alt+←]] vuelve a la vista de antes, tras un enlace, un salto o un zoom.
 2. [[Z]] y arrastra: esa zona llena la ventana.
-3. Mantén [[Espacio]] y arrastra para moverte sin cambiar de herramienta.
+3. Arrastra con la rueda del ratón pulsada para moverte por la página, con cualquier herramienta. Sin rueda, mantén [[Espacio]] y arrastra.
 > [[G]] copia una zona como imagen, lista para pegar en un correo, o su texto, también si es un escaneo.
 > ¿Siempre los mismos documentos? En **Edición › Preferencias**, «Volver a abrir lo de la última vez» los pone al arrancar, por la página donde estabas.
 > **Ver › Dos documentos a la vez** pone otro PDF al lado y los mueve juntos; el eslabón los suelta. Un clic en el otro, y es ese el que editas.

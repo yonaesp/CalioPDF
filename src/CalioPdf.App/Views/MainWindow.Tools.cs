@@ -352,13 +352,15 @@ public sealed partial class MainWindow
             case "put": { string[] w = arg.Split('|'); Directory.CreateDirectory(Path.GetDirectoryName(w[1])!); File.Copy(w[0], w[1], true); return true; }
             case "files":
             {
-                // files <carpeta>|<lo que tiene que haber: «a.pdf 3, b.pdf 1», con sus páginas>
+                // files <carpeta>|<lo que tiene que haber: «a.pdf 3, b.pdf 1», con sus páginas>. Lo espera hasta 30 s: en un Mac, el correo tarda 5.
                 string[] w = arg.Split('|');
-                string there = !Directory.Exists(w[0]) ? "no está" : string.Join(", ", Directory.GetFiles(w[0]).Order(StringComparer.Ordinal).Select(f =>
+                string There() => !Directory.Exists(w[0]) ? "no está" : string.Join(", ", Directory.GetFiles(w[0]).Order(StringComparer.Ordinal).Select(f =>
                 {
                     try { using var d = CalioPdf.Core.Rendering.PdfiumDocument.Open(File.ReadAllBytes(f)); return $"{Path.GetFileName(f)} {d.PageCount}"; }
                     catch (Exception) { return Path.GetFileName(f); }
                 }));
+                string there = There();
+                for (int i = 0; i < 60 && there != w[1].Trim(); i++) { await Settle(500); there = There(); }
                 log(there == w[1].Trim() ? $"  bien, en la carpeta: {there}" : $"  FALLO en la carpeta hay: {there}");
                 return true;
             }
