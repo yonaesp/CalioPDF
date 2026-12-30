@@ -131,7 +131,7 @@ public sealed partial class MainWindow
             if (o.Spec is { IsLine: true, Strokes: [{ Length: >= 4 } s, ..] })
                 return [new(r.X + s[0] * r.Width, r.Y + s[1] * r.Height), new(r.X + s[2] * r.Width, r.Y + s[3] * r.Height)];
             if (o.Spec is { Kind: OverlayKind.Text }) return [new(r.Left, r.Center.Y), new(r.Right, r.Center.Y)];
-            if (o.Spec is { IsMarkup: true } or { Kind: OverlayKind.Note or OverlayKind.Callout or OverlayKind.Perimeter or OverlayKind.Area } || o.Spec is null && o.Subtype is not ("Stamp" or "Ink" or "Square" or "Circle")) return [];
+            if (o.Spec is { IsMarkup: true } or { Kind: OverlayKind.Note or OverlayKind.Callout or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle } || o.Spec is null && o.Subtype is not ("Stamp" or "Ink" or "Square" or "Circle")) return [];
         }
         return [r.TopLeft, new(r.Center.X, r.Top), r.TopRight, new(r.Right, r.Center.Y), r.BottomRight, new(r.Center.X, r.Bottom), r.BottomLeft, new(r.Left, r.Center.Y)];
     }
@@ -148,7 +148,7 @@ public sealed partial class MainWindow
                 if (quads.Any(q => page.FromUser(new(q[0], q[1], q[2], q[3])).Contains(point))) return item;
                 continue;
             }
-            if (item.Spec is { Kind: OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Ink or OverlayKind.PolyLine or OverlayKind.Perimeter or OverlayKind.Distance, Strokes: { } strokes }
+            if (item.Spec is { Kind: OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Ink or OverlayKind.PolyLine or OverlayKind.Perimeter or OverlayKind.Distance or OverlayKind.Angle, Strokes: { } strokes }
                 && !strokes.Any(s => NearStroke(s, r, point, 7 + item.Spec.Stroke * page.Scale / 2))) continue;
             if (item.Spec is { Kind: OverlayKind.Rectangle or OverlayKind.Ellipse, Fill: null } && r.Width > 30 && r.Height > 30
                 && r.Deflate(8 + item.Spec.Stroke * page.Scale).Contains(point) && !ReferenceEquals(item, _picked?.Overlay)) continue;
@@ -583,6 +583,7 @@ public sealed partial class MainWindow
             OverlayKind.Highlight or OverlayKind.Underline or OverlayKind.StrikeOut or OverlayKind.Squiggly => "Arrastra sobre el texto que quieras marcar. Esc para terminar.",
             OverlayKind.Ink => "Dibuja con el ratón. Esc para terminar.",
             OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Perimeter or OverlayKind.Area => "Un clic en cada punto; doble clic para acabar. Retroceso quita el último.",
+            OverlayKind.Angle => T("Tres clics: en un lado, en el vértice y en el otro lado. Retroceso quita el último."),
             OverlayKind.Cloud => "Arrastra alrededor de lo que quieras rodear.",
             OverlayKind.Callout => "Arrastra desde lo que quieras señalar hasta donde vaya el texto.",
             OverlayKind.Distance => "Arrastra de un punto al otro. Con Mayúsculas sale recta.",

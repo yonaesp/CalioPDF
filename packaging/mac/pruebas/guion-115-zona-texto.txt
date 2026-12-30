@@ -1,0 +1,49 @@
+# Copiar el texto de una zona: el de la página y el que se lee en un escaneo (30-dic)
+open /workspace/bench-out/programa-otono.pdf
+zoom 100
+snapshot texto
+# Un párrafo entero, con sus renglones
+mouse 1 55,166 300,190 545,226
+expect Texto copiado: «Este otoño abrimos cuatro cursos
+clipboard texto Este otoño abrimos cuatro cursos de grupo reducido
+clipboard texto barro, los|esmaltes y las dos
+# Solo dos palabras del título: ni las de al lado ni las de abajo
+mouse 1 164,66 200,80 264,97
+clipboard texto de otoño
+expect «de otoño»
+# Donde no hay nada
+mouse 1 5,5 15,15 30,30
+expect no hay texto que copiar
+# Con la página girada, lo que se ve dentro
+key Escape
+tool organize
+select 1
+rotate right
+tool select
+wait 900
+snapshot texto
+mouse 1 615,54 640,300 677,546
+clipboard texto Este otoño abrimos cuatro cursos de grupo reducido
+realshot /workspace/bench-out/app/zona-texto-girada.png
+key Escape
+undo
+# De la imagen de un escaneo
+open /workspace/bench-out/escaneo.pdf
+zoom 100
+snapshot texto
+realshot /workspace/bench-out/app/zona-texto-escaneo.png
+mouse 1 55,60 300,80 545,105
+expect Texto leído de la imagen
+clipboard texto cerámica
+clipboard texto Programa de otoño del taller
+# Un renglón, cortando por la mitad los de arriba y abajo
+mouse 1 55,170 300,176 545,184
+clipboard texto Este otoño abrimos cuatro
+# La imagen sigue siendo lo de siempre
+snapshot
+mouse 1 100,300 150,325 200,350
+expect Zona copiada como imagen (27
+clipboard imagen
+key Escape
+dirtyis False
+quit

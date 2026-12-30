@@ -14,6 +14,13 @@
          El framework ya viene así. Necesita el paquete crossgen2 del host, que se baja al restaurar (con red). -->
     <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
+  <!-- A código máquina (NativeAOT), con -p:Nativo=1: solo se puede en el sistema para el que se compila. -->
+  <PropertyGroup Condition="'$(Nativo)' == '1'">
+    <PublishAot>true</PublishAot>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <StripSymbols>true</StripSymbols>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <SelfContained>true</SelfContained>
     <DebugType>none</DebugType>
@@ -43,6 +50,7 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="CalioPdf.Core" />
+    <Using Include="CalioPdf.Core.Texts" Static="true" />
     <ProjectReference Include="../CalioPdf.Core/CalioPdf.Core.csproj" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />

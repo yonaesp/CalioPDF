@@ -41,6 +41,24 @@ public sealed class PageText(IReadOnlyList<PageLetter> letters)
         return string.Concat(Letters.Skip(from).Take(to - from + 1).Select(l => l.Text)).Replace("\r\n", "\n").Replace('\r', '\n');
     }
 
+    /// <summary>El texto de una zona, en orden de lectura: las letras con el centro dentro.</summary>
+    public string Copy(PdfContentBounds area)
+    {
+        var sb = new StringBuilder();
+        // Lo que separa dos letras de dentro: un salto, si entre medias acaba el renglón; si no, un espacio.
+        bool line = false, space = false;
+        foreach (PageLetter l in Letters)
+        {
+            if (l.Text.AsSpan().ContainsAny('\r', '\n')) { line = true; continue; }
+            double x = (l.Left + l.Right) / 2, y = (l.Bottom + l.Top) / 2;
+            if (string.IsNullOrWhiteSpace(l.Text) || !l.HasBox || x < area.Left || x > area.Right || y < area.Bottom || y > area.Top) { space = true; continue; }
+            if (sb.Length > 0 && (line || space)) sb.Append(line ? '\n' : ' ');
+            line = space = false;
+            sb.Append(l.Text);
+        }
+        return sb.ToString();
+    }
+
     public (int From, int To) WordAt(int index)
     {
         if (index < 0 || index >= Letters.Count) return (index, index);

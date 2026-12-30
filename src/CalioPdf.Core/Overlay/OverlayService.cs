@@ -309,7 +309,7 @@ public sealed partial class OverlayService(FontResolver fonts)
             case OverlayKind.Note:
                 // Que no se gire ni crezca con el zoom, como las notas de Acrobat.
                 return With(d, ("Subtype", N("Text")), ("Name", N("Comment")), ("C", color), ("F", new PdfInteger(4 | 8 | 16)));
-            case OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud or OverlayKind.Callout or OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area:
+            case OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud or OverlayKind.Callout or OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle:
                 return DescribeShape(d, spec, color, fill, border, At);
             default:
                 return With(d, ("Name", N(spec.Kind == OverlayKind.Signature ? "Firma" : "Image")));
@@ -368,7 +368,7 @@ public sealed partial class OverlayService(FontResolver fonts)
             case OverlayKind.Squiggly:
                 foreach (double[] q in spec.Quads ?? []) DrawSquiggle(c, q[0] - box.Left, q[2] - box.Left, q[1] - box.Bottom, q[3] - q[1], Math.Clamp(MostWaves / spec.Quads!.Length, 1, 3000));
                 break;
-            case OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud or OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area:
+            case OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud or OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle:
                 DrawShape(c, spec, w, h);
                 break;
             case OverlayKind.Callout: DrawCallout(c, spec, w, h, color); break;

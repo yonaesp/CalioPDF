@@ -1,0 +1,47 @@
+# Medir ángulos (30-dic)
+open /workspace/bench-out/programa-otono.pdf
+zoom 100
+place Angle
+expect Tres clics
+mouse 1 330,120
+expect vértice
+mouse 1 430,120
+mouse 1 430,30
+expect Ángulo: 90,0°
+place Angle
+mouse 1 60,560
+mouse 1 160,560
+mouse 1 230,490
+expect Ángulo: 135,0°
+# Llano: los tres en línea
+place Angle
+mouse 1 300,560
+mouse 1 400,560
+mouse 1 500,560
+expect Ángulo: 180,0°
+# Retroceso quita el último
+place Angle
+mouse 1 60,700
+mouse 1 90,640
+key Back
+mouse 1 160,700
+mouse 1 160,640
+expect Ángulo: 90,0°
+key Escape
+items
+realshot /workspace/bench-out/app/angulos.png
+save /workspace/bench-out/app/angulos.pdf
+open /workspace/bench-out/app/angulos.pdf
+items
+picks 1 1
+realshot /workspace/bench-out/app/angulos-abierto.png
+key Delete
+wait 900
+items
+# A otro programa y de vuelta, en XFDF
+exportcomments /workspace/bench-out/app/angulos.xfdf
+open /workspace/bench-out/programa-otono.pdf
+importcomments /workspace/bench-out/app/angulos.xfdf
+wait 900
+items
+quit

@@ -20,7 +20,7 @@ Para mover, borrar o alinear un montón de cosas de una vez.
 3. Con [[Mayús]], suma a lo que ya tenías. [[Mayús+Clic]] pone o quita uno.
 4. Arrástralos juntos, muévelos con las flechas o bórralos con [[Supr]].
 > A la derecha salen los botones para alinear, repartir e igualar medidas. Un solo [[Ctrl+Z]] lo deshace todo.
-> ¿Vienes de AutoCAD? En **Edición › Preferencias** ([[Ctrl+K]]) puedes hacer que mande la dirección del marco.
+> ¿Prefieres que mande la dirección, como en AutoCAD? En **Edición › Preferencias** ([[Ctrl+K]]), marca «Elegir con el marco como en AutoCAD». Hacia la derecha, el marco coge solo los textos que quedan enteros dentro. Hacia la izquierda, todo lo que toca: textos, recuadros, líneas e imágenes.
 
 # Recuadros, líneas e imágenes de la página
 @icono Rectangle
@@ -77,7 +77,7 @@ Selecciona un texto con el ratón y sale una barra al lado con lo que se suele h
 3. Los comentarios se responden y se marcan como resueltos en el panel de la derecha.
 > [[U]] resalta; [[Mayús+U]] pasa a subrayar y a tachar.
 > **Copiar el formato** ([[Ctrl+Mayús+C]]) lleva el color y la letra de un añadido a otro.
-> En un plano, **Comentar › Medir una distancia**: pon antes la escala.
+> En un plano, **Comentar › Medir una distancia**: pon antes la escala. También mide perímetros, áreas y ángulos.
 
 # Páginas: ordenar, juntar y dividir
 @icono Pages
@@ -114,5 +114,5 @@ Lo pequeño que se usa cien veces al día.
 1. [[Alt+←]] vuelve a la vista de antes, tras un enlace, un salto o un zoom.
 2. [[Z]] y arrastra: esa zona llena la ventana.
 3. Mantén [[Espacio]] y arrastra para moverte sin cambiar de herramienta.
-> [[G]] copia una zona como imagen, lista para pegar en un correo.
+> [[G]] copia una zona como imagen, lista para pegar en un correo, o su texto, también si es un escaneo.
 > En el menú **Ver** están las dos páginas, el modo noche, la lupa y leer en voz alta.

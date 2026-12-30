@@ -384,7 +384,7 @@ public sealed partial class MainWindow
             }
             case "turn": await TurnPickedAsync(Enum.Parse<Core.Pdf.ImageTurn>(arg)); await Settle(900); log($"  {_status.Text}"); return true;
             case "cropimage": await CropPickedAsync(); await Settle(300); return true;
-            case "snapshot": await SnapshotAsync(); await Settle(300); return true;
+            case "snapshot": await SnapshotAsync(arg == "texto"); await Settle(300); return true;
             case "order": await ReorderAsync(arg == "front"); await Settle(900); log($"  {_status.Text}"); return true;
             case "picks": Pick(_pages[int.Parse(words[0]) - 1], _items.Where(i => i.PageIndex == int.Parse(words[0]) - 1).ElementAt(int.Parse(words[1]))); return true;
             case "textbar":
@@ -611,7 +611,13 @@ public sealed partial class MainWindow
             }
             case "clipboard":
             {
-                // clipboard imagen|pdf: lo que hay de verdad en el portapapeles.
+                // clipboard imagen|pdf|texto <lo que tiene que haber>: lo que hay de verdad en el portapapeles. «|» es un salto de línea.
+                if (arg.StartsWith("texto ", StringComparison.Ordinal))
+                {
+                    string text = (await Clipboard!.TryGetTextAsync() ?? "").Replace("\r\n", "\n").Replace('\n', '|');
+                    log(text.Contains(arg[6..], StringComparison.Ordinal) ? $"  bien, copiado «{text}»" : $"  FALLO en el portapapeles hay «{text}», y se esperaba «{arg[6..]}»");
+                    return true;
+                }
                 if (arg == "imagen")
                 {
                     using Bitmap? image = await Clipboard!.TryGetBitmapAsync();

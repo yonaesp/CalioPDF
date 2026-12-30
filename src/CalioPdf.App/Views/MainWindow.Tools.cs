@@ -52,6 +52,7 @@ public sealed partial class MainWindow
             Mine("Medir", "Distancia", Icons.Ruler, "Con la escala del plano", () => _ = PlaceAsync(OverlayKind.Distance), "medir cota"),
             Mine("Medir", "Perímetro", Icons.PolyLine, "La suma de varios tramos", () => _ = PlaceAsync(OverlayKind.Perimeter), "medir longitud"),
             Mine("Medir", "Área", Icons.Polygon, "La superficie de una zona", () => _ = PlaceAsync(OverlayKind.Area), "medir superficie"),
+            Mine("Medir", T("Ángulo"), Icons.Angle, T("Los grados entre dos lados"), () => _ = PlaceAsync(OverlayKind.Angle), "medir grados"),
             Mine("Medir", "Escala", Icons.Tools, "Cuánto es en realidad 1 cm del papel", () => _ = AskScaleAsync(), "plano 1:100"),
             Mine("Comentar", "Dibujar a mano", Icons.Ink, "Traza con el ratón o el lápiz", () => _ = PlaceAsync(OverlayKind.Ink), "lápiz garabato"),
             Mine("Documento", "Marcador nuevo", Icons.Bookmark, "Para volver a esta parte desde el panel izquierdo", () => _ = AddBookmarkAsync(), "índice favorito"),
@@ -362,6 +363,20 @@ public sealed partial class MainWindow
             case "exportcomments": await ExportCommentsAsync(arg); log($"  {_status.Text}"); return true;
             case "importcomments": await ImportCommentsAsync(arg); await Settle(500); log($"  {_status.Text}"); return true;
             case "night": SetNight(arg == "sí"); await Settle(900); return true;
+            case "com" when OperatingSystem.IsWindows():
+            {
+                // com <carpeta>: lo que sabe hacer Automation, con un servicio que hay en todos los Windows.
+                using Automation files = Automation.Create("Scripting.FileSystemObject")!;
+                string path = Path.Combine(arg, "com.txt");
+                Automation made = (Automation)files.Call("CreateTextFile", path, true, Automation.Missing.Value)!;
+                made.Call("Write", "ñ€ 1");
+                made.Call("Close");
+                object? size = files.Child("GetFolder", arg).Child("Files").Child("Item", "com.txt").Get("Size");
+                log(size is int and > 0 && files.Call("FileExists", path) is true ? $"  bien, COM: un fichero de {size} bytes" : $"  FALLO COM: tamaño {size}");
+                try { files.Call("GetFile", path + "-no"); log("  FALLO COM: no avisa de lo que falla"); }
+                catch (System.Runtime.InteropServices.COMException e) { log($"  bien, COM avisa: {e.HResult:X8} {e.Message}"); }
+                return true;
+            }
             case "speak": _spoken.Clear(); await ReadAloudAsync(); log($"  leído: {string.Join(" ¦ ", _spoken)}"); return true;
             case "rescue":
                 await SaveRescueAsync();

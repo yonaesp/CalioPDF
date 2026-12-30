@@ -228,14 +228,14 @@ public static class Programs
         cut = false;
         if (!OperatingSystem.IsWindows()) return null;
         string id = Word.Contains(ext) ? "Word.Application" : Excel.Contains(ext) ? "Excel.Application" : "PowerPoint.Application";
-        if (Type.GetTypeFromProgID(id) is not { } type) return null;
+        if (!Automation.Exists(id)) return null;
         string folder = Brand.NewTempFolder(), made = Path.Combine(folder, "hecho.pdf"), program = id[0] switch { 'W' => "WINWORD", 'E' => "EXCEL", _ => "POWERPNT" };
         try { path = Quiet(path, folder, out cut) ?? path; Turn.Wait(cancel); }
         catch { Clean(folder); throw; }
         HashSet<int> before = Running(program);
         Exception? failed = null;
         // Office pide un hilo de los de ventana (STA).
-        var thread = new Thread(() => { try { Work(type, id, path, made); } catch (Exception ex) { failed = ex; } });
+        var thread = new Thread(() => { try { Work(id, path, made); } catch (Exception ex) { failed = ex; } });
         thread.SetApartmentState(ApartmentState.STA);
         thread.IsBackground = true;
         thread.Start();
@@ -256,50 +256,47 @@ public static class Programs
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static void Work(Type type, string id, string path, string made)
+    private static void Work(string id, string path, string made)
     {
-        object app = Activator.CreateInstance(type) ?? throw new NotSupportedException("Office no arranca.");
+        using Automation app = Automation.Create(id) ?? throw new NotSupportedException("Office no arranca.");
         bool power = id == "PowerPoint.Application";
         object? links = null;
         try
         {
             // Las macros del documento no se ejecutan (3 = desactivadas a la fuerza). Si no se puede asegurar, no se abre.
-            Set(app, "AutomationSecurity", 3);
-            if (System.Convert.ToInt32(Get(app, "AutomationSecurity")) != 3) throw new NotSupportedException("no deja desactivar las macros.");
+            app.Set("AutomationSecurity", 3);
+            if (app.Get("AutomationSecurity") is not 3) throw new NotSupportedException("no deja desactivar las macros.");
             if (id == "Word.Application")
             {
-                Set(app, "Visible", false);
-                Set(app, "DisplayAlerts", 0);
+                app.Set("Visible", false);
+                app.Set("DisplayAlerts", 0);
                 // Es un ajuste del Word del usuario, que lo guarda al salir: se le devuelve como estaba.
-                Try(() => { object kept = Get(Get(app, "Options"), "UpdateLinksAtOpen"); Set(Get(app, "Options"), "UpdateLinksAtOpen", false); links = kept; });
+                Try(() => { object? kept = app.Child("Options").Get("UpdateLinksAtOpen"); app.Child("Options").Set("UpdateLinksAtOpen", false); links = kept; });
                 // Con una contraseña cualquiera, uno protegido falla en vez de quedarse preguntando en una ventana que no se ve.
-                object doc = Call(Get(app, "Documents"), "Open", path, false, true, false, "?")!;
-                try { Call(doc, "ExportAsFixedFormat", made, 17); } finally { Try(() => Call(doc, "Close", 0)); }
+                Automation doc = Opened(app.Child("Documents").Call("Open", path, false, true, false, "?"));
+                try { doc.Call("ExportAsFixedFormat", made, 17); } finally { Try(() => doc.Call("Close", 0)); }
             }
             else if (!power)
             {
-                Set(app, "DisplayAlerts", false);
-                object book = Call(Get(app, "Workbooks"), "Open", path, 0, true, Type.Missing, "?")!;
-                try { Call(book, "ExportAsFixedFormat", 0, made); } finally { Try(() => Call(book, "Close", false)); }
+                app.Set("DisplayAlerts", false);
+                Automation book = Opened(app.Child("Workbooks").Call("Open", path, 0, true, Automation.Missing.Value, "?"));
+                try { book.Call("ExportAsFixedFormat", 0, made); } finally { Try(() => book.Call("Close", false)); }
             }
             else
             {
-                object show = Call(Get(app, "Presentations"), "Open", path, -1, 0, 0)!;
-                try { Call(show, "SaveAs", made, 32); } finally { Try(() => Call(show, "Close")); }
+                Automation show = Opened(app.Child("Presentations").Call("Open", path, -1, 0, 0));
+                try { show.Call("SaveAs", made, 32); } finally { Try(() => show.Call("Close")); }
             }
         }
         finally
         {
-            if (links is not null) Try(() => Set(Get(app, "Options"), "UpdateLinksAtOpen", links));
+            if (links is not null) Try(() => app.Child("Options").Set("UpdateLinksAtOpen", links));
             // PowerPoint comparte su proceso: si el usuario tiene algo abierto, no se cierra.
-            if (!power || Get(Get(app, "Presentations"), "Count") is 0) Try(() => Call(app, "Quit"));
-            System.Runtime.InteropServices.Marshal.FinalReleaseComObject(app);
+            Try(() => { if (!power || app.Child("Presentations").Get("Count") is 0) app.Call("Quit"); });
         }
 
-        static object Get(object o, string name) => o.GetType().InvokeMember(name, BindingFlags.GetProperty, null, o, null)!;
-        static void Set(object o, string name, object value) => o.GetType().InvokeMember(name, BindingFlags.SetProperty, null, o, [value]);
-        static object? Call(object o, string name, params object[] args) => o.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, o, args);
-        static void Try(Action action) { try { action(); } catch (Exception ex) when (ex is TargetInvocationException or System.Runtime.InteropServices.COMException or MissingMemberException) { } }
+        static Automation Opened(object? made) => made as Automation ?? throw new NotSupportedException("no ha podido abrirlo.");
+        static void Try(Action action) { try { action(); } catch (System.Runtime.InteropServices.COMException) { } }
     }
 
     private static string? LibreOffice() => OperatingSystem.IsWindows()

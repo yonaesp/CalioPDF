@@ -60,11 +60,9 @@ public sealed class Preferences
     /// <summary>Las fuentes añadidas desde un fichero, sin instalarlas en Windows.</summary>
     public static string FontsFolder => Path.Combine(Folder, "fuentes");
 
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
-
     public static Preferences Load()
     {
-        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FilePath), Options) ?? new() : new(); }
+        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize(File.ReadAllText(FilePath), AppJson.Default.Preferences) ?? new() : new(); }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
     }
 
@@ -73,7 +71,7 @@ public sealed class Preferences
         try
         {
             Directory.CreateDirectory(Folder);
-            File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(this, Options));
+            File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(this, AppJson.Default.Preferences));
             File.Move(FilePath + ".tmp", FilePath, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { CrashLog.Write(e); }
@@ -85,7 +83,7 @@ public sealed class Preferences
         var spec = new OverlaySpec { Kind = kind };
         return kind switch
         {
-            OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area => spec with { Color = "#C00000", Stroke = 1, Size = 9 },
+            OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle => spec with { Color = "#C00000", Stroke = 1, Size = 9 },
             OverlayKind.Callout => spec with { Color = "#C00000", Fill = "#FFFFFF", Stroke = 1, Size = 11 },
             OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud => spec with { Color = "#C00000", Stroke = 2 },
             OverlayKind.Ink => spec with { Color = "#1473E6", Stroke = 2 },

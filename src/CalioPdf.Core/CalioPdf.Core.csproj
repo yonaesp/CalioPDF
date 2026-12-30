@@ -5,6 +5,7 @@
     <RuntimeIdentifiers>win-x64;linux-x64;osx-arm64;osx-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="CalioPdf.Core.Texts" Static="true" />
     <PackageReference Include="KillerPdf.Engine" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="Markdig" />

@@ -46,7 +46,7 @@ public partial class MainWindow
         One(ToolKeys, Key.A, "Preparar un formulario", () => _ = PrepareFormAsync()),
         Up(ToolKeys, Key.Y, "Tachar datos", () => _ = RedactZonesAsync()),
         One(ToolKeys, Key.Z, "Ampliar la zona que marques", () => _ = ZoomZoneAsync()),
-        One(ToolKeys, Key.G, "Instantánea: copiar una zona como imagen", () => _ = SnapshotAsync()),
+        One(ToolKeys, Key.G, "Instantánea: copiar una zona como imagen o como texto", () => _ = SnapshotAsync()),
         new(ToolKeys, "Esc", "Dejar lo que se estaba haciendo"),
 
         new(PickKeys, "Arrastrar", "En «Editar», coge los textos que toca el marco"),

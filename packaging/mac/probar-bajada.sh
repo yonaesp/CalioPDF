@@ -15,6 +15,6 @@ spctl --assess --type execute -vv "$A" 2>&1 | sed 's/^/    /' | tee "$S/spctl.tx
 open "$A" > "$S/open.txt" 2>&1 & O=$!; sleep 10; screencapture -x "$S/bajada.png"
 # El proceso ya existe mientras el Mac pregunta: lo que dice si se ha abierto es que tenga ventana.
 swift packaging/mac/ventanas.swift "$S" | tee "$S/ventanas.txt"
-if grep -q "ventana de «$APPNAME»" "$S/ventanas.txt"; then echo "bien    se abre sin pedir permiso (en esta máquina)"; else echo "bien    el Mac la para y pide permiso: mirar ventana-*.png"; fi
+if grep -q "ventana de «${APPNAME}»" "$S/ventanas.txt"; then echo "bien    se abre sin pedir permiso (en esta máquina)"; else echo "bien    el Mac la para y pide permiso: mirar ventana-*.png"; fi
 pkill -x "$APPID"
 pkill -x CoreServicesUIAgent; kill $O 2> /dev/null; cat "$S/open.txt"; exit $F

@@ -81,6 +81,7 @@ internal sealed class FontEmbedder(PdfDocument document, FontResolver fonts)
     }
 
     /// <summary>Symbol y ZapfDingbats, las dos de símbolos que cualquier lector tenía que traer: van con el programa libre que lleva el motor.</summary>
+    [System.Diagnostics.CodeAnalysis.DynamicDependency(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicFields, "KillerPdf.Engine.Fonts.PdfStandardSymbolFonts", "KillerPdf.Engine")]
     private PdfDictionary? Standard(PdfDictionary font, PdfIncrementalUpdateBuilder update)
     {
         string name = (Get(document, font, "BaseFont") as PdfName)?.ValueAsLatin1() ?? "";

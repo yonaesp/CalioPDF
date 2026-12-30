@@ -24,6 +24,7 @@ public sealed partial class OverlayService
     public static string MeasureLabel(OverlayKind kind, IReadOnlyList<(double X, double Y)> points, MeasureScale scale)
     {
         double total = 0;
+        if (kind == OverlayKind.Angle) return points.Count < 3 ? "" : Opening(points).ToString("N1", Spanish) + "°";
         if (kind == OverlayKind.Area)
         {
             for (int i = 0; i < points.Count; i++)
@@ -36,6 +37,24 @@ public sealed partial class OverlayService
         else
             for (int i = 1; i < points.Count; i++) total += Math.Sqrt(Math.Pow(points[i].X - points[i - 1].X, 2) + Math.Pow(points[i].Y - points[i - 1].Y, 2)) * scale.PerPoint;
         return total.ToString("N" + scale.Decimals, Spanish) + " " + scale.Unit + (kind == OverlayKind.Area ? "²" : "");
+    }
+
+    /// <summary>Un ángulo son tres puntos: un lado, el vértice y el otro lado. En grados, de 0 a 180.</summary>
+    private static double Opening(IReadOnlyList<(double X, double Y)> p)
+    {
+        double ax = p[0].X - p[1].X, ay = p[0].Y - p[1].Y, bx = p[2].X - p[1].X, by = p[2].Y - p[1].Y;
+        return Math.Abs(Math.Atan2(ax * by - ay * bx, ax * bx + ay * by)) * 180 / Math.PI;
+    }
+
+    /// <summary>El radio del arco de un ángulo y el centro de su rótulo, que va por dentro, en la mitad. Todo en puntos.</summary>
+    public static (double Radius, double X, double Y) AngleLabel(IReadOnlyList<(double X, double Y)> p, double width, double height)
+    {
+        double ax = p[0].X - p[1].X, ay = p[0].Y - p[1].Y, bx = p[2].X - p[1].X, by = p[2].Y - p[1].Y, a = Math.Max(1e-6, Math.Sqrt(ax * ax + ay * ay)), b = Math.Max(1e-6, Math.Sqrt(bx * bx + by * by));
+        double radius = Math.Min(20, Math.Min(a, b) * 0.45), x = ax / a + bx / b, y = ay / a + by / b, length = Math.Sqrt(x * x + y * y);
+        // Casi llano: no hay mitad, y se pone a un lado.
+        (x, y) = length < 1e-3 ? (-ay / a, ax / a) : (x / length, y / length);
+        double away = radius + 3 + Math.Abs(x) * width / 2 + Math.Abs(y) * height / 2;
+        return (radius, p[1].X + x * away, p[1].Y + y * away);
     }
 
     /// <summary>El diccionario con la escala, para que Acrobat siga midiendo igual.</summary>
@@ -54,13 +73,15 @@ public sealed partial class OverlayService
         double[] Points(double[] s) => [.. Enumerable.Range(0, s.Length / 2).SelectMany(i => { var (x, y) = at(s[2 * i], s[2 * i + 1]); return new[] { x, y }; })];
         double[] points = Points(spec.Strokes?.FirstOrDefault() ?? []);
         PdfDictionary basic = With(d, ("Name", null), ("C", color), ("BS", border));
-        PdfDictionary? measure = spec.IsMeasure ? MeasureDictionary(spec.Scale ?? MeasureScale.Paper) : null;
+        PdfDictionary? measure = spec.IsMeasure && spec.Kind != OverlayKind.Angle ? MeasureDictionary(spec.Scale ?? MeasureScale.Paper) : null;
         switch (spec.Kind)
         {
             case OverlayKind.Distance:
                 return With(basic, ("Subtype", N("Line")), ("L", Numbers(points)), ("LE", new PdfArray([N("Butt"), N("Butt")])), ("IT", N("LineDimension")), ("Measure", measure), ("Cap", new PdfBoolean(true)));
             case OverlayKind.PolyLine or OverlayKind.Perimeter:
                 return With(basic, ("Subtype", N("PolyLine")), ("Vertices", Numbers(points)), ("IT", spec.IsMeasure ? N("PolyLineDimension") : null), ("Measure", measure));
+            // La norma no tiene ángulos: para otros programas es una línea quebrada, con los grados dibujados y en su texto.
+            case OverlayKind.Angle: return With(basic, ("Subtype", N("PolyLine")), ("Vertices", Numbers(points)), ("IT", N("PolyLineAngle")));
             case OverlayKind.Callout:
                 PdfRgbColor c = Rgb(spec.Color);
                 double[] f = spec.Frame ?? [0, 0, 1, 1];
@@ -109,6 +130,17 @@ public sealed partial class OverlayService
             double angle = Math.Atan2(p[1].Y - p[0].Y, p[1].X - p[0].X) + Math.PI / 2, half = Math.Max(3, spec.Stroke * 2.5);
             foreach (var (x, y) in p.Take(2)) c.MoveTo(x - Math.Cos(angle) * half, y - Math.Sin(angle) * half).LineTo(x + Math.Cos(angle) * half, y + Math.Sin(angle) * half).Stroke();
         }
+        if (spec.Kind == OverlayKind.Angle && p.Count >= 3)
+        {
+            double from = Math.Atan2(p[0].Y - p[1].Y, p[0].X - p[1].X), turn = Math.IEEERemainder(Math.Atan2(p[2].Y - p[1].Y, p[2].X - p[1].X) - from, 2 * Math.PI), radius = AngleLabel(p, 0, 0).Radius;
+            const int Steps = 24;
+            for (int i = 0; i <= Steps; i++)
+            {
+                double at0 = from + turn * i / Steps, ax = p[1].X + Math.Cos(at0) * radius, ay = p[1].Y + Math.Sin(at0) * radius;
+                if (i == 0) c.MoveTo(ax, ay); else c.LineTo(ax, ay);
+            }
+            c.Stroke();
+        }
         if (!spec.IsMeasure || spec.Text.Length == 0) return;
         TrueTypeFont font = FontFor(spec);
         double size = spec.Size, width = Width(font, spec.Text, size) + 4, height = size * LineHeight;
@@ -116,6 +148,7 @@ public sealed partial class OverlayService
         {
             OverlayKind.Distance => (X: (p[0].X + p[1].X) / 2, Y: (p[0].Y + p[1].Y) / 2),
             OverlayKind.Area => (X: p.Average(q => q.X), Y: p.Average(q => q.Y)),
+            OverlayKind.Angle when p.Count >= 3 && AngleLabel(p, width, height) is var (_, x, y) => (X: x, Y: y),
             _ => p[^1]
         };
         double left = Math.Clamp(at.X - width / 2, 0, Math.Max(0, w - width)), bottom = Math.Clamp(at.Y - height / 2, 0, Math.Max(0, h - height));

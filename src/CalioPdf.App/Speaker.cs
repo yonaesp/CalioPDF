@@ -1,10 +1,10 @@
-using System.Globalization;
-using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 
 namespace CalioPdf.App;
 
 /// <summary>La voz de Windows (SAPI) o la del Mac, sin bibliotecas añadidas: viene con el sistema y no envía nada fuera.</summary>
-internal sealed class Speaker
+internal sealed class Speaker : IDisposable
 {
     private const int Async = 1, Purge = 2, NotXml = 16;
     private readonly object _voice;
@@ -18,23 +18,23 @@ internal sealed class Speaker
         if (!OperatingSystem.IsWindows()) return null;
         try
         {
-            if (Type.GetTypeFromProgID("SAPI.SpVoice") is not { } type || Activator.CreateInstance(type) is not { } voice) return null;
+            if (Automation.Create("SAPI.SpVoice") is not { } voice) return null;
             var speaker = new Speaker(voice);
             speaker.UseSpanish();
             return speaker;
         }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or TargetInvocationException or MissingMethodException or UnauthorizedAccessException) { return null; }
+        catch (COMException) { return null; }
     }
 
-    private static object? Call(object on, string name, BindingFlags how, params object[] args) => on.GetType().InvokeMember(name, how, null, on, args, CultureInfo.InvariantCulture);
-
     /// <summary>Si hay una voz en español, esa. C0A es español de España y 80A, de México.</summary>
+    [SupportedOSPlatform("windows")]
     private void UseSpanish()
     {
+        var voice = (Automation)_voice;
         foreach (string language in new[] { "C0A", "40A", "80A" })
         {
-            if (Call(_voice, "GetVoices", BindingFlags.InvokeMethod, "Language=" + language, "") is not { } voices || Call(voices, "Count", BindingFlags.GetProperty) is not int count || count == 0) continue;
-            if (Call(voices, "Item", BindingFlags.InvokeMethod, 0) is { } first) Call(_voice, "Voice", BindingFlags.PutRefDispProperty, first);
+            if (voice.Call("GetVoices", "Language=" + language, "") is not Automation voices || voices.Get("Count") is not int count || count == 0) continue;
+            if (voices.Call("Item", 0) is Automation first) voice.Set("Voice", first);
             return;
         }
     }
@@ -43,9 +43,13 @@ internal sealed class Speaker
     public void Speak(string text, int rate, CancellationToken cancel)
     {
         if (OperatingSystem.IsMacOS()) { Mac.MacServices.Speak((string)_voice, text, rate, cancel); return; }
-        Call(_voice, "Rate", BindingFlags.SetProperty, Math.Clamp(rate, -10, 10));
-        Call(_voice, "Speak", BindingFlags.InvokeMethod, text, Async | NotXml);
-        while (Call(_voice, "WaitUntilDone", BindingFlags.InvokeMethod, 100) is false)
-            if (cancel.IsCancellationRequested) { Call(_voice, "Speak", BindingFlags.InvokeMethod, "", Async | Purge); return; }
+        if (!OperatingSystem.IsWindows()) return;
+        var voice = (Automation)_voice;
+        voice.Set("Rate", Math.Clamp(rate, -10, 10));
+        voice.Call("Speak", text, Async | NotXml);
+        while (voice.Call("WaitUntilDone", 100) is false)
+            if (cancel.IsCancellationRequested) { voice.Call("Speak", "", Async | Purge); return; }
     }
+
+    public void Dispose() { if (OperatingSystem.IsWindows()) (_voice as Automation)?.Dispose(); }
 }

@@ -30,7 +30,7 @@ public sealed partial class MainWindow
         int least = _placing is OverlayKind.PolyLine or OverlayKind.Perimeter ? 2 : 3;
         bool closes = least == 3 && drawn.Points.Count > 3 && Point.Distance(drawn.Points[0], point) < 9;
         if (closes) drawn.Points.RemoveAt(drawn.Points.Count - 1);
-        if ((clicks >= 2 || closes) && drawn.Points.Count >= least) { _ = FinishVerticesAsync(); return; }
+        if ((clicks >= 2 || closes || _placing == OverlayKind.Angle) && drawn.Points.Count >= least) { _ = FinishVerticesAsync(); return; }
         ShowVertices();
     }
 
@@ -72,7 +72,8 @@ public sealed partial class MainWindow
             foreach (Point p in drawn.Points) c.DrawEllipse(Brushes.White, pen, p, 3, 3);
         };
         drawn.Page.Redraw();
-        if (spec.IsMeasure) SetStatus(LabelOf(drawn.Page, spec, points) + " · doble clic para acabar, Retroceso quita el último punto.");
+        if (spec.Kind == OverlayKind.Angle) SetStatus(drawn.Points.Count < 2 ? T("Ahora, un clic en el vértice.") : T($"{LabelOf(drawn.Page, spec, points)} · un clic en el otro lado para acabar."));
+        else if (spec.IsMeasure) SetStatus(LabelOf(drawn.Page, spec, points) + " · doble clic para acabar, Retroceso quita el último punto.");
     }
 
     private async Task FinishVerticesAsync()
@@ -83,7 +84,7 @@ public sealed partial class MainWindow
         _vertices = null;
         (Rect box, OverlaySpec made) = ShapeBox(drawn.Page, spec, drawn.Points);
         StopPlacing();
-        await PutOverlayAsync(drawn.Page, box, made, null, null, made.IsMeasure ? $"{spec.Kind switch { OverlayKind.Area => "Área", _ => "Perímetro" }}: {made.Text}" : "Añadido. Arrástralo para moverlo; Supr lo borra.");
+        await PutOverlayAsync(drawn.Page, box, made, null, null, made.IsMeasure ? $"{spec.Kind switch { OverlayKind.Area => "Área", OverlayKind.Angle => T("Ángulo"), _ => "Perímetro" }}: {made.Text}" : "Añadido. Arrástralo para moverlo; Supr lo borra.");
     }
 
     /// <summary>La caja y los puntos de una forma. El margen deja sitio al trazo, a las ondas y al rótulo de la medida.</summary>
@@ -100,6 +101,7 @@ public sealed partial class MainWindow
             {
                 OverlayKind.Distance => new((points[0].X + points[1].X) / 2, (points[0].Y + points[1].Y) / 2),
                 OverlayKind.Area => new(points.Average(p => p.X), points.Average(p => p.Y)),
+                OverlayKind.Angle when OverlayService.AngleLabel([.. points.Select(p => (p.X / s, p.Y / s))], w, h) is var (_, x, y) => new(x * s, y * s),
                 _ => points[^1]
             };
             box = box.Union(new Rect(at.X - (w / 2 + 3) * s, at.Y - (h / 2 + 2) * s, (w + 6) * s, (h + 4) * s));

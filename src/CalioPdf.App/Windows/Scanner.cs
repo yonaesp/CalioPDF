@@ -1,6 +1,4 @@
 using CalioPdf.Core.Documents;
-using System.Reflection;
-using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -60,54 +58,49 @@ public sealed class WiaScanner : IScanner
         _ => $"el escáner ha dado el error {unchecked((uint)code):X8}."
     };
 
-    // Las llamadas a COM van por reflexión y no con «dynamic», que mete Microsoft.CSharp en el instalador (0,4 MB) para esto solo.
-    private static object? Com(object on, string name, BindingFlags how, params object[] args)
-    {
-        try { return on.GetType().InvokeMember(name, how, null, on, args); }
-        catch (TargetInvocationException e) when (e.InnerException is not null) { ExceptionDispatchInfo.Capture(e.InnerException).Throw(); throw; }
-    }
-    private static object Get(object on, string name, params object[] args) => Com(on, name, BindingFlags.GetProperty, args)!;
-    private static object Call(object on, string name, params object[] args) => Com(on, name, BindingFlags.InvokeMethod, args)!;
+    private static Automation Manager() => Automation.Create("WIA.DeviceManager") ?? throw new ScanException("este Windows no tiene el servicio de escáneres (WIA).");
 
-    private static object Manager() => Activator.CreateInstance(Type.GetTypeFromProgID("WIA.DeviceManager") ?? throw new ScanException("este Windows no tiene el servicio de escáneres (WIA)."))!;
-
-    private static object? Read(object properties, int id) { string key = id.ToString(); return (bool)Call(properties, "Exists", key) ? Get(Get(properties, "Item", key), "Value") : null; }
+    private static object? Read(Automation properties, int id) { string key = id.ToString(); return properties.Call("Exists", key) is true ? properties.Child("Item", key).Get("Value") : null; }
     /// <summary>No todos los escáneres dejan cambiar todo: lo que no admiten se queda como está.</summary>
-    private static bool Write(object properties, int id, int value)
+    private static bool Write(Automation properties, int id, int value)
     {
         string key = id.ToString();
-        try { if (!(bool)Call(properties, "Exists", key)) return false; Com(Get(properties, "Item", key), "Value", BindingFlags.SetProperty, value); return true; }
+        try { if (properties.Call("Exists", key) is not true) return false; properties.Child("Item", key).Set("Value", value); return true; }
         catch (Exception e) when (e is COMException or ArgumentException) { return false; }
     }
+
+    private static Automation Transfer(Automation item, string format) => item.Call("Transfer", format) as Automation ?? throw new COMException("Transfer");
 
     public IReadOnlyList<ScanDevice> Devices() => Apart(() =>
     {
         var found = new List<ScanDevice>();
-        object infos = Get(Manager(), "DeviceInfos");
-        for (int n = 1; n <= (int)Get(infos, "Count"); n++)
+        using Automation manager = Manager();
+        Automation infos = manager.Child("DeviceInfos");
+        for (int n = 1; n <= (int)infos.Get("Count")!; n++)
         {
-            object info = Get(infos, "Item", n);
-            if ((int)Get(info, "Type") != IsScanner) continue;
-            string name = (string)Get(Get(Get(info, "Properties"), "Item", "Name"), "Value");
+            Automation info = infos.Child("Item", n);
+            if ((int)info.Get("Type")! != IsScanner) continue;
+            string name = (string)info.Child("Properties").Child("Item", "Name").Get("Value")!;
             int can = Glass;
-            try { can = Read(Get(Call(info, "Connect"), "Properties"), 3086) is { } c ? Convert.ToInt32(c) : Glass; }
+            try { can = info.Call("Connect") is Automation on && Read(on.Child("Properties"), 3086) is { } c ? Convert.ToInt32(c) : Glass; }
             catch (COMException) { /* Apagado: sale en la lista y al escanear se dice. */ }
-            found.Add(new ScanDevice((string)Get(info, "DeviceID"), name, (can & Feeder) != 0, (can & Duplex) != 0, (can & Glass) != 0 || (can & Feeder) == 0));
+            found.Add(new ScanDevice((string)info.Get("DeviceID")!, name, (can & Feeder) != 0, (can & Duplex) != 0, (can & Glass) != 0 || (can & Feeder) == 0));
         }
         return (IReadOnlyList<ScanDevice>)found;
     });
 
     public IReadOnlyList<string> Scan(ScanRequest request, string folder, Action<int> page, CancellationToken cancel) => Apart(() =>
     {
-        object infos = Get(Manager(), "DeviceInfos");
-        object? device = null;
-        for (int n = 1; n <= (int)Get(infos, "Count"); n++) if (Get(infos, "Item", n) is var info && (string)Get(info, "DeviceID") == request.Device.Id) device = Call(info, "Connect");
+        using Automation manager = Manager();
+        Automation infos = manager.Child("DeviceInfos");
+        Automation? device = null;
+        for (int n = 1; n <= (int)infos.Get("Count")!; n++) if (infos.Child("Item", n) is var info && (string)info.Get("DeviceID")! == request.Device.Id) device = info.Call("Connect") as Automation;
         if (device is null) throw new ScanException("ese escáner ya no está conectado.");
         bool feeds = request.Source != ScanSource.Glass;
-        object settings = Get(device, "Properties");
+        Automation settings = device.Child("Properties");
         Write(settings, 3088, request.Source switch { ScanSource.Glass => Glass, ScanSource.Feeder => Feeder, _ => Feeder | Duplex });
         if (feeds) Write(settings, 3096, 1);
-        object item = Get(Get(device, "Items"), "Item", 1), picture = Get(item, "Properties");
+        Automation item = device.Child("Items").Child("Item", 1), picture = item.Child("Properties");
         // El color va antes que los puntos: al cambiarlo, el escáner pone los suyos.
         Write(picture, 6146, (int)request.Color);
         Write(picture, 6147, request.Dpi);
@@ -124,16 +117,18 @@ public sealed class WiaScanner : IScanner
         {
             cancel.ThrowIfCancellationRequested();
             page(made.Count + 1);
-            object image;
+            Automation image;
             try
             {
-                try { image = Call(item, "Transfer", request.Color == ScanColor.Text ? Bmp : Jpeg); }
-                catch (Exception e) when (e is ArgumentException || e is COMException { HResult: unchecked((int)0x80070057) or unchecked((int)0x8021000C) }) { image = Call(item, "Transfer", Bmp); }
+                try { image = Transfer(item, request.Color == ScanColor.Text ? Bmp : Jpeg); }
+                catch (Exception e) when (e is ArgumentException || e is COMException { HResult: unchecked((int)0x80070057) or unchecked((int)0x8021000C) }) { image = Transfer(item, Bmp); }
             }
             // Se ha acabado el papel: así termina el alimentador, no es un fallo.
             catch (COMException e) when (e.HResult == PaperEmpty && made.Count > 0) { break; }
-            string path = Path.Combine(folder, $"{DateTime.Now:HHmmssfff}-{made.Count + 1:000}.{((string)Get(image, "FileExtension")).ToLowerInvariant()}");
-            Call(image, "SaveFile", path);
+            string path = Path.Combine(folder, $"{DateTime.Now:HHmmssfff}-{made.Count + 1:000}.{((string)image.Get("FileExtension")!).ToLowerInvariant()}");
+            image.Call("SaveFile", path);
+            // Una hoja en color son 25 MB: no se guardan todas hasta el final.
+            image.Dispose();
             made.Add(path);
             if (!feeds) break;
         }

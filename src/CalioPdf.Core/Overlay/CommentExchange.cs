@@ -100,6 +100,7 @@ public static class CommentExchange
                 if (spec.Kind == OverlayKind.Cloud) { polygon.SetAttributeValue("style", "cloudy"); polygon.SetAttributeValue("intensity", "1"); }
                 return polygon;
             case OverlayKind.PolyLine or OverlayKind.Perimeter when first.Length >= 4: return Shape("polyline", spec.IsMeasure ? new XAttribute("IT", "PolyLineDimension") : null, Make("vertices", string.Join(";", Points(first).Select(Pair))));
+            case OverlayKind.Angle when first.Length >= 6: return Shape("polyline", new XAttribute("IT", "PolyLineAngle"), Make("vertices", string.Join(";", Points(first).Select(Pair))));
             case OverlayKind.Ink: return Shape("ink", Make("inklist", (spec.Strokes ?? []).Select(s => Make("gesture", string.Join(";", Points(s).Select(Pair))))));
             default: return null;
         }
@@ -161,6 +162,7 @@ public static class CommentExchange
                 "line" when Attribute("IT") == "LineDimension" && List(Attribute("start") + "," + Attribute("end")) is { Length: 4 } m => spec with { Kind = OverlayKind.Distance, Size = 9, Strokes = [Unit(m)] },
                 "polygon" when Attribute("IT") == "PolygonDimension" && List(Child("vertices")) is { Length: >= 6 } m => spec with { Kind = OverlayKind.Area, Size = 9, Strokes = [Unit(m)] },
                 "polyline" when Attribute("IT") == "PolyLineDimension" && List(Child("vertices")) is { Length: >= 4 } m => spec with { Kind = OverlayKind.Perimeter, Size = 9, Strokes = [Unit(m)] },
+                "polyline" when Attribute("IT") == "PolyLineAngle" && List(Child("vertices")) is { Length: 6 } m => spec with { Kind = OverlayKind.Angle, Size = 9, Strokes = [Unit(m)] },
                 "freetext" => FreeText(spec, Child("defaultappearance"), Attribute("justification")),
                 "square" when !cloudy => spec with { Kind = OverlayKind.Rectangle },
                 "square" => spec with { Kind = OverlayKind.Cloud, Strokes = [[0, 0, 1, 0, 1, 1, 0, 1]] },
