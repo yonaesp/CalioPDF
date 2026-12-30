@@ -97,13 +97,16 @@ public sealed partial class MainWindow
     /// Con <paramref name="inside"/>, solo lo que queda entero dentro; si no, lo que toca.</summary>
     private IEnumerable<Piece> Framed(PageView page, Rect box, bool all, bool inside = false)
     {
-        bool In(Rect r) => inside ? box.Contains(r) : PageView.Touches(box, r);
+        // Un fondo puede salirse de la página, y el marco no: cuenta la parte que se ve.
+        var sheet = new Rect(0, 0, page.Width, page.Height);
+        bool In(Rect r) => inside ? box.Contains(PageView.Touches(sheet, r) ? r.Intersect(sheet) : r) : PageView.Touches(box, r);
         foreach (OverlayItem o in _items.Where(i => i.PageIndex == page.PageIndex && i.Spec is not { IsMarkup: true }))
             if ((all || o.Spec is { Kind: OverlayKind.Text }) && In(page.FromUser(o.Bounds))) yield return new Piece(Overlay: o);
         foreach (EditableBlock b in page.Blocks ?? [])
             if (In(page.ToRect(b.Bounds))) yield return new Piece(b);
         if (!all) yield break;
-        foreach (PageObject o in page.Images.Concat(page.Paths.Where(p => !page.IsBackdrop(p))))
+        // El fondo de toda la página lo toca cualquier marco: solo entra si se ha abarcado entero.
+        foreach (PageObject o in page.Images.Concat(page.Paths.Where(p => inside || !page.IsBackdrop(p))))
             if (In(page.ToRect(o.Bounds))) yield return new Piece(Object: o);
     }
 
@@ -111,15 +114,16 @@ public sealed partial class MainWindow
     {
         PageView page = drag.Page;
         drag.Last = point = new Point(Math.Clamp(point.X, 0, page.Width), Math.Clamp(point.Y, 0, page.Height));
-        // De fábrica manda la tecla. Como en AutoCAD: hacia la derecha, los textos de dentro; hacia la izquierda, todo lo que toca.
-        bool byWay = _prefs.FrameByDirection && !drag.All, back = point.X < drag.Start.X, all = byWay ? back : drag.All;
+        // De fábrica manda la tecla. Como en AutoCAD: hacia la derecha, lo que queda entero dentro; hacia la izquierda, lo que toca. En los dos, también
+        // lo de detrás: recuadros, líneas e imágenes (user, 30-dic-2026).
+        bool byWay = _prefs.FrameByDirection && !drag.All, back = point.X < drag.Start.X, all = byWay || drag.All;
         var box = new Rect(new Point(Math.Min(point.X, drag.Start.X), Math.Min(point.Y, drag.Start.Y)), new Point(Math.Max(point.X, drag.Start.X), Math.Max(point.Y, drag.Start.Y)));
-        page.Frame = (box, all);
+        page.Frame = (box, byWay ? back : all);
         drag.Framed = [.. Framed(page, box, all, inside: byWay && !back)];
         page.Picks = [.. drag.Before.Concat(drag.Framed).Select(p => PieceRect(page, p))];
         page.Redraw();
-        SetStatus(all ? $"Todo lo que toca el marco: {drag.Framed.Count}"
-            : byWay ? $"Los textos que quedan dentro: {drag.Framed.Count}. Hacia la izquierda, todo lo que toca."
+        SetStatus(byWay && !back ? T($"Todo lo que queda entero dentro: {drag.Framed.Count}. Hacia la izquierda, basta con tocarlo.")
+            : all ? $"Todo lo que toca el marco: {drag.Framed.Count}"
             : $"Textos: {drag.Framed.Count}. Con Ctrl, también recuadros, líneas e imágenes.");
     }
 
@@ -164,7 +168,7 @@ public sealed partial class MainWindow
         // Se ve al elegirlo; si se cancela, vuelve el de antes.
         theme.SelectionChanged += (_, _) => Paleta.Set(Application.Current!, themes[Math.Max(0, theme.SelectedIndex)]);
         form.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 12), Children = { Docked(theme, Dock.Right), new TextBlock { Text = T("Aspecto de la ventana"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center } } });
-        CheckBox way = Box("Elegir con el marco como en AutoCAD", "Hacia la derecha, solo los textos que quedan dentro. Hacia la izquierda, todo lo que toca. Sin marcar: textos, y con Ctrl todo.", _prefs.FrameByDirection, form);
+        CheckBox way = Box("Elegir con el marco como en AutoCAD", T("Coge textos, recuadros, líneas e imágenes, también lo de detrás. Hacia la derecha, lo que queda entero dentro. Hacia la izquierda, todo lo que toca. Sin marcar: solo textos, y con Ctrl todo."), _prefs.FrameByDirection, form);
         CheckBox keys = Box("Elegir herramientas con una sola tecla", "V seleccionar, H mano, T editar, U resaltar, S nota, K sello… La lista entera, en Ayuda › Atajos de teclado.", _prefs.SingleKeys, form);
         CheckBox outlines = Box("Mostrar los recuadros al editar", "Sin ellos se marca solo lo que hay bajo el ratón.", _prefs.ShowOutlines, form);
         CheckBox again = Box(T("Volver a abrir lo de la última vez"), T("Al abrir el programa, los mismos documentos, por la página donde estabas. Solo se apunta dónde están, nunca lo que dicen."), _prefs.Reopen, form);

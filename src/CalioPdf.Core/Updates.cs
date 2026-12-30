@@ -19,7 +19,8 @@ public static partial class Updates
 
     /// <summary>Una versión particular, con piezas propias, no se cambia por la publicada: las perdería.</summary>
     static partial void Particular(ref bool own);
-    public static bool Available { get; } = !Store.Packaged && !IsParticular();
+    public static bool Own { get; } = IsParticular();
+    public static bool Available { get; } = !Store.Packaged && !Own;
     private static bool IsParticular() { bool own = false; Particular(ref own); return own; }
 
     /// <summary>De dónde se baja. Las pruebas ponen aquí un fichero.</summary>

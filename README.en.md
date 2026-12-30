@@ -38,7 +38,7 @@ No account, no ads, no usage statistics. The program only goes online for what t
 **Windows will say it does not recognise the program** ("Windows protected your PC"). That is because the installer has no paid code-signing certificate, not because it found anything. To continue: *More info* › *Run anyway*. To check first that the file is the one published here, its SHA-256 hash is on the release page:
 
 ```powershell
-Get-FileHash .\CalioPDF-1.2.0-instalador.exe
+Get-FileHash .\CalioPDF-1.2.1-instalador.exe
 ```
 
 ## Good to know
@@ -58,10 +58,10 @@ It is written with .NET 10 and Avalonia. It builds on Linux or Windows; the inst
 mkdir -p cache/nuget cache/dotnet-home
 docker compose -f docker/docker-compose.yml build
 docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
-docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.2.0
+docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.2.1
 ```
 
-The result is `dist/CalioPDF-1.2.0-instalador.exe`. Code comments are in Spanish.
+The result is `dist/CalioPDF-1.2.1-instalador.exe`. Code comments are in Spanish.
 
 ## The name
 

@@ -20,7 +20,7 @@ Para mover, borrar o alinear un montón de cosas de una vez.
 3. Con [[Mayús]], suma a lo que ya tenías. [[Mayús+Clic]] pone o quita uno.
 4. Arrástralos juntos, muévelos con las flechas o bórralos con [[Supr]].
 > A la derecha salen los botones para alinear, repartir e igualar medidas. Un solo [[Ctrl+Z]] lo deshace todo.
-> ¿Prefieres que mande la dirección, como en AutoCAD? En **Edición › Preferencias** ([[Ctrl+K]]), marca «Elegir con el marco como en AutoCAD». Hacia la derecha, el marco coge solo los textos que quedan enteros dentro. Hacia la izquierda, todo lo que toca: textos, recuadros, líneas e imágenes.
+> ¿Prefieres que mande la dirección, como en AutoCAD? En **Edición › Preferencias** ([[Ctrl+K]]), marca «Elegir con el marco como en AutoCAD». Hacia la derecha, el marco coge lo que queda entero dentro. Hacia la izquierda, todo lo que toca. En los dos casos, también lo de detrás: recuadros, líneas e imágenes.
 
 # Recuadros, líneas e imágenes de la página
 @icono Rectangle

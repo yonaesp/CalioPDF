@@ -342,9 +342,17 @@ public sealed partial class MainWindow
             case "update":
                 // update <respuesta de GitHub.json> [<instalador>]: como «Buscar actualizaciones», con esa respuesta y ese fichero en vez de internet.
                 Updates.Source = (address, _) => Task.FromResult<Stream>(File.OpenRead(address.EndsWith(".exe", StringComparison.Ordinal) ? words[1] : words[0]));
-                await CheckUpdatesAsync(asked: true);
-                await Settle(400);
-                log($"  {_status.Text} · franja: {UpdateBarText()}");
+                // Contesta con una ventana, que se queda abierta: después, dialogshot, dialogpress o dialogok.
+                _ = CheckUpdatesAsync(asked: true);
+                for (int i = 0; i < 50 && Dialogs.Current is null; i++) await Settle(200);
+                await Settle(200);
+                if (Dialogs.Current is not { } reply) { log("  FALLO «Buscar actualizaciones» no contesta con una ventana"); return true; }
+                log($"  {_status.Text} · franja: {UpdateBarText()} · ventana: {string.Join(" ", reply.Window.GetVisualDescendants().OfType<TextBlock>().Where(l => l.TemplatedParent is null).Select(l => l.Text)).Replace("\n", " ")} "
+                    + string.Concat(reply.Window.GetVisualDescendants().OfType<Button>().Select(b => $"[{b.Content}]")));
+                return true;
+            case "edition":
+                // edition <publicada|propia>: como si esta fuera esa versión.
+                _own = arg == "propia";
                 return true;
             case "fail":
                 // fail <mensaje>: un fallo que nadie esperaba, como si lo diera un botón.

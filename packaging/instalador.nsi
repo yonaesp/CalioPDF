@@ -1,6 +1,7 @@
 ; Instalador (NSIS, se compila en Linux con makensis: packaging/empaquetar.sh, que le pasa el nombre y la versión).
 ; Instala por usuario, sin pedir permisos de administrador, en %LOCALAPPDATA%\Programs.
 ; Se añade a «Abrir con» de los PDF sin quitarle el sitio al programa que ya los abre.
+; Si ya está instalado, lo dice y ofrece actualizar, reinstalar o volver a esta versión (YaInstalada). Las pantallas se miran con scripts/pantallas-instalador.sh.
 Unicode true
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64
@@ -27,24 +28,42 @@ VIAddVersionKey /LANG=1034 "LegalCopyright" "© 2026 yonaesp. GPL-3.0"
 
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "WordFunc.nsh"
+!include "nsDialogs.nsh"
+; Una edición con piezas propias se apunta en el registro: así, otra que no las lleve avisa antes de ponerse encima.
+!ifndef EDICION
+  !define EDICION ""
+!endif
+Var Actualiza
+; La versión que ya hay en esa carpeta; vacía si no hay ninguna.
+Var Puesta
+Var Titulo
+Var Detalle
+Var Final
 !define MUI_ICON "${SRC}/app.ico"
 !define MUI_UNICON "${SRC}/app.ico"
 !define MUI_ABORTWARNING
 ; El programa va en la subcarpeta app (empaquetar.sh comprueba que esta ruta existe).
 !define MUI_FINISHPAGE_RUN "$INSTDIR\app\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir ${APPNAME} ahora"
+!define MUI_FINISHPAGE_TITLE "$Final"
+; 164 × 314, sin comprimir (BMP3): lo hace scripts/imagen-instalador.sh.
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${LADO}"
+!define MUI_FINISHPAGE_TEXT "Lo tienes en el escritorio y en el menú Inicio."
+Page custom YaInstalada
 ; Con /ACTUALIZAR (lo pone la app al actualizarse) no pregunta nada: enseña cómo avanza, se cierra y vuelve a abrir el programa.
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SaltarSiActualiza
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SaltarCarpeta
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW SinAtras
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE CarpetaPropia
 !insertmacro MUI_PAGE_DIRECTORY
+!define MUI_PAGE_HEADER_TEXT "$Titulo"
+!define MUI_PAGE_HEADER_SUBTEXT "$Detalle"
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SaltarSiActualiza
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Spanish"
-
-Var Actualiza
 
 Function .onInit
   StrCpy $Actualiza 0
@@ -53,6 +72,73 @@ Function .onInit
   ${GetOptions} $0 "/ACTUALIZAR" $1
   IfErrors +2
   StrCpy $Actualiza 1
+  StrCpy $Titulo "Instalando"
+  StrCpy $Detalle "Espera mientras se instala ${APPNAME}."
+  StrCpy $Final "${APPNAME} está instalado"
+  StrCpy $Puesta ""
+  IfFileExists "$INSTDIR\app\${EXE}" 0 nueva
+  ReadRegStr $Puesta HKCU "${UNINST_KEY}" "DisplayVersion"
+  StrCmp $Puesta "" 0 +2
+  StrCpy $Puesta "0"
+  StrCpy $Titulo "Actualizando"
+  StrCpy $Detalle "Espera mientras se pone la versión ${VERSION}."
+  StrCpy $Final "Ya tienes ${APPNAME} ${VERSION}"
+  nueva:
+FunctionEnd
+
+; La primera pantalla si ya está instalado: qué hay, qué se pone y qué pasa con lo del usuario. El botón dice lo que hace.
+Function YaInstalada
+  StrCmp $Actualiza 1 0 +2
+  Abort
+  StrCmp $Puesta "" 0 +2
+  Abort
+  StrCpy $2 "Actualizar ${APPNAME}"
+  StrCpy $3 "Tienes la versión $Puesta. Se cambia por la ${VERSION}."
+  StrCmp $Puesta "0" 0 +2
+  StrCpy $3 "Se cambia la que tienes por la ${VERSION}."
+  StrCpy $4 "Actualizar"
+  ${VersionCompare} "${VERSION}" "$Puesta" $1
+  StrCmp $1 0 0 distinta
+  StrCpy $2 "Ya tienes ${APPNAME} ${VERSION}"
+  StrCpy $3 "Es esta misma versión. Reinstálala solo si algo no va bien."
+  StrCpy $4 "Reinstalar"
+  distinta:
+  StrCmp $1 2 0 texto
+  StrCpy $2 "Tienes una versión más nueva"
+  StrCpy $3 "Tienes la $Puesta, y esta es la ${VERSION}. Si sigues, vuelves a la anterior."
+  StrCpy $4 "Instalar esta"
+  texto:
+  StrCpy $5 "Tus ajustes y tus firmas se quedan como están.$\r$\n$\r$\nSi tienes ${APPNAME} abierto, guarda antes lo que estés haciendo y ciérralo."
+  ReadRegStr $0 HKCU "Software\${APPID}" "Edicion"
+  StrCmp $0 "" pinta
+  StrCmp $0 "${EDICION}" pinta
+  StrCpy $2 "La que tienes no es igual que esta"
+  StrCpy $3 "La tuya lleva cosas que esta no trae. Si sigues, las pierdes."
+  StrCpy $4 "Sustituir"
+  pinta:
+  !insertmacro MUI_HEADER_TEXT "$2" "$3"
+  nsDialogs::Create 1018
+  Pop $0
+  ${NSD_CreateLabel} 0 0 100% 80u "$5"
+  Pop $0
+  GetDlgItem $0 $HWNDPARENT 1
+  SendMessage $0 ${WM_SETTEXT} 0 "STR:$4"
+  nsDialogs::Show
+FunctionEnd
+
+; Con una ya puesta, va en su misma carpeta: no se pregunta.
+Function SaltarCarpeta
+  StrCmp $Actualiza 1 salta
+  StrCmp $Puesta "" sigue
+  salta:
+  Abort
+  sigue:
+FunctionEnd
+
+; Es la primera pantalla que se ve: «Atrás» no lleva a ningún sitio.
+Function SinAtras
+  GetDlgItem $0 $HWNDPARENT 3
+  ShowWindow $0 ${SW_HIDE}
 FunctionEnd
 
 ; La carpeta «app» se vacía al instalar y al desinstalar: si la que se ha elegido ya tiene una que no es nuestra, el programa va en una subcarpeta suya.
@@ -124,6 +210,7 @@ Section "Instalar"
   CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\app\${EXE}" "" "$INSTDIR\app.ico"
 
   WriteRegStr HKCU "Software\${APPID}" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "Software\${APPID}" "Edicion" "${EDICION}"
   ; «Abrir con» para los PDF
   WriteRegStr HKCU "Software\Classes\${PROGID}" "" "Documento PDF"
   WriteRegStr HKCU "Software\Classes\${PROGID}\DefaultIcon" "" "$INSTDIR\app.ico"

@@ -1,0 +1,53 @@
+# El marco como en AutoCAD: hacia la derecha, lo que queda entero dentro; hacia la izquierda, lo que toca. En los dos, también lo de detrás (30-dic, encargo del user).
+# El PDF lo hace scripts/datos-fondos.py.
+open /workspace/bench-out/fondos.pdf
+tool EditText
+zoom 100
+wait 900
+frameway on
+# Hacia la derecha, el recuadro y la imagen enteros, con sus textos
+mouse 1 30,40 200,90 320,125
+group 2t 1r 1i 0a
+key Escape
+# El recuadro no cabe entero: su texto sí
+mouse 1 55,65 80,90 160,105
+group 1t 0r 0i 0a
+key Escape
+# Hacia la izquierda basta con tocar el recuadro y la imagen
+mouse 1 220,130 200,100 150,98
+group 0t 1r 1i 0a
+key Escape
+# Una esquina del recuadro ancho
+mouse 1 320,205 310,180 290,150
+group 0t 1r 0i 0a
+key Escape
+# El recuadro ancho y la línea, que está más abajo
+mouse 1 320,275 310,250 290,235
+group 0t 2r 0i 0a
+key Escape
+# La página entera, hacia la derecha: también su fondo
+mouse 1 0,0 200,200 400,400
+group 3t 4r 1i 0a
+screenshot /workspace/bench-out/app/126-todo.png
+key Escape
+# Hacia la izquierda, todo menos el fondo de la página, que lo tocaría cualquier marco
+mouse 1 400,400 200,200 0,0
+group 3t 3r 1i 0a
+key Escape
+# Con Ctrl, lo de siempre: todo lo que toca, vaya hacia donde vaya
+ctrlmouse 1 180,50 190,80 215,105
+group 1t 0r 1i 0a
+key Escape
+# Sin el modo AutoCAD no cambia nada: solo textos
+frameway off
+mouse 1 30,40 200,90 320,125
+group 2t 0r 0i 0a
+key Escape
+# Una imagen que ocupa la página (un escaneo) no se elige nunca, a propósito: el marco coge los textos de encima
+frameway on
+mouse 2 0,0 200,200 400,400
+group 2t 0r 0i 0a
+key Escape
+mouse 2 400,400 200,200 0,0
+group 2t 0r 0i 0a
+quit

@@ -10,10 +10,14 @@ using CalioPdf.Core.Documents;
 namespace CalioPdf.App.Views;
 
 // El aviso de versión nueva: una franja encima de la barra de estado, que solo sale cuando la hay.
+// Si se pregunta desde el menú, contesta una ventana: en la barra de estado, la respuesta se pasaba por alto (user, 30-dic-2026).
 public sealed partial class MainWindow
 {
     private readonly Border _updateBar = new() { IsVisible = false, Background = Paleta.AccentSoft, BorderBrush = Paleta.Divider, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(12, 5) };
     private Update? _update;
+    /// <summary>Una versión particular dice si hay otra publicada, pero no se cambia por ella.</summary>
+    private bool _own = Updates.Own;
+    private bool _checking;
     private CancellationTokenSource? _downloading;
     /// <summary>El instalador que se abre al cerrarse la ventana.</summary>
     private string? _installer;
@@ -21,7 +25,7 @@ public sealed partial class MainWindow
     private static Version Current => typeof(MainWindow).Assembly.GetName().Version ?? new Version(0, 0, 0);
 
     private Control[] UpdateItems() => Store.Packaged ? [Item("_Buscar actualizaciones…", "", () => _ = OpenStoreAsync())]
-        : !Updates.Available ? []
+        : !Updates.Available ? [Item("_Buscar actualizaciones", "", () => _ = CheckUpdatesAsync(asked: true))]
         : [Item("_Buscar actualizaciones", "", () => _ = CheckUpdatesAsync(asked: true)), CheckItem("A_visar de las versiones nuevas", "", _prefs.UpdateNotices, on => { _prefs.UpdateNotices = on; _prefs.Save(); })];
 
     private async Task OpenStoreAsync()
@@ -45,35 +49,65 @@ public sealed partial class MainWindow
 
     private async Task CheckUpdatesAsync(bool asked)
     {
-        if (_downloading is not null) return;
+        if (_downloading is not null || _checking) return;
+        _checking = true;
         if (asked) SetStatus("Buscando una versión nueva…");
         try
         {
             Update? found = await Task.Run(() => Updates.CheckAsync(Current));
             _prefs.UpdateChecked = DateTime.UtcNow;
             _prefs.Save();
-            if (found is null) { _updateBar.IsVisible = false; if (asked) SetStatus($"Tienes la última versión de {Brand.Name} ({Current.ToString(3)}).", Paleta.Good); return; }
+            if (found is null)
+            {
+                _updateBar.IsVisible = false;
+                if (asked) await AnswerAsync(T($"Tienes la última versión de {Brand.Name}: la {Current.ToString(3)}."), Paleta.Good, T("Cerrar"));
+                return;
+            }
             // «Ahora no» la calla una semana, no para siempre: puede arreglar un fallo serio.
             if (!asked && _prefs.UpdateLater == found.Name && DateTime.UtcNow - _prefs.UpdateLaterSince is { TotalDays: >= 0 and < 7 }) return;
             _update = found;
-            if (asked) SetStatus($"Hay una versión nueva: {found.Name}.");
+            if (!asked) { OfferUpdate(); return; }
+            string news = T($"Hay una versión nueva de {Brand.Name}: la {found.Name}.\nTienes la {Current.ToString(3)}.");
+            if (_own)
+            {
+                news += "\n\n" + T("La tuya lleva cosas que la publicada no trae. Por eso no se actualiza desde aquí: las perderías.");
+                if (await AnswerAsync(news, null, T("Novedades"), T("Cerrar")) == T("Novedades")) await OpenUpdatePageAsync();
+                return;
+            }
+            // La franja se queda detrás: con «Novedades», al volver del navegador sigue ahí el botón.
             OfferUpdate();
+            string act = CanInstall ? T("Actualizar") : T("Descargar"), answer = await AnswerAsync(news, null, act, T("Novedades"), T("Ahora no"));
+            if (answer == T("Ahora no")) SkipUpdate();
+            else if (answer == T("Novedades") || !CanInstall) await OpenUpdatePageAsync();
+            else { _checking = false; await InstallUpdateAsync(); }
         }
-        catch (CalioPdf.Core.Tools.ToolError e) { if (asked) SetStatus(Reason.Sentence(e), Paleta.Bad); }
+        catch (CalioPdf.Core.Tools.ToolError e) { if (asked) await AnswerAsync(Reason.Sentence(e), Paleta.Bad, T("Cerrar")); }
+        finally { _checking = false; }
     }
+
+    private async Task<string> AnswerAsync(string text, IBrush? color, params string[] buttons)
+    {
+        SetStatus(text.Split('\n')[0], color);
+        // La respuesta puede tardar, y la ventana haberse cerrado entretanto.
+        return IsVisible ? await Dialogs.AskAsync(this, T("Buscar actualizaciones"), text, buttons) : buttons[^1];
+    }
+
+    private bool CanInstall => _update?.Installer is not null && (OperatingSystem.IsWindows() || _testing);
+    private void SkipUpdate() { _updateBar.IsVisible = false; _prefs.UpdateLater = _update!.Name; _prefs.UpdateLaterSince = DateTime.UtcNow; _prefs.Save(); }
+
 
     private void OfferUpdate()
     {
-        bool direct = _update!.Installer is not null && (OperatingSystem.IsWindows() || _testing);
-        ShowUpdateBar($"Hay una versión nueva: {Brand.Name} {_update.Name}. Tienes la {Current.ToString(3)}.",
-            ("Ahora no", false, () => { _updateBar.IsVisible = false; _prefs.UpdateLater = _update.Name; _prefs.UpdateLaterSince = DateTime.UtcNow; _prefs.Save(); }),
+        bool direct = CanInstall;
+        ShowUpdateBar($"Hay una versión nueva: {Brand.Name} {_update!.Name}. Tienes la {Current.ToString(3)}.",
+            ("Ahora no", false, SkipUpdate),
             ("Novedades", false, () => _ = OpenUpdatePageAsync()),
             direct ? ("Actualizar", true, () => _ = InstallUpdateAsync()) : ("Descargar", true, () => _ = OpenUpdatePageAsync()));
     }
 
     private async Task OpenUpdatePageAsync()
     {
-        if (!await Launcher.LaunchUriAsync(new Uri(_update!.Page))) SetStatus($"{Brand.System} no ha podido abrir el enlace.", Paleta.Bad);
+        if (!await LaunchAsync(_update!.Page)) SetStatus($"{Brand.System} no ha podido abrir el enlace.", Paleta.Bad);
     }
 
     private TextBlock ShowUpdateBar(string text, params (string Text, bool Main, Action Do)[] actions)
