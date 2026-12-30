@@ -31,7 +31,7 @@ public static partial class Report
     public static string Details(Version version, string failure)
     {
         Version os = Environment.OSVersion.Version;
-        string system = !OperatingSystem.IsWindows() ? "Linux" : $"Windows {(os.Build >= 22000 ? 11 : os.Major)} ({os.Build})";
+        string system = OperatingSystem.IsMacOS() ? $"macOS {os} ({System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture})" : !OperatingSystem.IsWindows() ? "Linux" : $"Windows {(os.Build >= 22000 ? 11 : os.Major)} ({os.Build})";
         return $"{Brand.Name} {version.ToString(3)}, {(Store.Packaged ? "de la Microsoft Store" : "de la web")}\n{system}" + (failure.Length > 0 ? "\n\n" + failure : "");
     }
 

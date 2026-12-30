@@ -25,7 +25,7 @@ public sealed partial class MainWindow
 {
     // ───────────────────────── Manuscrita ─────────────────────────
 
-    private static readonly FilePickerFileType ImageFiles = new("Imágenes") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif"], MimeTypes = ["image/*"] };
+    private static readonly FilePickerFileType ImageFiles = new("Imágenes") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif", "*.heic", "*.heif"], MimeTypes = ["image/*"] };
 
     private async Task PlaceSignatureAsync(SavedSignature saved)
     {
@@ -247,7 +247,7 @@ public sealed partial class MainWindow
             Spacing = 10,
             Children =
             {
-                Muted("Esta firma acredita quién firma y avisa si alguien cambia el PDF después. Sirve el certificado de la FNMT instalado en Windows o el DNIe en el lector."),
+                Muted("Esta firma acredita quién firma y avisa si alguien cambia el PDF después. " + (OperatingSystem.IsMacOS() ? "Sirve el certificado de la FNMT instalado en el llavero del Mac, o un fichero .p12." : "Sirve el certificado de la FNMT instalado en Windows o el DNIe en el lector.")),
                 list, fromFile, note, reason, place, where, visible, hand, more,
                 Muted("El PDF firmado se guarda en un fichero nuevo. Firma al final: cualquier cambio posterior invalida la firma.")
             }

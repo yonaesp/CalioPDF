@@ -20,6 +20,7 @@ public sealed partial class MainWindow
 
     private async Task MouseAsync(PageView page, IReadOnlyList<Point> path, int clicks = 1, KeyModifiers keys = KeyModifiers.None, bool right = false, Action? middle = null)
     {
+        keys = Keyboard.Swap(keys);
         Point At(Point p) => page.TranslatePoint(new Point(p.X * page.Scale, p.Y * page.Scale), this)!.Value;
         RawInputModifiers button = right ? RawInputModifiers.RightMouseButton : RawInputModifiers.LeftMouseButton;
         var down = new PointerPointProperties(button, right ? PointerUpdateKind.RightButtonPressed : PointerUpdateKind.LeftButtonPressed);
@@ -42,6 +43,49 @@ public sealed partial class MainWindow
         // La primera vez, con la máquina cargada, un cambio tarda más de un segundo.
         for (int i = 0; i < 100 && _editGate.CurrentCount == 0; i++) await Settle(i < 99 ? 100 : 0);
         await Settle(100);
+    }
+
+    /// <summary>wheelpan &lt;pág|otro&gt; x,y x,y…: arrastra con la rueda pulsada, y mira que la página se haya movido lo mismo. wheelturn &lt;pág&gt; x,y &lt;pasos&gt; [Ctrl|Shift]:
+    /// gira la rueda; con Ctrl, mira que lo que había bajo el puntero siga debajo; con Shift, que se haya movido a los lados.</summary>
+    private async Task WheelAsync(bool pan, PageView page, string[] words, Action<string> log)
+    {
+        // Los puntos de la ventana se fijan al empezar: la página se mueve, el ratón no la sigue.
+        Point origin = page.TranslatePoint(default, this)!.Value;
+        double scale = page.Scale;
+        Point At(string p) => origin + ParsePoint(p) * scale;
+        ScrollViewer scroll = page.FindAncestorOfType<ScrollViewer>()!;
+        Vector before = scroll.Offset;
+        ulong time = (ulong)Environment.TickCount64;
+        if (pan)
+        {
+            var held = new PointerPointProperties(RawInputModifiers.MiddleMouseButton, PointerUpdateKind.MiddleButtonPressed);
+            page.RaiseEvent(new PointerPressedEventArgs(page, _testPointer, this, At(words[0]), time, held, KeyModifiers.None));
+            foreach (string to in words[1..])
+            {
+                page.RaiseEvent(new PointerEventArgs(PointerMovedEvent, page, _testPointer, this, At(to), time += 10, new PointerPointProperties(RawInputModifiers.MiddleMouseButton, PointerUpdateKind.Other), KeyModifiers.None));
+                await Settle(40);
+            }
+            page.RaiseEvent(new PointerReleasedEventArgs(page, _testPointer, this, At(words[^1]), time + 10, new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.MiddleButtonReleased), KeyModifiers.None, MouseButton.Middle));
+            // Ya soltada, el ratón no arrastra nada.
+            page.RaiseEvent(new PointerEventArgs(PointerMovedEvent, page, _testPointer, this, At(words[0]), time + 20, PointerPointProperties.None, KeyModifiers.None));
+            await Settle(100);
+            Vector moved = scroll.Offset - before, wanted = At(words[0]) - At(words[^1]);
+            log($"  {(Math.Abs(moved.X - wanted.X) < 1 && Math.Abs(moved.Y - wanted.Y) < 1 && _testPointer.Captured is null ? "bien" : "FALLO")}, se ha movido {moved.X:0},{moved.Y:0} y el ratón {wanted.X:0},{wanted.Y:0}");
+            return;
+        }
+        KeyModifiers keys = words.Length > 2 ? Enum.Parse<KeyModifiers>(words[2] == "Ctrl" ? "Control" : words[2]) : KeyModifiers.None;
+        page.RaiseEvent(new PointerWheelEventArgs(page, _testPointer, this, At(words[0]), time, PointerPointProperties.None, Keyboard.Swap(keys), new Vector(0, double.Parse(words[1], CultureInfo.InvariantCulture))));
+        await Settle(500);
+        if (keys == KeyModifiers.Control)
+        {
+            Point now = page.TranslatePoint(ParsePoint(words[0]) * page.Scale, this)!.Value;
+            log($"  {(page.Scale != scale && Point.Distance(now, At(words[0])) < 1.5 ? "bien" : "FALLO")}, de {scale:0.00} a {page.Scale:0.00}, y lo de debajo del puntero se ha ido {Point.Distance(now, At(words[0])):0.0}");
+        }
+        else
+        {
+            Vector moved = scroll.Offset - before;
+            log($"  {((keys == KeyModifiers.Shift ? moved.X != 0 && moved.Y == 0 : moved.X == 0 && moved.Y != 0) ? "bien" : "FALLO")}, se ha movido {moved.X:0},{moved.Y:0}");
+        }
     }
 
     private static Point ParsePoint(string text)
@@ -72,12 +116,30 @@ public sealed partial class MainWindow
                     command == "shiftmouse" ? KeyModifiers.Shift : command == "ctrlmouse" ? KeyModifiers.Control : KeyModifiers.None, command == "rightclick");
                 log($"  {_status.Text}");
                 return true;
+            case "realpan":
+            {
+                // realpan <pág> x,y x,y: lo mismo que wheelpan, con el ratón del sistema (xdotool). Solo en Linux.
+                if (!OperatingSystem.IsLinux()) return true;
+                PageView on = _pages[int.Parse(words[0]) - 1];
+                PixelPoint[] to = [.. words[1..].Select(w => on.PointToScreen(ParsePoint(w) * on.Scale))];
+                Vector was = _scroll.Offset;
+                string Go(PixelPoint p) => $"mousemove {p.X} {p.Y} sleep 0.1 ";
+                PixelPoint half = new((to[0].X + to[1].X) / 2, (to[0].Y + to[1].Y) / 2);
+                using (var mouse = System.Diagnostics.Process.Start("xdotool", Go(to[0]) + "mousedown 2 sleep 0.1 " + Go(half) + Go(to[1]) + "mouseup 2 sleep 0.1 " + Go(to[0]))) await mouse.WaitForExitAsync();
+                await Settle(500);
+                Vector went = (_scroll.Offset - was) * RenderScaling;
+                log($"  {(Math.Abs(went.X - (to[0].X - to[1].X)) < 2 && Math.Abs(went.Y - (to[0].Y - to[1].Y)) < 2 ? "bien" : "FALLO")}, con el ratón de verdad: {went.X:0},{went.Y:0} píxeles, y el ratón {to[0].X - to[1].X},{to[0].Y - to[1].Y}");
+                return true;
+            }
+            case "wheelpan" or "wheelturn":
+                await WheelAsync(command == "wheelpan", words[0] == "otro" ? _second!.PageAt(0) : _pages[int.Parse(words[0]) - 1], words[1..], log);
+                return true;
             case "dragkey":
             {
                 // dragkey <tecla> <pág> x,y x,y…: arrastra y, antes de soltar, pulsa esa tecla
                 KeyModifiers with = words[0].StartsWith("Ctrl+", StringComparison.Ordinal) ? KeyModifiers.Control : KeyModifiers.None;
                 await MouseAsync(_pages[int.Parse(words[1]) - 1], words.Skip(2).Select(ParsePoint).ToList(), middle: () =>
-                    RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Enum.Parse<Key>(words[0].Split('+')[^1]), KeyModifiers = with, Source = this }));
+                    RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Enum.Parse<Key>(words[0].Split('+')[^1]), KeyModifiers = Keyboard.Swap(with), Source = this }));
                 log($"  {_status.Text}");
                 return true;
             }
@@ -98,6 +160,37 @@ public sealed partial class MainWindow
             }
             case "opentab": OpenTab(Core.Documents.DocumentSession.Open(arg), keep: true); await Settle(900); return true;
             case "doc": await SwitchTabAsync(_tabs[int.Parse(arg) - 1]); await Settle(700); return true;
+            case "reopen":
+                // reopen on | off | close (apunta lo abierto y lo cierra todo) | start (como al arrancar) | add <pdf> (como si hubiera estado abierto)
+                if (arg is "on" or "off") { _prefs.Reopen = arg == "on"; RememberOpen(); }
+                else if (arg.StartsWith("add ")) _prefs.LeftOpen.Add(new(arg[4..], 0, false));
+                else if (arg == "close") { RememberOpen(); CloseAllTabs(); }
+                else { await ReopenAsync(); await Settle(900); log($"  {_tabs.Count} pestañas · delante {_session?.DisplayName}, página {CurrentPage() + 1} · {_status.Text}"); }
+                log($"  apuntados: {string.Join(" | ", _prefs.LeftOpen.Select(o => $"{Path.GetFileName(o.Path)}→{o.Page + 1}{(o.Front ? " (delante)" : "")}"))}");
+                return true;
+            case "asks":
+            {
+                // asks <texto>: lo dice el diálogo que está abierto
+                string said = Dialogs.Current is { } shown ? string.Join(" ", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(shown.Window).OfType<TextBlock>().Select(t => t.Text)) : "(ninguno)";
+                log(said.Contains(arg, StringComparison.OrdinalIgnoreCase) ? $"  bien, el diálogo dice «{arg}»" : $"  FALLO el diálogo dice: {said}");
+                return true;
+            }
+            case "second":
+            {
+                // second <n> (la pestaña n, al lado) | mismo | no | clic <x,y> | sel <x,y> <x,y> | a <posición> | junto <sí|no> | (nada: dice cómo están)
+                string[] w = arg.Split(' ');
+                if (arg == "no") { DropSecond(); ArrangeHalves(); }
+                else if (arg == "mismo") ShowSecond(_tab!, MainPosition);
+                else if (w[0] == "abre") await OpenSecondAsync(w[1]);
+                else if (w[0] == "junto") _second!.Linked = w[1] == "sí";
+                else if (w[0] == "a") _second!.Position = double.Parse(w[1], System.Globalization.CultureInfo.InvariantCulture);
+                else if (w[0] is "clic" or "sel") await MouseAsync(_second!.PageAt(0), w.Skip(1).Select(ParsePoint).ToList(), 1, KeyModifiers.None, false);
+                else if (arg.Length > 0) ShowSecond(_tabs[int.Parse(arg) - 1], 0);
+                await Settle(900);
+                log(_second is null ? $"  uno solo: {_session?.DisplayName}" : $"  {(_secondOnLeft ? "derecha" : "izquierda")}, se edita {_session?.DisplayName} por {MainPosition:0.00} · al lado {_second.Session.DisplayName} por {_second.Position:0.00}{(_second.Linked ? ", unidos" : "")} · seleccionado «{_second.Selected()}»");
+                return true;
+            }
+            case "topos": MainPosition = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); await Settle(500); return true;
             case "keeptabs": _keepTabs = true; return true;
             case "arrive":
                 // arrive <pdf>: llega un documento recién hecho (escáner, conversión…), sin esperar a que le hagan sitio
@@ -192,7 +285,7 @@ public sealed partial class MainWindow
                 // key [Ctrl+][Shift+][Alt+]<tecla>
                 string[] parts = arg.Split('+');
                 KeyModifiers held = parts[..^1].Aggregate(KeyModifiers.None, (m, k) => m | (k == "Ctrl" ? KeyModifiers.Control : Enum.Parse<KeyModifiers>(k)));
-                RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Enum.Parse<Key>(parts[^1]), KeyModifiers = held, Source = this });
+                RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Enum.Parse<Key>(parts[^1]), KeyModifiers = Keyboard.Swap(held), Source = this });
                 await Settle(1200);
                 log($"  {_status.Text}");
                 return true;
@@ -230,10 +323,10 @@ public sealed partial class MainWindow
             }
             case "cert":
             {
-                // cert <p12>|<contraseña>|<motivo>|<destino>|<sello: sí/no>[|<casilla>[|<qué se permite: 0-3>]]
+                // cert <p12, o «llavero»>|<contraseña>|<motivo>|<destino>|<sello: sí/no>[|<casilla>[|<qué se permite: 0-3>]]
                 string[] v = arg.Split('|');
                 _signTo = v[3];
-                var request = new SealRequest(SigningService.FromFile(v[0], v[1]), new SignRequest(v[2], "Madrid")
+                var request = new SealRequest(v[0] == "llavero" ? SigningService.Installed().First(c => c.Name.Contains(v[1])) : SigningService.FromFile(v[0], v[1]), new SignRequest(v[2], "Madrid")
                 {
                     Field = v.Length > 5 && v[5].Length > 0 ? FormService.Read(_session!.Bytes).First(f => f.Name == v[5]) : null, After = v.Length > 6 ? (AfterSigning)int.Parse(v[6]) : AfterSigning.Anything
                 }, _prefs.Signatures.FirstOrDefault());
@@ -383,7 +476,7 @@ public sealed partial class MainWindow
             }
             case "turn": await TurnPickedAsync(Enum.Parse<Core.Pdf.ImageTurn>(arg)); await Settle(900); log($"  {_status.Text}"); return true;
             case "cropimage": await CropPickedAsync(); await Settle(300); return true;
-            case "snapshot": await SnapshotAsync(); await Settle(300); return true;
+            case "snapshot": await SnapshotAsync(arg == "texto"); await Settle(300); return true;
             case "order": await ReorderAsync(arg == "front"); await Settle(900); log($"  {_status.Text}"); return true;
             case "picks": Pick(_pages[int.Parse(words[0]) - 1], _items.Where(i => i.PageIndex == int.Parse(words[0]) - 1).ElementAt(int.Parse(words[1]))); return true;
             case "textbar":
@@ -444,11 +537,14 @@ public sealed partial class MainWindow
             case "realshot":
             {
                 // realshot <fichero>: lo que se ve de verdad en la pantalla (Xvfb), no lo que Avalonia vuelve a dibujar.
-                using var shot = System.Diagnostics.Process.Start("import", ["-window", "root", arg]);
+                using var shot = OperatingSystem.IsMacOS() ? System.Diagnostics.Process.Start("screencapture", ["-x", arg]) : System.Diagnostics.Process.Start("import", ["-window", "root", arg]);
                 await shot.WaitForExitAsync();
                 log(shot.ExitCode == 0 ? $"  captura: {arg}" : "  FALLO no se pudo capturar la pantalla");
                 return true;
             }
+            case "mac":
+                if (OperatingSystem.IsMacOS()) await RunMacCommandAsync(arg, log); else log("  FALLO «mac» solo vale en un Mac");
+                return true;
             case "guidecheck":
             {
                 // Cada nombre en negrita de la guía tiene que estar en un menú, en una herramienta o en un botón de verdad.
@@ -461,7 +557,7 @@ public sealed partial class MainWindow
                 }
                 Collect(_menuBar, "");
                 foreach (ToolEntry tool in ToolEntries()) { names.Add(tool.Name); names.Add("Herramientas › " + tool.Name); }
-                foreach (string word in (string[])["Copiar el formato", "Restaurar como estaba"]) if (!File.ReadAllText("/workspace/src/CalioPdf.App/Views/MainWindow.Objects.cs").Contains($"\"{word}\"")) log($"  FALLO ya no existe «{word}»");
+                foreach (string word in (string[])["Copiar el formato", "Restaurar como estaba"]) if (!File.ReadAllText(Path.Combine(Environment.GetEnvironmentVariable("CALIOPDF_FUENTES") ?? "/workspace", "src/CalioPdf.App/Views/MainWindow.Objects.cs")).Contains($"\"{word}\"")) log($"  FALLO ya no existe «{word}»");
                 int seen = 0;
                 foreach (GuideChapter c in GuideChapter.Load())
                     foreach (string line in c.Steps.Concat(c.Tips))
@@ -472,6 +568,13 @@ public sealed partial class MainWindow
                 return true;
             }
             case "dirtyis": log((_session?.Dirty == true).ToString() == arg ? $"  bien, cambios sin guardar: {arg}" : $"  FALLO cambios sin guardar: {_session?.Dirty}"); return true;
+            case "says":
+            {
+                // says <texto> = <lo que enseña un Mac>
+                string[] w = arg.Split(" = ", 2);
+                log(Keyboard.Say(w[0]) == w[1] && Keyboard.Say(w[1]) == w[1] ? $"  bien «{w[1]}»" : $"  FALLO «{w[0]}» se enseña como «{Keyboard.Say(w[0])}» y no como «{w[1]}»");
+                return true;
+            }
             case "shortcuts":
             {
                 if (arg.Length > 0) File.WriteAllLines(arg, Shortcuts.Select(s => $"{s.Group}\t{s.Keys}\t{s.What}"));
@@ -488,6 +591,7 @@ public sealed partial class MainWindow
             }
             case "zoomis": log(Math.Abs(_zoom * 100 - double.Parse(arg, CultureInfo.InvariantCulture)) < 4 ? $"  bien, zoom {_zoom * 100:0}" : $"  FALLO zoom {_zoom * 100:0}, y se esperaba {arg}"); return true;
             case "selis": log(SelectedText() == arg ? $"  bien, seleccionado «{arg}»" : $"  FALLO seleccionado «{SelectedText()}», y se esperaba «{arg}»"); return true;
+            case "onpage": log(CurrentPage() + 1 == int.Parse(arg) ? $"  bien, en la página {arg}" : $"  FALLO en la página {CurrentPage() + 1}, y se esperaba la {arg}"); return true;
             case "pagesare": log(_pages.Count == int.Parse(arg) ? $"  bien, {arg} páginas" : $"  FALLO {_pages.Count} páginas, y se esperaban {arg}"); return true;
             case "singlekeys": _prefs.SingleKeys = arg == "on"; return true;
             case "shiftup": RaiseEvent(new KeyEventArgs { RoutedEvent = KeyUpEvent, Key = Key.LeftShift }); await Settle(1200); log($"  {_status.Text}"); return true;
@@ -600,7 +704,13 @@ public sealed partial class MainWindow
             }
             case "clipboard":
             {
-                // clipboard imagen|pdf: lo que hay de verdad en el portapapeles.
+                // clipboard imagen|pdf|texto <lo que tiene que haber>: lo que hay de verdad en el portapapeles. «|» es un salto de línea.
+                if (arg.StartsWith("texto ", StringComparison.Ordinal))
+                {
+                    string text = (await Clipboard!.TryGetTextAsync() ?? "").Replace("\r\n", "\n").Replace('\n', '|');
+                    log(text.Contains(arg[6..], StringComparison.Ordinal) ? $"  bien, copiado «{text}»" : $"  FALLO en el portapapeles hay «{text}», y se esperaba «{arg[6..]}»");
+                    return true;
+                }
                 if (arg == "imagen")
                 {
                     using Bitmap? image = await Clipboard!.TryGetBitmapAsync();

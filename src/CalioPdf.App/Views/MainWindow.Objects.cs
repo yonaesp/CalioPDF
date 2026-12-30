@@ -131,7 +131,7 @@ public sealed partial class MainWindow
             if (o.Spec is { IsLine: true, Strokes: [{ Length: >= 4 } s, ..] })
                 return [new(r.X + s[0] * r.Width, r.Y + s[1] * r.Height), new(r.X + s[2] * r.Width, r.Y + s[3] * r.Height)];
             if (o.Spec is { Kind: OverlayKind.Text }) return [new(r.Left, r.Center.Y), new(r.Right, r.Center.Y)];
-            if (o.Spec is { IsMarkup: true } or { Kind: OverlayKind.Note or OverlayKind.Callout or OverlayKind.Perimeter or OverlayKind.Area } || o.Spec is null && o.Subtype is not ("Stamp" or "Ink" or "Square" or "Circle")) return [];
+            if (o.Spec is { IsMarkup: true } or { Kind: OverlayKind.Note or OverlayKind.Callout or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle } || o.Spec is null && o.Subtype is not ("Stamp" or "Ink" or "Square" or "Circle")) return [];
         }
         return [r.TopLeft, new(r.Center.X, r.Top), r.TopRight, new(r.Right, r.Center.Y), r.BottomRight, new(r.Center.X, r.Bottom), r.BottomLeft, new(r.Left, r.Center.Y)];
     }
@@ -148,7 +148,7 @@ public sealed partial class MainWindow
                 if (quads.Any(q => page.FromUser(new(q[0], q[1], q[2], q[3])).Contains(point))) return item;
                 continue;
             }
-            if (item.Spec is { Kind: OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Ink or OverlayKind.PolyLine or OverlayKind.Perimeter or OverlayKind.Distance, Strokes: { } strokes }
+            if (item.Spec is { Kind: OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Ink or OverlayKind.PolyLine or OverlayKind.Perimeter or OverlayKind.Distance or OverlayKind.Angle, Strokes: { } strokes }
                 && !strokes.Any(s => NearStroke(s, r, point, 7 + item.Spec.Stroke * page.Scale / 2))) continue;
             if (item.Spec is { Kind: OverlayKind.Rectangle or OverlayKind.Ellipse, Fill: null } && r.Width > 30 && r.Height > 30
                 && r.Deflate(8 + item.Spec.Stroke * page.Scale).Contains(point) && !ReferenceEquals(item, _picked?.Overlay)) continue;
@@ -208,14 +208,14 @@ public sealed partial class MainWindow
     {
         if (sender is not PageView page || _session is null || _tool == Tool.Organize) return;
         bool hand = _tool == Tool.Hand || _spaceHand;
-        if (hand && e.GetCurrentPoint(page).Properties.IsLeftButtonPressed && !(e.Source is Visual inside && _filling is { } writing && IsInside(inside, writing.Box)) && FillPressed(page, e.GetPosition(page))) { e.Handled = true; return; }
-        if (hand && e.GetCurrentPoint(page).Properties.IsLeftButtonPressed && LinkAt(page, e.GetPosition(page)) is { } touched) { e.Handled = true; _ = FollowAsync(touched); return; }
-        if (hand && !e.GetCurrentPoint(page).Properties.IsRightButtonPressed) return;
+        if (hand && !e.IsSecondary(page) && e.GetCurrentPoint(page).Properties.IsLeftButtonPressed && !(e.Source is Visual inside && _filling is { } writing && IsInside(inside, writing.Box)) && FillPressed(page, e.GetPosition(page))) { e.Handled = true; return; }
+        if (hand && !e.IsSecondary(page) && e.GetCurrentPoint(page).Properties.IsLeftButtonPressed && LinkAt(page, e.GetPosition(page)) is { } touched) { e.Handled = true; _ = FollowAsync(touched); return; }
+        if (hand && !e.IsSecondary(page)) return;
         if (e.Source is Visual source && (_editorBox is not null && IsInside(source, _editorBox) || _textEditor is { } t && IsInside(source, t.Box) || _filling is { } f && IsInside(source, f.Box))) return;
         Point point = e.GetPosition(page);
         var buttons = e.GetCurrentPoint(page).Properties;
         if (_tool == Tool.EditText && _placing is null) LoadBlocksNow(page);
-        if (buttons.IsRightButtonPressed) { e.Handled = true; ShowPageMenu(page, point, onlyPage: hand); return; }
+        if (e.IsSecondary(page)) { e.Handled = true; ShowPageMenu(page, point, onlyPage: hand); return; }
         if (!buttons.IsLeftButtonPressed) return;
         e.Handled = true;
         _scroll.Focus();
@@ -252,11 +252,11 @@ public sealed partial class MainWindow
             _drag = Grab(page, point);
             return;
         }
-        bool more = (e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Control)) != 0;
+        bool more = (e.Held() & (KeyModifiers.Shift | KeyModifiers.Control)) != 0;
         if (more && _tool == Tool.EditText)
         {
             // Un clic pone o quita lo que hay debajo; arrastrar hace el marco, empiece donde empiece.
-            _drag = new Drag { Page = page, Mode = DragMode.Frame, Start = point, Last = point, Before = (e.KeyModifiers & KeyModifiers.Shift) != 0 ? PiecesOf(page) : [], Under = PieceAt(page, point), All = (e.KeyModifiers & KeyModifiers.Control) != 0, More = true };
+            _drag = new Drag { Page = page, Mode = DragMode.Frame, Start = point, Last = point, Before = (e.Held() & KeyModifiers.Shift) != 0 ? PiecesOf(page) : [], Under = PieceAt(page, point), All = (e.Held() & KeyModifiers.Control) != 0, More = true };
             return;
         }
         if (more && PieceAt(page, point) is { } piece) { TogglePiece(page, piece); return; }
@@ -311,8 +311,8 @@ public sealed partial class MainWindow
         {
             if (!e.GetCurrentPoint(page).Properties.IsLeftButtonPressed) return;
             if (drag.Mode == DragMode.Text) { ExtendTextSelection(e.GetPosition(_pagesPanel)); return; }
-            drag.Free = (e.KeyModifiers & KeyModifiers.Shift) != 0;
-            drag.All = (e.KeyModifiers & KeyModifiers.Control) != 0;
+            drag.Free = (e.Held() & KeyModifiers.Shift) != 0;
+            drag.All = (e.Held() & KeyModifiers.Control) != 0;
             ContinueDrag(drag, point);
             return;
         }
@@ -457,7 +457,7 @@ public sealed partial class MainWindow
     {
         if (_drag is not { } drag) return;
         _drag = null;
-        drag.Shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
+        drag.Shift = (e.Held() & KeyModifiers.Shift) != 0;
         _ = FinishDragAsync(drag);
     }
 
@@ -583,6 +583,7 @@ public sealed partial class MainWindow
             OverlayKind.Highlight or OverlayKind.Underline or OverlayKind.StrikeOut or OverlayKind.Squiggly => "Arrastra sobre el texto que quieras marcar. Esc para terminar.",
             OverlayKind.Ink => "Dibuja con el ratón. Esc para terminar.",
             OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Perimeter or OverlayKind.Area => "Un clic en cada punto; doble clic para acabar. Retroceso quita el último.",
+            OverlayKind.Angle => T("Tres clics: en un lado, en el vértice y en el otro lado. Retroceso quita el último."),
             OverlayKind.Cloud => "Arrastra alrededor de lo que quieras rodear.",
             OverlayKind.Callout => "Arrastra desde lo que quieras señalar hasta donde vaya el texto.",
             OverlayKind.Distance => "Arrastra de un punto al otro. Con Mayúsculas sale recta.",

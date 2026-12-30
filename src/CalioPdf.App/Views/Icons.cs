@@ -99,6 +99,7 @@ public static class Icons
     public const string Cloud = "M6 7A3.2 3.2 0 0 1 11 5A3.6 3.6 0 0 1 17 6A3.2 3.2 0 0 1 20 11A3.4 3.4 0 0 1 18 17A3.6 3.6 0 0 1 12 19A3.6 3.6 0 0 1 6 17A3.4 3.4 0 0 1 4 11.5A3.2 3.2 0 0 1 6 7Z";
     public const string Polygon = "M12 3L21 10L17.5 20H6.5L3 10Z";
     public const string PolyLine = "M3 18L9 7L14 15L21 5";
+    public const string Angle = "M20 20H4L17 5 M11 20A7 7 0 0 0 8.58 14.71";
     public const string Ruler = "M3 16L16 3L21 8L8 21Z M7 12L9 14 M10 9L13 12 M13 6L15 8";
     public const string Import = "M12 3V14 M8 10L12 14L16 10 M4 15V20H20V15";
     public const string Download = "M12 14V3 M8 7L12 3L16 7 M4 15V20H20V15";

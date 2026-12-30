@@ -189,6 +189,7 @@ public static class Programs
         string ext = Path.GetExtension(path).ToLowerInvariant();
         if (Web.Contains(ext)) return CallsOthers(path);
         if (Modern.Contains(ext) || !Word.Contains(ext) && !Excel.Contains(ext) && !Slides.Contains(ext)) return false;
+        if (OperatingSystem.IsMacOS()) return Documents.Quarantine.Has(path);
         try
         {
             using var mark = new StreamReader(path + ":Zone.Identifier");
@@ -227,14 +228,14 @@ public static class Programs
         cut = false;
         if (!OperatingSystem.IsWindows()) return null;
         string id = Word.Contains(ext) ? "Word.Application" : Excel.Contains(ext) ? "Excel.Application" : "PowerPoint.Application";
-        if (Type.GetTypeFromProgID(id) is not { } type) return null;
+        if (!Automation.Exists(id)) return null;
         string folder = Brand.NewTempFolder(), made = Path.Combine(folder, "hecho.pdf"), program = id[0] switch { 'W' => "WINWORD", 'E' => "EXCEL", _ => "POWERPNT" };
         try { path = Quiet(path, folder, out cut) ?? path; Turn.Wait(cancel); }
         catch { Clean(folder); throw; }
         HashSet<int> before = Running(program);
         Exception? failed = null;
         // Office pide un hilo de los de ventana (STA).
-        var thread = new Thread(() => { try { Work(type, id, path, made); } catch (Exception ex) { failed = ex; } });
+        var thread = new Thread(() => { try { Work(id, path, made); } catch (Exception ex) { failed = ex; } });
         thread.SetApartmentState(ApartmentState.STA);
         thread.IsBackground = true;
         thread.Start();
@@ -255,58 +256,60 @@ public static class Programs
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static void Work(Type type, string id, string path, string made)
+    private static void Work(string id, string path, string made)
     {
-        object app = Activator.CreateInstance(type) ?? throw new NotSupportedException("Office no arranca.");
+        using Automation app = Automation.Create(id) ?? throw new NotSupportedException("Office no arranca.");
         bool power = id == "PowerPoint.Application";
         object? links = null;
         try
         {
             // Las macros del documento no se ejecutan (3 = desactivadas a la fuerza). Si no se puede asegurar, no se abre.
-            Set(app, "AutomationSecurity", 3);
-            if (System.Convert.ToInt32(Get(app, "AutomationSecurity")) != 3) throw new NotSupportedException("no deja desactivar las macros.");
+            app.Set("AutomationSecurity", 3);
+            if (app.Get("AutomationSecurity") is not 3) throw new NotSupportedException("no deja desactivar las macros.");
             if (id == "Word.Application")
             {
-                Set(app, "Visible", false);
-                Set(app, "DisplayAlerts", 0);
+                app.Set("Visible", false);
+                app.Set("DisplayAlerts", 0);
                 // Es un ajuste del Word del usuario, que lo guarda al salir: se le devuelve como estaba.
-                Try(() => { object kept = Get(Get(app, "Options"), "UpdateLinksAtOpen"); Set(Get(app, "Options"), "UpdateLinksAtOpen", false); links = kept; });
+                Try(() => { object? kept = app.Child("Options").Get("UpdateLinksAtOpen"); app.Child("Options").Set("UpdateLinksAtOpen", false); links = kept; });
                 // Con una contraseña cualquiera, uno protegido falla en vez de quedarse preguntando en una ventana que no se ve.
-                object doc = Call(Get(app, "Documents"), "Open", path, false, true, false, "?")!;
-                try { Call(doc, "ExportAsFixedFormat", made, 17); } finally { Try(() => Call(doc, "Close", 0)); }
+                Automation doc = Opened(app.Child("Documents").Call("Open", path, false, true, false, "?"));
+                try { doc.Call("ExportAsFixedFormat", made, 17); } finally { Try(() => doc.Call("Close", 0)); }
             }
             else if (!power)
             {
-                Set(app, "DisplayAlerts", false);
-                object book = Call(Get(app, "Workbooks"), "Open", path, 0, true, Type.Missing, "?")!;
-                try { Call(book, "ExportAsFixedFormat", 0, made); } finally { Try(() => Call(book, "Close", false)); }
+                app.Set("DisplayAlerts", false);
+                Automation book = Opened(app.Child("Workbooks").Call("Open", path, 0, true, Automation.Missing.Value, "?"));
+                try { book.Call("ExportAsFixedFormat", 0, made); } finally { Try(() => book.Call("Close", false)); }
             }
             else
             {
-                object show = Call(Get(app, "Presentations"), "Open", path, -1, 0, 0)!;
-                try { Call(show, "SaveAs", made, 32); } finally { Try(() => Call(show, "Close")); }
+                Automation show = Opened(app.Child("Presentations").Call("Open", path, -1, 0, 0));
+                try { show.Call("SaveAs", made, 32); } finally { Try(() => show.Call("Close")); }
             }
         }
         finally
         {
-            if (links is not null) Try(() => Set(Get(app, "Options"), "UpdateLinksAtOpen", links));
+            if (links is not null) Try(() => app.Child("Options").Set("UpdateLinksAtOpen", links));
             // PowerPoint comparte su proceso: si el usuario tiene algo abierto, no se cierra.
-            if (!power || Get(Get(app, "Presentations"), "Count") is 0) Try(() => Call(app, "Quit"));
-            System.Runtime.InteropServices.Marshal.FinalReleaseComObject(app);
+            Try(() => { if (!power || app.Child("Presentations").Get("Count") is 0) app.Call("Quit"); });
         }
 
-        static object Get(object o, string name) => o.GetType().InvokeMember(name, BindingFlags.GetProperty, null, o, null)!;
-        static void Set(object o, string name, object value) => o.GetType().InvokeMember(name, BindingFlags.SetProperty, null, o, [value]);
-        static object? Call(object o, string name, params object[] args) => o.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, o, args);
-        static void Try(Action action) { try { action(); } catch (Exception ex) when (ex is TargetInvocationException or System.Runtime.InteropServices.COMException or MissingMemberException) { } }
+        static Automation Opened(object? made) => made as Automation ?? throw new NotSupportedException("no ha podido abrirlo.");
+        static void Try(Action action) { try { action(); } catch (System.Runtime.InteropServices.COMException) { } }
     }
 
     private static string? LibreOffice() => OperatingSystem.IsWindows()
         ? Installed(@"LibreOffice\program\soffice.exe")
+        : OperatingSystem.IsMacOS() ? InApplications("LibreOffice.app/Contents/MacOS/soffice")
         : new[] { "/usr/bin/soffice", "/usr/lib/libreoffice/program/soffice" }.FirstOrDefault(File.Exists);
 
     private static string? Installed(string tail) => new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData }
         .Select(f => Path.Combine(Environment.GetFolderPath(f), tail)).FirstOrDefault(File.Exists);
+
+    /// <summary>En Mac, en la carpeta de todos o en la del usuario.</summary>
+    private static string? InApplications(string tail) => new[] { "/Applications", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications") }
+        .Select(f => Path.Combine(f, tail)).FirstOrDefault(File.Exists);
 
     private static byte[] Convert(string office, string path, CancellationToken cancel, out bool cut)
     {
@@ -323,6 +326,7 @@ public static class Programs
 
     public static string? Browser() => OperatingSystem.IsWindows()
         ? Installed(@"Microsoft\Edge\Application\msedge.exe") ?? Installed(@"Google\Chrome\Application\chrome.exe")
+        : OperatingSystem.IsMacOS() ? InApplications("Google Chrome.app/Contents/MacOS/Google Chrome") ?? InApplications("Microsoft Edge.app/Contents/MacOS/Microsoft Edge")
         : new[] { "/usr/bin/chromium", "/usr/bin/google-chrome" }.FirstOrDefault(File.Exists);
 
     /// <summary>Una página web, o un HTML del disco, en PDF: la imprime el navegador del equipo, sin abrir ventana.</summary>
@@ -334,18 +338,38 @@ public static class Programs
         string folder = Brand.NewTempFolder(), made = Path.Combine(folder, "pagina.pdf");
         try
         {
+            // Ni ejecuta el código que lleve dentro. Se dice en los ajustes del perfil: con «--blink-settings=scriptEnabled=false» el navegador apaga también el suyo, y acaba sin hacer el PDF ni dar error.
+            if (uri.IsFile) File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "perfil", "Default")).FullName, "Preferences"), """{"profile":{"default_content_setting_values":{"javascript":2}}}""");
             Launch(browser, ["--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", $"--user-data-dir={Path.Combine(folder, "perfil")}", "--no-pdf-header-footer", "--virtual-time-budget=10000", $"--print-to-pdf={made}",
                 // Una página del disco se imprime sin red: no puede avisar a nadie de que se ha abierto ni mandar nada.
-                .. uri.IsFile ? ["--host-resolver-rules=MAP * ~NOTFOUND", "--disable-background-networking", "--blink-settings=scriptEnabled=false"] : Array.Empty<string>(), uri.AbsoluteUri], 90, cancel);
+                .. uri.IsFile ? ["--host-resolver-rules=MAP * ~NOTFOUND", "--disable-background-networking"] : Array.Empty<string>(),
+                // En un Mac, un perfil nuevo pide una clave en el llavero, y sin nadie que conteste se queda esperando.
+                .. OperatingSystem.IsMacOS() ? ["--use-mock-keychain", "--no-default-browser-check", "--disable-component-update"] : Array.Empty<string>(), uri.AbsoluteUri], 90, cancel, () => Whole(made));
             // En Windows el proceso que se lanza puede acabar antes que el que imprime.
-            for (int i = 0; i < 100 && !(File.Exists(made) && new FileInfo(made).Length > 0); i++) { cancel.ThrowIfCancellationRequested(); Thread.Sleep(200); }
+            for (int i = 0; i < (OperatingSystem.IsWindows() ? 100 : 10) && !(File.Exists(made) && new FileInfo(made).Length > 0); i++) { cancel.ThrowIfCancellationRequested(); Thread.Sleep(200); }
             return File.Exists(made) ? File.ReadAllBytes(made) : throw new NotSupportedException("el navegador no ha podido abrir la página. Mira si hay conexión.");
         }
         finally { Clean(folder); }
     }
 
-    private static void Launch(string program, string[] args, int seconds, CancellationToken cancel)
+    /// <summary>¿Está el PDF escrito hasta el final?</summary>
+    private static bool Whole(string pdf)
     {
+        try
+        {
+            using var file = new FileStream(pdf, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            Span<byte> tail = stackalloc byte[(int)Math.Min(64, file.Length)];
+            file.Seek(-tail.Length, SeekOrigin.End);
+            file.ReadExactly(tail);
+            return tail.IndexOf("%%EOF"u8) >= 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <param name="ready">Si lo que se le pide ya está hecho: hay navegadores que lo escriben y luego no se cierran.</param>
+    private static void Launch(string program, string[] args, int seconds, CancellationToken cancel, Func<bool>? ready = null)
+    {
+        int done = 0;
         var info = new ProcessStartInfo(program) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (string a in args) info.ArgumentList.Add(a);
         using Process p = Process.Start(info) ?? throw new NotSupportedException("no arranca el programa que convierte.");
@@ -356,8 +380,11 @@ public static class Programs
         p.BeginErrorReadLine();
         for (int i = 0; !p.WaitForExit(200); i++)
         {
-            if (!cancel.IsCancellationRequested && i < seconds * 5) continue;
+            // Hecho, y tres segundos para que se cierre solo.
+            if (ready is not null && i % 5 == 0 && ready()) done++;
+            if (!cancel.IsCancellationRequested && done < 4 && i < seconds * 5) continue;
             try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            if (done >= 4 && !cancel.IsCancellationRequested) return;
             cancel.ThrowIfCancellationRequested();
             throw new NotSupportedException("ha tardado demasiado en convertirlo.");
         }

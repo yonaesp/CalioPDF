@@ -1,0 +1,9 @@
+# Una versión nueva solo se ofrece si también ha salido para Mac, y se baja de su página
+update /workspace/bench-out/version-solo-windows.json
+expect última versión
+update /workspace/bench-out/version-con-mac.json
+expect versión nueva: 9.1.2
+wait 300
+realshot /workspace/bench-out/app/mac-version.png
+updatebar Ahora no
+quit

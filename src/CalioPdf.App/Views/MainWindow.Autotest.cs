@@ -23,6 +23,7 @@ public sealed partial class MainWindow
             File.AppendAllText(log, $"{DateTime.Now:HH:mm:ss.fff} {line}\n");
             Console.WriteLine(line);
         }
+        if (!FixedPauses && Timers is null) Log("  FALLO no se ven los temporizadores de Avalonia: las pausas van enteras");
         Log($"arranque: cultura {System.Globalization.CultureInfo.CurrentCulture.Name}, {1.5}");
         Log($"arranque: ventana abierta a los {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds:0} ms");
         _testing = true;
@@ -151,7 +152,8 @@ public sealed partial class MainWindow
                         Log($"  captura: {arg}");
                         break;
                     case "wait":
-                        await Settle(int.Parse(arg));
+                        await Task.Delay(int.Parse(arg)); // Aquí la espera es la prueba: no se acorta.
+                        await Settle(20);
                         break;
                     case "ventana":
                     {
@@ -361,15 +363,47 @@ public sealed partial class MainWindow
     {
         if (_session is null) return false;
         bool clean = await Task.Run(() => _session.Save(path));
+        await LoadOverlaysAsync();
         SetStatus(clean ? $"Guardado limpio en {Path.GetFileName(path)}" : $"Guardado en {Path.GetFileName(path)}" + (_session.NotCleanBecause is { } why ? $" (sin limpiar: {why})" : ""));
         UpdateChrome();
         return true;
     }
 
+    /// <summary>Espera <paramref name="ms"/>. Con CALIOPDF_PAUSAS=cortas, solo hasta que el programa esté quieto, con eso como tope. Medido el 29-dic: mismos registros y casi el mismo tiempo (4 guiones: 171 y 167 s; cortas, 167 y 165), así que se quedan apagadas.</summary>
     private static async Task Settle(int ms)
     {
-        await Task.Delay(ms);
+        long end = Environment.TickCount64 + ms;
+        for (int calm = 0; calm < 4 && end - Environment.TickCount64 is > 0 and var left;)
+        {
+            await Task.Delay(FixedPauses ? (int)left : (int)Math.Min(left, 20));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            calm = !FixedPauses && IsCalm() ? calm + 1 : 0;
+        }
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+    }
+
+    private static readonly bool FixedPauses = !OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("CALIOPDF_PAUSAS") != "cortas";
+    private static readonly System.Reflection.FieldInfo? Timers = typeof(Dispatcher).GetField("_timers", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+    /// <summary>Quieto: ningún otro hilo trabaja ni espera al disco, no hay un programa hijo en marcha y ningún temporizador corto va a saltar (el de 1 s, que vigila la impresora, está siempre). Se mira el
+    /// estado de los hilos y no la CPU gastada: con la máquina cargada, un hilo que espera turno no gasta, y parecería quieto. Lo que no se puede saber cuenta como que no.</summary>
+    private static bool IsCalm()
+    {
+        if (Timers?.GetValue(Dispatcher.UIThread) is not System.Collections.IEnumerable timers) return false;
+        if (timers.OfType<DispatcherTimer>().Any(t => t.IsEnabled && t.Interval < TimeSpan.FromSeconds(1)) || ThreadPool.PendingWorkItemCount > 0) return false;
+        int working = 0;
+        try
+        {
+            foreach (string task in Directory.EnumerateDirectories("/proc/self/task"))
+            {
+                string stat;
+                try { stat = File.ReadAllText(task + "/stat"); if (File.ReadAllText(task + "/children").Trim().Length > 0) return false; }
+                catch (IOException) { continue; } // El hilo ha acabado entre medias.
+                if (stat[stat.LastIndexOf(')') + 2] is 'R' or 'D') working++;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        return working <= 1; // Este mismo.
     }
 
     private void Screenshot(string path, double scale = 1)

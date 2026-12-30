@@ -1,0 +1,14 @@
+# Lo primero: arranca, abre un PDF, se ve nítido, se edita con su letra y se guarda
+open /workspace/bench-out/programa-otono.pdf
+wait 1500
+status
+realshot /workspace/bench-out/app/mac-01-abierto.png
+sharp 1 al abrir
+zoom 100
+sharp 1 al 100
+tool edit
+wait 800
+textos 1
+realshot /workspace/bench-out/app/mac-02-editar.png
+save /workspace/bench-out/app/mac-guardado.pdf
+quit

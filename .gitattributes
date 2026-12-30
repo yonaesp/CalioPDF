@@ -2,6 +2,8 @@
 *.sln text eol=crlf
 *.dll binary
 *.so binary
+*.dylib binary
+*.icns binary
 *.traineddata binary
 *.ico binary
 *.pdf binary

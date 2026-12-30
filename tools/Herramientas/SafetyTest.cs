@@ -440,6 +440,15 @@ internal static class SafetyTest
             foreach (string bad in new[] { "=1+1", "@SUM(1)", "+cmd|' /C calc'!A0", "-HYPERLINK(1)" }) if (!SheetWriter.Cell(bad).TrimStart('"').StartsWith('\'')) return $"deja «{bad}»";
             return null;
         });
+        yield return ("ficha-a-medias", () =>
+        {
+            // Lo que no dice la ficha se queda como en una nueva: el JSON generado al compilar puede poner nulos y ceros.
+            if (OverlaySpec.FromJson("{\"Kind\":\"Text\",\"Text\":\"a\"}") is not { } half) return "la rechaza";
+            if (half != new OverlaySpec { Kind = OverlayKind.Text, Text = "a" }) return $"queda con {half}";
+            var full = new OverlaySpec { Kind = OverlayKind.Distance, Text = "ñ €", Family = "Lato", Bold = true, Size = 9, Color = "#C00000", Fill = "#FFFFFF", Stroke = 0, Opacity = 0.5, Align = TextAlign.Right, Strokes = [[0, 0, 1, 1]], Scale = new MeasureScale(0.5, "m", 0) };
+            string json = full.ToJson();
+            return Yes(OverlaySpec.FromJson(json) is { } back && back.ToJson() == json && back.Stroke == 0 && back.Scale?.Decimals == 0 && json.Contains("\"Kind\":\"Distance\""), json);
+        });
         yield return ("medidas-imposibles", () => Yes(OverlaySpec.FromJson("{\"Kind\":\"Distance\",\"Strokes\":[[0,0,1,1]],\"Scale\":{\"PerPoint\":1,\"Unit\":\"m\",\"Decimals\":999999999}}") is null, "la da por buena"));
         yield return ("comentario-que-no-cabe", () =>
         {

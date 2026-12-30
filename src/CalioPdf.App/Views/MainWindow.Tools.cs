@@ -52,6 +52,7 @@ public sealed partial class MainWindow
             Mine("Medir", "Distancia", Icons.Ruler, "Con la escala del plano", () => _ = PlaceAsync(OverlayKind.Distance), "medir cota"),
             Mine("Medir", "Perímetro", Icons.PolyLine, "La suma de varios tramos", () => _ = PlaceAsync(OverlayKind.Perimeter), "medir longitud"),
             Mine("Medir", "Área", Icons.Polygon, "La superficie de una zona", () => _ = PlaceAsync(OverlayKind.Area), "medir superficie"),
+            Mine("Medir", T("Ángulo"), Icons.Angle, T("Los grados entre dos lados"), () => _ = PlaceAsync(OverlayKind.Angle), "medir grados"),
             Mine("Medir", "Escala", Icons.Tools, "Cuánto es en realidad 1 cm del papel", () => _ = AskScaleAsync(), "plano 1:100"),
             Mine("Comentar", "Dibujar a mano", Icons.Ink, "Traza con el ratón o el lápiz", () => _ = PlaceAsync(OverlayKind.Ink), "lápiz garabato"),
             Mine("Documento", "Marcador nuevo", Icons.Bookmark, "Para volver a esta parte desde el panel izquierdo", () => _ = AddBookmarkAsync(), "índice favorito"),
@@ -61,16 +62,16 @@ public sealed partial class MainWindow
             Mine("Firmar", "Firmar con certificado", Icons.Certificate, "FNMT, DNIe u otro: con valor legal", () => _ = SignWithCertificateAsync(), "digital electrónica fnmt dnie pades"),
             Mine("Firmar", "Comprobar las firmas", Icons.Info, "Quién firmó y si se ha cambiado algo después", () => _ = CheckSignaturesAsync(), "validar verificar"),
             Mine("Páginas", "Organizar páginas", Icons.Pages, "Mover, girar, borrar, insertar y extraer", () => SetTool(Tool.Organize), "ordenar rotar eliminar"),
-            new("Páginas", "Combinar archivos", Icons.Combine, "Varios PDF en uno", () => _ = CombineFilesAsync(), "juntar unir fusionar"),
             Mine("Proteger", "Tachar zonas", Icons.Redact, "Marca lo que sobra y se borra de verdad", () => _ = RedactZonesAsync(), "censurar ocultar redactar negro dni"),
             Mine("Páginas", "Recortar a mano", Icons.Crop, "Marca con el ratón la parte que se queda", () => _ = CropByHandAsync(), "cortar márgenes"),
             Mine("Documento", "Buscar en varios PDF", Icons.Search, "Un texto en todos los PDF de una carpeta", () => _ = SearchFolderAsync(), "carpeta"),
             new("Convertir", "Varias acciones seguidas", Icons.Magic, "Unas cuantas herramientas sobre muchos ficheros de una vez", () => _ = RunBatchAsync(), "lote masivo automático acción asistente carpeta"),
+            new("Convertir", T("Carpeta vigilada"), Icons.Open, T("Lo que dejes en una carpeta se convierte, se reconoce o se comprime solo"), () => _ = WatchFormAsync(), "automático vigilar entrada solo hot folder"),
             new("Crear", "Escanear", Icons.Scan, "Desde el escáner, con el texto ya reconocido", () => _ = ScanAsync(), "escáner digitalizar alimentador wia papel"),
             Mine("Documento", "Enviar por correo", Icons.Letter, "Un mensaje nuevo con el PDF adjunto", () => _ = SendByMailAsync(), "email mandar outlook adjuntar"),
             .. (CalioPdf.App.Windows.VirtualPrinter.Available ? new ToolEntry[] { new("Crear", $"Impresora «{Brand.Name}»", Icons.Print, "Para abrir aquí lo que imprimas desde cualquier programa", () => _ = SetPrinterAsync(), "virtual imprimir a pdf controlador") } : []),
             new("Crear", "Crear desde lo copiado", Icons.Paste, "El texto o la imagen del portapapeles, en un PDF", () => _ = NewFromClipboardAsync(), "pegar captura portapapeles nuevo"),
-            Mine("Documento", "Leer en voz alta", Icons.Voice, "Con la voz de Windows, desde esta página", () => _ = ReadAloudAsync(), "voz audio escuchar"),
+            Mine("Documento", "Leer en voz alta", Icons.Voice, OperatingSystem.IsMacOS() ? "Con la voz del Mac, desde esta página" : "Con la voz de Windows, desde esta página", () => _ = ReadAloudAsync(), "voz audio escuchar"),
         ];
         string[] order = ["Editar", "Comentar", "Firmar", "Páginas", "Marcas y numeración", "Proteger", "Optimizar", "Documento", "Formularios", "Escaneos y OCR", "Convertir", "Crear", "Comprobar"];
         var tools = ToolCatalog.All.Select(t => new ToolEntry(t.Group, t.Name, Icons.Find(t.Icon), t.Description, () => { if (t.Creates) _ = OpenToolAsync(t); else Need(() => _ = OpenToolAsync(t)); }, t.Words));
@@ -308,6 +309,62 @@ public sealed partial class MainWindow
             }
             case "scanform": if (arg.Length > 0) _scanner = new CalioPdf.App.Windows.PretendScanner(arg); _ = ScanAsync(); await Settle(700); return true;
             case "mail": await SendByMailAsync(); log($"  {_status.Text}"); return true;
+            case "prefs": _ = ShowPreferencesAsync(); await Settle(500); return true;
+            case "systemphoto":
+            {
+                // systemphoto <imagen>: la abre el lector de fotos del sistema, el de las HEIC, y tiene que dar los mismos píxeles que el nuestro.
+                byte[] data = File.ReadAllBytes(arg);
+                try
+                {
+                    using SkiaSharp.SKBitmap theirs = Core.Creation.PhonePhoto.Read(data), ours = SkiaSharp.SKBitmap.Decode(data);
+                    int worst = 0;
+                    for (int y = 0; y < Math.Min(ours.Height, theirs.Height); y += 3)
+                        for (int x = 0; x < Math.Min(ours.Width, theirs.Width); x += 3)
+                        {
+                            SkiaSharp.SKColor a = ours.GetPixel(x, y), b = theirs.GetPixel(x, y);
+                            worst = Math.Max(worst, Math.Max(Math.Abs(a.Red - b.Red), Math.Max(Math.Abs(a.Green - b.Green), Math.Abs(a.Blue - b.Blue))));
+                        }
+                    bool same = ours.Width == theirs.Width && ours.Height == theirs.Height && worst < 12;
+                    log($"  {(same ? "bien" : "FALLO")}, el lector del sistema: {theirs.Width}×{theirs.Height}, el nuestro {ours.Width}×{ours.Height}, diferencia máxima {worst}");
+                }
+                catch (NotSupportedException e) { log($"  {(OperatingSystem.IsLinux() ? "bien" : "FALLO")}, sin lector del sistema: {e.Message}"); }
+                return true;
+            }
+            case "theme": Paleta.Set(Avalonia.Application.Current!, arg); await Settle(400); return true;
+            case "printsave":
+            {
+                // printsave no | <carpeta>|<nombre>|<junto>
+                string[] w = arg.Split('|');
+                _prefs.Printed = w.Length < 3 ? new() : new() { On = true, Folder = w[0], Name = w[1], Join = w[2] == "sí" };
+                WatchTray();
+                return true;
+            }
+            case "watch":
+            {
+                // watch no | <carpeta>|<salida>|<herramienta o nada>|<también lo que hay>
+                string[] w = arg.Split('|');
+                if (w.Length < 4) await SetWatchAsync(false, "", "", "", [], false); else await SetWatchAsync(true, w[0], w[1], w[2], w[2].Length > 0 ? [new(w[2], [])] : [], w[3] == "sí");
+                log($"  {_status.Text}");
+                return true;
+            }
+            case "watchform": _ = WatchFormAsync(); await Settle(500); return true;
+            case "watched": log($"  {_watched.Count}: {string.Join(" / ", _watched.Select(x => x.What[8..] + " → " + x.Said.Replace("\n", ", ")))}{(_watchTrouble is null ? "" : " · NO SE PUEDE: " + _watchTrouble)} · {_status.Text}"); return true;
+            case "put": { string[] w = arg.Split('|'); Directory.CreateDirectory(Path.GetDirectoryName(w[1])!); File.Copy(w[0], w[1], true); return true; }
+            case "files":
+            {
+                // files <carpeta>|<lo que tiene que haber: «a.pdf 3, b.pdf 1», con sus páginas>. Lo espera hasta 30 s: en un Mac, el correo tarda 5.
+                string[] w = arg.Split('|');
+                string There() => !Directory.Exists(w[0]) ? "no está" : string.Join(", ", Directory.GetFiles(w[0]).Order(StringComparer.Ordinal).Select(f =>
+                {
+                    try { using var d = CalioPdf.Core.Rendering.PdfiumDocument.Open(File.ReadAllBytes(f)); return $"{Path.GetFileName(f)} {d.PageCount}"; }
+                    catch (Exception) { return Path.GetFileName(f); }
+                }));
+                string there = There();
+                for (int i = 0; i < 60 && there != w[1].Trim(); i++) { await Settle(500); there = There(); }
+                log(there == w[1].Trim() ? $"  bien, en la carpeta: {there}" : $"  FALLO en la carpeta hay: {there}");
+                return true;
+            }
+            case "nofolder": if (Directory.Exists(arg)) Directory.Delete(arg, true); return true;
             case "printerform": _ = SetPrinterAsync(); await Settle(500); return true;
             case "tray": File.Copy(arg, CalioPdf.App.Windows.VirtualPrinter.Tray, true); WatchTray(); await Settle(2500); log($"  {_status.Text} · «{_session?.DisplayName}» · queda en la bandeja: {File.Exists(CalioPdf.App.Windows.VirtualPrinter.Tray)}"); return true;
             case "batchform": _ = RunBatchAsync(null, [new("comprimir", []), new("números", [])]); await Settle(800); return true;
@@ -341,7 +398,7 @@ public sealed partial class MainWindow
             case "loupe": SetLoupe(arg == "sí"); return true;
             case "searchfolder":
             {
-                // searchfolder <carpeta>|<texto>
+                // searchfolder <carpeta>|<texto>[|<csv en el que se guarda la lista>]
                 string[] w = arg.Split('|');
                 _prefs.SearchFolder = w[0];
                 _searchBox.Text = w[1];
@@ -349,6 +406,8 @@ public sealed partial class MainWindow
                 await Settle(300);
                 Dialogs.Current?.Ok.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 for (int i = 0; i < 150 && Dialogs.Current is { Ok.Content: "Parar" }; i++) await Settle(200);
+                foreach (FolderHit h in _folderHits.OrderBy(h => h.File, StringComparer.Ordinal).ThenBy(h => h.Page).Take(12)) log($"    {Path.GetFileName(h.File)} · {h.Page + 1} · {h.Count} · {h.Text}");
+                if (w.Length > 2) { File.WriteAllBytes(w[2], HitList(_folderHits)); log($"  lista: {File.ReadAllLines(w[2]).Length} filas · {File.ReadAllLines(w[2])[0]}"); }
                 return true;
             }
             case "erase": await StartErasingAsync(); return true;
@@ -362,6 +421,20 @@ public sealed partial class MainWindow
             case "exportcomments": await ExportCommentsAsync(arg); log($"  {_status.Text}"); return true;
             case "importcomments": await ImportCommentsAsync(arg); await Settle(500); log($"  {_status.Text}"); return true;
             case "night": SetNight(arg == "sí"); await Settle(900); return true;
+            case "com" when OperatingSystem.IsWindows():
+            {
+                // com <carpeta>: lo que sabe hacer Automation, con un servicio que hay en todos los Windows.
+                using Automation files = Automation.Create("Scripting.FileSystemObject")!;
+                string path = Path.Combine(arg, "com.txt");
+                Automation made = (Automation)files.Call("CreateTextFile", path, true, Automation.Missing.Value)!;
+                made.Call("Write", "ñ€ 1");
+                made.Call("Close");
+                object? size = files.Child("GetFolder", arg).Child("Files").Child("Item", "com.txt").Get("Size");
+                log(size is int and > 0 && files.Call("FileExists", path) is true ? $"  bien, COM: un fichero de {size} bytes" : $"  FALLO COM: tamaño {size}");
+                try { files.Call("GetFile", path + "-no"); log("  FALLO COM: no avisa de lo que falla"); }
+                catch (System.Runtime.InteropServices.COMException e) { log($"  bien, COM avisa: {e.HResult:X8} {e.Message}"); }
+                return true;
+            }
             case "speak": _spoken.Clear(); await ReadAloudAsync(); log($"  leído: {string.Join(" ¦ ", _spoken)}"); return true;
             case "rescue":
                 await SaveRescueAsync();

@@ -504,7 +504,7 @@ public sealed partial class MainWindow
 
     private static Label Heading(string text) => new() { Text = text, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain };
 
-    private static Label Muted(string text) => new() { Text = text, FontSize = 12, Foreground = Paleta.TextMuted, TextWrapping = TextWrapping.Wrap };
+    private static Label Muted(string text) => new() { Text = Keyboard.Say(text), FontSize = 12, Foreground = Paleta.TextMuted, TextWrapping = TextWrapping.Wrap };
 
     private static Control Field(string label, string value) => new StackPanel
     {

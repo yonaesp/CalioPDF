@@ -38,6 +38,7 @@ public sealed partial class MainWindow
         if (PageView.Night == night) return;
         PageView.Night = night;
         foreach (PageView page in _pages) page.DropBitmap();
+        _second?.Render(all: true);
         ScheduleVisibleWork();
     }
 
@@ -52,8 +53,8 @@ public sealed partial class MainWindow
         var cancel = _speaking = new CancellationTokenSource();
         try
         {
-            Speaker? voice = await Task.Run(Speaker.Create);
-            if (voice is null && !_testing) { SetStatus("Windows no tiene ninguna voz instalada (Configuración → Hora e idioma → Voz).", Paleta.Bad); return; }
+            using Speaker? voice = await Task.Run(Speaker.Create);
+            if (voice is null && !_testing) { SetStatus(OperatingSystem.IsMacOS() ? "El Mac no tiene ninguna voz en español (Ajustes del Sistema → Accesibilidad → Contenido leído)." : "Windows no tiene ninguna voz instalada (Configuración → Hora e idioma → Voz).", Paleta.Bad); return; }
             // Desde lo elegido, y solo eso; si no hay nada elegido, desde esta página hasta el final.
             var ranges = SelectedRanges().Select(r => (r.Page, r.From, r.To)).ToList();
             int start = CurrentPage();
@@ -76,7 +77,7 @@ public sealed partial class MainWindow
                 }
             }
         }
-        catch (Exception e) when (e is ObjectDisposedException or System.Runtime.InteropServices.COMException or System.Reflection.TargetInvocationException) { CrashLog.Write(e); }
+        catch (Exception e) when (e is ObjectDisposedException or System.Runtime.InteropServices.COMException) { CrashLog.Write(e); SetStatus(T($"No se pudo leer en voz alta: {Reason.Of(e)}"), Paleta.Bad); }
         finally
         {
             _speaking = null;
@@ -124,7 +125,7 @@ public sealed partial class MainWindow
 
     // ───────────────────────── Recuperar ─────────────────────────
 
-    private sealed record Rescue(string Name, string? Path, DateTime Saved);
+    internal sealed record Rescue(string Name, string? Path, DateTime Saved);
 
     private static string RescueFolder => Path.Combine(CrashLog.Folder, "recuperar");
     private readonly Dictionary<DocumentSession, (string File, int Version)> _rescued = [];
@@ -132,11 +133,18 @@ public sealed partial class MainWindow
     /// <summary>Cada medio minuto, una copia de lo que tenga cambios sin guardar. Un documento con contraseña no se copia: la copia iría sin ella.</summary>
     private void StartRescue()
     {
-        if (!_testing) _ = OfferRescueAsync();
+        // Primero, lo que estaba abierto; después, si hubo un cierre inesperado, lo que quedó sin guardar.
+        if (!_testing) _ = StartAgainAsync();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        timer.Tick += async (_, _) => await SaveRescueAsync();
+        timer.Tick += async (_, _) => { RememberOpen(); await SaveRescueAsync(); };
         timer.Start();
         Closed += (_, _) => { foreach (var (file, _) in _rescued.Values) DropRescue(file); };
+    }
+
+    private async Task StartAgainAsync()
+    {
+        await ReopenAsync();
+        await OfferRescueAsync();
     }
 
     private async Task SaveRescueAsync()
@@ -156,7 +164,7 @@ public sealed partial class MainWindow
                     Directory.CreateDirectory(RescueFolder);
                     File.WriteAllBytes(file + ".tmp", bytes);
                     File.Move(file + ".tmp", file + ".pdf", overwrite: true);
-                    File.WriteAllText(file + ".json", JsonSerializer.Serialize(about));
+                    File.WriteAllText(file + ".json", JsonSerializer.Serialize(about, AppJson.Default.Rescue));
                 });
                 _rescued[session] = (file, version);
             }
@@ -181,7 +189,7 @@ public sealed partial class MainWindow
             try
             {
                 if (int.TryParse(Path.GetFileName(file).Split('-')[0], out int id) && id != Environment.ProcessId && Running(id)) continue;
-                if (File.Exists(file + ".pdf") && JsonSerializer.Deserialize<Rescue>(File.ReadAllText(json)) is { } about) found.Add((file, about));
+                if (File.Exists(file + ".pdf") && JsonSerializer.Deserialize(File.ReadAllText(json), AppJson.Default.Rescue) is { } about) found.Add((file, about));
                 else DropRescue(file);
             }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { DropRescue(file); }

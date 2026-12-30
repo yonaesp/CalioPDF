@@ -18,12 +18,18 @@ public sealed class Preferences
 
     public Dictionary<OverlayKind, OverlaySpec> Defaults { get; set; } = [];
     public List<string> Recent { get; set; } = [];
+    /// <summary>Al abrir el programa, los documentos que se quedaron abiertos (<see cref="LeftOpen"/>).</summary>
+    public bool Reopen { get; set; }
+    public List<LeftOpen> LeftOpen { get; set; } = [];
     /// <summary>El último tamaño de cada cosa que se añade, en puntos. El de un sello, respecto a lo que pide su texto.</summary>
     public Dictionary<OverlayKind, double[]> Sizes { get; set; } = [];
     public List<SavedSignature> Signatures { get; set; } = [];
     /// <summary>Los sellos propios: un texto, o el nombre de una imagen de <see cref="StampsFolder"/>.</summary>
     public List<string> Stamps { get; set; } = [];
     public static string StampsFolder => Path.Combine(Folder, "sellos");
+    /// <summary>Lo que hace solo: guardar lo impreso y atender una carpeta.</summary>
+    public PrintSaving Printed { get; set; } = new();
+    public Watching Watched { get; set; } = new();
     public string? LastCertificateFile { get; set; }
     public List<string> FavoriteFonts { get; set; } = [];
     public List<string> RecentFonts { get; set; } = [];
@@ -37,6 +43,8 @@ public sealed class Preferences
     public bool FrameByDirection { get; set; }
     /// <summary>Elegir herramientas con una sola tecla: H, V, T…</summary>
     public bool SingleKeys { get; set; } = true;
+    /// <summary>«claro», «oscuro» o «sistema» (el que tenga el equipo).</summary>
+    public string Theme { get; set; } = "claro";
     public bool Night { get; set; }
     /// <summary>El panel derecho, abierto en las ventanas anchas.</summary>
     public bool ToolsPanel { get; set; } = true;
@@ -60,11 +68,9 @@ public sealed class Preferences
     /// <summary>Las fuentes añadidas desde un fichero, sin instalarlas en Windows.</summary>
     public static string FontsFolder => Path.Combine(Folder, "fuentes");
 
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
-
     public static Preferences Load()
     {
-        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FilePath), Options) ?? new() : new(); }
+        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize(File.ReadAllText(FilePath), AppJson.Default.Preferences) ?? new() : new(); }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
     }
 
@@ -73,7 +79,7 @@ public sealed class Preferences
         try
         {
             Directory.CreateDirectory(Folder);
-            File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(this, Options));
+            File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(this, AppJson.Default.Preferences));
             File.Move(FilePath + ".tmp", FilePath, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { CrashLog.Write(e); }
@@ -85,7 +91,7 @@ public sealed class Preferences
         var spec = new OverlaySpec { Kind = kind };
         return kind switch
         {
-            OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area => spec with { Color = "#C00000", Stroke = 1, Size = 9 },
+            OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle => spec with { Color = "#C00000", Stroke = 1, Size = 9 },
             OverlayKind.Callout => spec with { Color = "#C00000", Fill = "#FFFFFF", Stroke = 1, Size = 11 },
             OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud => spec with { Color = "#C00000", Stroke = 2 },
             OverlayKind.Ink => spec with { Color = "#1473E6", Stroke = 2 },

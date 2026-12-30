@@ -136,6 +136,39 @@ public static class OcrService
             [.. all.SelectMany(r => r.Words.Where(w => w.Confidence < 0.6 && w.Text.Count(char.IsLetterOrDigit) > 1).Select(w => (r.Page, w.Text, w.Confidence)))]);
     }
 
+    /// <summary>Lee la parte de una página que se ve en la zona, dada en fracciones (0 a 1) del ancho y del alto. El documento no cambia.</summary>
+    public static string ReadArea(PdfiumDocument render, int page, (double Left, double Top, double Right, double Bottom) zone, IReadOnlyList<string> languages, CancellationToken cancel)
+    {
+        const int Dpi = 300;
+        (string Code, byte[] Model)[] models = [.. languages.Select(l => (l, OcrLanguages.Load(l, null, cancel)))];
+        using SKBitmap map = ScanImage.Page(render, page, Dpi);
+        int dpi = Math.Max(72, (int)Math.Round(map.Width / render.GetGeometry(page).Displayed.Width * 72));
+        // Se lee un poco más de lo marcado y se queda lo que tiene el centro dentro: una palabra cortada por el borde se leería mal.
+        int around = dpi / 4;
+        int left = Math.Clamp((int)(zone.Left * map.Width) - around, 0, map.Width - 1), top = Math.Clamp((int)(zone.Top * map.Height) - around, 0, map.Height - 1);
+        int w = Math.Clamp((int)(zone.Right * map.Width) + around - left, 1, map.Width - left), h = Math.Clamp((int)(zone.Bottom * map.Height) + around - top, 1, map.Height - top);
+        using var part = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Opaque));
+        using (var canvas = new SKCanvas(part)) canvas.DrawBitmap(map, new SKRect(left, top, left + w, top + h), new SKRect(0, 0, w, h));
+        byte[] gray = ScanImage.Clean(ScanImage.Gray(part), w, h);
+        bool Inside(OcrWord o) => (left + (o.Left + o.Right) / 2.0) / map.Width is var x && (top + (o.Top + o.Bottom) / 2.0) / map.Height is var y && x > zone.Left && x < zone.Right && y > zone.Top && y < zone.Bottom;
+        using var engine = new OcrEngine(models);
+        List<OcrWord> words = engine.Recognize(gray, w, h, dpi, false, cancel);
+        if (ScanImage.Even(gray, w, h) is { } even) words = Best(words, engine.Recognize(even, w, h, dpi, false, cancel));
+        words = [.. words.Where(o => Real(o) && Inside(o))];
+        // Una palabra suelta o un número no le parecen una página: se lee como texto suelto.
+        if (words.Count == 0) words = [.. engine.Recognize(gray, w, h, dpi, true, cancel).Where(o => Real(o) && Inside(o))];
+        var text = new System.Text.StringBuilder();
+        OcrWord? last = null;
+        foreach (OcrWord word in words)
+        {
+            // Otro renglón: vuelve hacia la izquierda o no comparte altura con la palabra de antes.
+            if (last is not null) text.Append(word.Left < last.Left || word.Top > last.Bottom || word.Bottom < last.Top ? '\n' : ' ');
+            text.Append(word.Text);
+            last = word;
+        }
+        return text.ToString();
+    }
+
     private static PdfOcrPixelWord Word(OcrWord w) => new(w.Text, (float)w.Confidence, w.Left, w.Top, w.Right, w.Bottom);
 
     private static Read ReadPage(OcrEngine engine, PdfiumDocument render, int page, OcrSettings settings, bool scan, bool straighten, IReadOnlyList<PdfScanTextFace> faces, CancellationToken cancel)

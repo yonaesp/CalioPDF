@@ -82,16 +82,20 @@ public sealed partial class MainWindow : Window
         _pagesPanel = new PagesPanel { Margin = new Thickness(24), HorizontalAlignment = HorizontalAlignment.Stretch };
         _scroll = new ScrollViewer
         {
-            Content = _pagesPanel,
+            // Lo que se escribe sobre la página va en claro también con la ventana oscura: el papel es blanco, y el cursor tiene que verse.
+            Content = new ThemeVariantScope { RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light, Child = _pagesPanel },
             Background = Paleta.Workspace,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
-        _scroll.ScrollChanged += (_, _) => { ScheduleVisibleWork(); UpdatePageLabel(); PlaceTextBar(); NoteView(); };
+        _scroll.ScrollChanged += (_, _) => { ScheduleVisibleWork(); UpdatePageLabel(); PlaceTextBar(); NoteView(); Follow(fromMain: true); };
         _scroll.SizeChanged += (_, _) => { if (_fitWidth) ApplyZoom(FitZoom(), keepFit: true); ScheduleVisibleWork(); };
         // Al pasar la ventana a otro monitor cambian los píxeles por DIP.
-        ScalingChanged += (_, _) => { foreach (PageView page in _pages) page.SetScale(_zoom * PointsToDip, RenderScaling); ShowPicked(); ScheduleVisibleWork(); };
+        ScalingChanged += (_, _) => { foreach (PageView page in _pages) page.SetScale(_zoom * PointsToDip, RenderScaling); if (_second is { } other) other.Density = RenderScaling; ShowPicked(); ScheduleVisibleWork(); };
         _scroll.AddHandler(PointerWheelChangedEvent, OnWheel, RoutingStrategies.Tunnel);
+        // Pellizcar en el panel táctil del Mac: cada aviso trae cuánto ha crecido desde el anterior.
+        _scroll.AddHandler(PointerTouchPadGestureMagnifyEvent, (_, e) => { if (_session is null) return; e.Handled = true; ApplyZoom(_zoom * (1 + Math.Clamp(e.Delta.X, -0.5, 0.5))); });
+        _ = new WheelPan(_scroll, moving => { foreach (PageView page in _pages) SetCursor(page, moving || _spaceHand || _tool == Tool.Hand ? StandardCursorType.Hand : _tool == Tool.EditText ? StandardCursorType.Ibeam : StandardCursorType.Arrow); });
         _scroll.AddHandler(PointerPressedEvent, OnWorkspacePressed, RoutingStrategies.Tunnel);
         _scroll.AddHandler(PointerMovedEvent, OnWorkspaceMoved, RoutingStrategies.Tunnel);
         _scroll.AddHandler(PointerReleasedEvent, (_, _) => _panStart = null, RoutingStrategies.Tunnel);
@@ -100,6 +104,7 @@ public sealed partial class MainWindow : Window
         SetupOrganizer();
         var center = new Panel { Children = { _scroll, _organizer, _welcome, BuildSearchBar(), BuildTextBar(), BuildLoupe(), _fullScreenHint } };
         _scroll.Focusable = true;
+        _halves.Children.Add(center);
 
         _thumbs = new StackPanel { Spacing = 2, Margin = new Thickness(6) };
         _thumbScroll = new ScrollViewer { Content = _thumbs, Background = Paleta.ChromeAlt };
@@ -155,12 +160,13 @@ public sealed partial class MainWindow : Window
         root.Children.Add(Docked(statusBar, Dock.Bottom));
         root.Children.Add(Docked(_updateBar, Dock.Bottom));
         // «Todas las herramientas» tapa también los paneles de los lados.
-        root.Children.Add(new Panel { Children = { new DockPanel { Children = { Docked(_leftPanel, Dock.Left), Docked(right, Dock.Right), center } }, _toolsView } });
+        root.Children.Add(new Panel { Children = { new DockPanel { Children = { Docked(_leftPanel, Dock.Left), Docked(right, Dock.Right), _halves } }, _toolsView } });
         Content = root;
 
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
-        AddHandler(KeyUpEvent, (_, e) => { if (e.Key is Key.LeftShift or Key.RightShift) EndPlacingMany(); FrameKey(e.Key, false); if (e.Key == Key.Space) ReleaseSpace(); }, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) => { if (e.Key is Key.LeftShift or Key.RightShift) EndPlacingMany(); FrameKey(e.MainKey(), false); if (e.Key == Key.Space) ReleaseSpace(); }, RoutingStrategies.Tunnel);
         SetupShell();
+        SetupMacMenu(menu);
         Closing += OnClosing;
         // Al irse a otra ventana, soltar la tecla ya no llega aquí.
         Deactivated += (_, _) => { ReleaseSpace(); EndPlacingMany(); };
@@ -190,11 +196,13 @@ public sealed partial class MainWindow : Window
     private static MenuItem Item(string header, string gesture, Action action)
     {
         var item = new MenuItem { Header = header };
-        if (gesture.Length > 0 && gesture != "Ctrl++" && gesture != "Ctrl+-")
+        gesture = Keyboard.Native(gesture);
+        if (gesture.Length > 0 && (Keyboard.Mac || gesture != "Ctrl++" && gesture != "Ctrl+-"))
         {
-            try { item.InputGesture = KeyGesture.Parse(gesture); } catch (Exception) { }
+            item.InputGesture = Keyboard.Gesture(gesture);
             // Avalonia lo escribe en inglés («Shift», «Delete»).
             string shown = gesture.Replace("Shift", "Mayús").Replace("Left", "←").Replace("Right", "→").Replace("Delete", "Supr");
+            shown = Keyboard.Say(shown);
             item.TemplateApplied += (_, e) => { if (e.NameScope.Find<Label>("PART_InputGestureText") is { } keys) keys.Text = shown; };
         }
         item.Click += (_, _) => action();
@@ -338,12 +346,13 @@ public sealed partial class MainWindow : Window
             _fitWidth = !again || tab!.FitWidth;
             _fitPage = _beforeFullScreen is not null || again && tab!.FitPage;
             double zoom = tab?.Zoom ?? 1;
-            if (tab is not null) tab.Visited = true;
+            double? start = tab?.StartAt;
+            if (tab is not null) (tab.Visited, tab.StartAt) = (true, null);
             Dispatcher.UIThread.Post(() =>
             {
                 if (_session != session) return;
                 ApplyZoom(_fitWidth ? FitZoom() : zoom, keepFit: _fitWidth);
-                Dispatcher.UIThread.Post(() => { _scroll.Offset = offset; ScheduleVisibleWork(); }, DispatcherPriority.Loaded);
+                Dispatcher.UIThread.Post(() => { if (start is { } at) GoToPage((int)at); else _scroll.Offset = offset; ScheduleVisibleWork(); }, DispatcherPriority.Loaded);
                 ScheduleThumbs();
             }, DispatcherPriority.Loaded);
         }
@@ -487,7 +496,8 @@ public sealed partial class MainWindow : Window
         {
             bool clean;
             await _editGate.WaitAsync();
-            try { clean = await Task.Run(() => session.Save(path)); }
+            // Guardar fija la firma dibujada a la página: la lista se pone al día antes de dejar tocar nada, o por un instante aún parece que se puede mover.
+            try { clean = await Task.Run(() => session.Save(path)); await LoadOverlaysAsync(); }
             finally { _editGate.Release(); }
             SetStatus(clean
                 ? $"Guardado en {Path.GetFileName(path)} · reescrito limpio: el texto cambiado no queda dentro del fichero."
@@ -589,14 +599,19 @@ public sealed partial class MainWindow : Window
         if (wholePage) Dispatcher.UIThread.Post(() => GoToPage(page), DispatcherPriority.Loaded);
     }
 
-    private void StepZoom(int direction)
+    private void StepZoom(int direction, Point? at = null)
     {
         double next = direction > 0 ? ZoomSteps.FirstOrDefault(z => z > _zoom + 0.001, 4) : ZoomSteps.LastOrDefault(z => z < _zoom - 0.001, 0.25);
-        ApplyZoom(next);
+        ApplyZoom(next, at: at);
     }
 
-    private void ApplyZoom(double zoom, bool keepFit = false)
+    /// <param name="at">El punto de la ventana que no se mueve, el del puntero. Sin él, se queda el centro.</param>
+    private void ApplyZoom(double zoom, bool keepFit = false, Point? at = null)
     {
+        (PageView Page, Point Inside, Point Seen)? under = null;
+        if (at is { } seen)
+            foreach (PageView page in _pages)
+                if (_scroll.TranslatePoint(seen, page) is { } inside && new Rect(page.Bounds.Size).Contains(inside)) { under = (page, inside / page.Scale, seen); break; }
         _fitWidth = keepFit;
         zoom = Math.Clamp(zoom, 0.1, 6);
         double anchor = _scroll.Extent.Height > 0 ? (_scroll.Offset.Y + _scroll.Viewport.Height / 2) / _scroll.Extent.Height : 0;
@@ -615,7 +630,8 @@ public sealed partial class MainWindow : Window
         if (changed)
             Dispatcher.UIThread.Post(() =>
             {
-                if (_scroll.Extent.Height > 0)
+                if (under is { } u && u.Page.TranslatePoint(u.Inside * u.Page.Scale, _scroll) is { } now) _scroll.Offset += now - u.Seen;
+                else if (_scroll.Extent.Height > 0)
                     _scroll.Offset = new Vector(_scroll.Offset.X, Math.Max(0, anchor * _scroll.Extent.Height - _scroll.Viewport.Height / 2));
                 ScheduleVisibleWork();
             }, DispatcherPriority.Loaded);
@@ -624,9 +640,9 @@ public sealed partial class MainWindow : Window
 
     private void OnWheel(object? sender, PointerWheelEventArgs e)
     {
-        if ((e.KeyModifiers & KeyModifiers.Control) == 0 || _session is null) return;
+        if ((e.Held() & KeyModifiers.Control) == 0 || _session is null) return;
         e.Handled = true;
-        StepZoom(e.Delta.Y > 0 ? +1 : -1);
+        StepZoom(e.Delta.Y > 0 ? +1 : -1, e.GetPosition(_scroll));
     }
 
     private int CurrentPage()
@@ -851,6 +867,8 @@ public sealed partial class MainWindow : Window
 
     private void OnWorkspacePressed(object? sender, PointerPressedEventArgs e)
     {
+        // La rueda pulsada es de WheelPan, y no confirma lo que se escribe. Se mira aquí porque este aviso llega antes que el suyo.
+        if (e.GetCurrentPoint(_scroll).Properties.IsMiddleButtonPressed) return;
         if ((_tool == Tool.Hand || _spaceHand) && e.GetCurrentPoint(_scroll).Properties.IsLeftButtonPressed)
         {
             _panStart = e.GetPosition(_scroll);
@@ -892,7 +910,7 @@ public sealed partial class MainWindow : Window
 
     private void SetStatus(string text, IBrush? brush = null)
     {
-        _status.Text = text;
+        _status.Text = text = Keyboard.Say(text);
         _status.Foreground = brush ?? Paleta.TextMuted;
         if (_placingHint is { } hint && _placing is not null) hint.Text = text;
     }
@@ -904,16 +922,18 @@ public sealed partial class MainWindow : Window
             "Se lee «Calío-pe-de-efe»: dentro está Calíope, la musa griega de la poesía épica, a la que se representa con una tablilla y un punzón para escribir.\n\n" +
             "© 2026 yonaesp. Es un programa libre, con licencia GPL-3.0: puedes usarlo, copiarlo y cambiarlo. Se ofrece sin ninguna garantía.\n\n" +
             "Edita con KillerPdf.Engine (MPL-2.0), dibuja las páginas con PDFium (BSD-3 y Apache-2.0), reconoce el texto con Tesseract (Apache-2.0) y se maneja con Avalonia (MIT). " +
-            "Las licencias completas están en la carpeta «licencias» del programa.", "Código fuente", "Web", "Cerrar");
+            (OperatingSystem.IsMacOS() ? "Las licencias completas van dentro de la app." : "Las licencias completas están en la carpeta «licencias» del programa."), [.. OperatingSystem.IsMacOS() ? (string[])["Licencias"] : [], "Código fuente", "Web", "Cerrar"]);
+        if (answer == "Licencias" && OperatingSystem.IsMacOS()) Mac.MacServices.OpenFolder(Path.Combine(AppContext.BaseDirectory, "../Resources/licencias"));
         string? to = answer switch { "Código fuente" => Brand.Source, "Web" => Brand.Site, _ => null };
-        if (to is not null && !await Launcher.LaunchUriAsync(new Uri(to))) SetStatus("Windows no ha podido abrir el enlace.", Paleta.Bad);
+        if (to is not null && !await Launcher.LaunchUriAsync(new Uri(to))) SetStatus($"{Brand.System} no ha podido abrir el enlace.", Paleta.Bad);
     }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        bool ctrl = (e.KeyModifiers & KeyModifiers.Control) != 0;
-        bool shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
-        FrameKey(e.Key, true);
+        bool ctrl = (e.Held() & KeyModifiers.Control) != 0;
+        bool shift = (e.Held() & KeyModifiers.Shift) != 0;
+        FrameKey(e.MainKey(), true);
+        if (SecondKey(e, ctrl)) { e.Handled = true; return; }
         if (_editorBox is not null && _editorBox.IsKeyboardFocusWithin)
         {
             if (e.Key == Key.Escape) { CloseEditor(); SetStatus("Edición cancelada."); e.Handled = true; }
@@ -937,6 +957,7 @@ public sealed partial class MainWindow : Window
         // Escribiendo en el panel o en el buscador, las teclas sueltas y Ctrl+C/V/Z son de ese cuadro.
         bool typing = FocusManager?.GetFocusedElement() is TextBox;
         if (typing && !(ctrl && e.Key is Key.S or Key.O or Key.P or Key.F || e.Key == Key.F1)) return;
+        if (Keyboard.Mac && MacKey(e.Key, e.Held())) { e.Handled = true; return; }
         if (ctrl && e.Key == Key.Tab) { StepTab(shift ? -1 : 1); e.Handled = true; return; }
         if (e.Key == Key.F1) { ShowGuide(); e.Handled = true; return; }
         if (e.Key == Key.F11 || e.Key == Key.Escape && _beforeFullScreen is not null) { ToggleFullScreen(); e.Handled = true; return; }
@@ -945,9 +966,9 @@ public sealed partial class MainWindow : Window
         // Con el foco en un botón del panel, el cuadro de la página sigue abierto.
         if (WritingOnPage && !ctrl && e.Key == Key.Escape) { Undo(); SetStatus("Cancelado."); e.Handled = true; return; }
         // Alt y las flechas vuelven a la vista de antes, aunque haya algo elegido.
-        if (e.KeyModifiers == KeyModifiers.Alt && e.Key is Key.Left or Key.Right && _session is not null && _tool != Tool.Organize) { StepView(e.Key == Key.Left); e.Handled = true; return; }
+        if (e.Held() == KeyModifiers.Alt && e.Key is Key.Left or Key.Right && _session is not null && _tool != Tool.Organize) { StepView(e.Key == Key.Left); e.Handled = true; return; }
         if (_tool != Tool.Organize && _session is not null && ObjectKey(e.Key, ctrl, shift)) { e.Handled = true; return; }
-        if (ShortcutKey(e.Key, e.KeyModifiers)) { e.Handled = true; return; }
+        if (ShortcutKey(e.Key, e.Held())) { e.Handled = true; return; }
         if (!ctrl)
         {
             if (e.Key == Key.F4) { ToggleSide(); e.Handled = true; }

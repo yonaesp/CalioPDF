@@ -10,7 +10,7 @@ namespace CalioPdf.App.Views;
 /// pantalla que exista (sin la barra de tareas).</summary>
 public sealed partial class MainWindow
 {
-    private sealed record Placement(int X, int Y, double Width, double Height, bool Maximized);
+    internal sealed record Placement(int X, int Y, double Width, double Height, bool Maximized);
 
     private static string PlacementPath => Path.Combine(CrashLog.Folder, "ventana.json");
 
@@ -24,7 +24,7 @@ public sealed partial class MainWindow
         Placement? saved = null;
         try
         {
-            if (File.Exists(PlacementPath)) saved = JsonSerializer.Deserialize<Placement>(File.ReadAllText(PlacementPath));
+            if (File.Exists(PlacementPath)) saved = JsonSerializer.Deserialize(File.ReadAllText(PlacementPath), AppJson.Default.Placement);
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
 
@@ -52,8 +52,8 @@ public sealed partial class MainWindow
 
         PositionChanged += (_, _) => RememberNormalBounds();
         Resized += (_, _) => RememberNormalBounds();
-        Opened += (_, _) => { KeepInsideScreen(); StartRescue(); WatchTray(); _ = Task.Run(ForgetOldCopies); };
-        Closed += (_, _) => SavePlacement();
+        Opened += (_, _) => { KeepInsideScreen(); StartRescue(); WatchTray(); StartWatching(); _ = Task.Run(ForgetOldCopies); };
+        Closed += (_, _) => { SavePlacement(); RememberOpen(); };
     }
 
     /// <summary>El sitio guardado, encajado en la pantalla donde cae su centro (o null si esa pantalla ya no está).</summary>
@@ -107,7 +107,7 @@ public sealed partial class MainWindow
         try
         {
             Directory.CreateDirectory(CrashLog.Folder);
-            File.WriteAllText(PlacementPath, JsonSerializer.Serialize(placement));
+            File.WriteAllText(PlacementPath, JsonSerializer.Serialize(placement, AppJson.Default.Placement));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

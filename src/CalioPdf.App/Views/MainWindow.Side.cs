@@ -175,7 +175,7 @@ public sealed partial class MainWindow
             if (tree.SelectedItem is not TreeViewItem { Tag: int at }) return;
             if (e.Key == Key.Enter) { GoToBookmark(at); e.Handled = true; }
             else if (e.Key == Key.F2) { _ = RenameBookmarkAsync(at); e.Handled = true; }
-            else if (e.Key == Key.Delete) { _ = DeleteBookmarkAsync(at); e.Handled = true; }
+            else if (Keyboard.Deletes(e.Key)) { _ = DeleteBookmarkAsync(at); e.Handled = true; }
         };
         _sideContent.Children.Add(tree);
     }
@@ -421,7 +421,7 @@ public sealed partial class MainWindow
             _trustedSites.Add(site);
         }
         if (_testing) { SetStatus($"Se abriría {uri}"); return; }
-        if (!await Launcher.LaunchUriAsync(uri)) SetStatus("Windows no ha podido abrir el enlace.", Paleta.Bad);
+        if (!await Launcher.LaunchUriAsync(uri)) SetStatus($"{Brand.System} no ha podido abrir el enlace.", Paleta.Bad);
     }
 
     private async Task AddLinkAsync()

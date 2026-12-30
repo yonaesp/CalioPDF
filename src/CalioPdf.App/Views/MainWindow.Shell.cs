@@ -90,6 +90,7 @@ public sealed partial class MainWindow
             Item("Co_mbinar archivos…", "", () => _ = CombineFilesAsync()),
             MenuGroup("Con_vertir", ToolItems("Convertir")),
             Item("_Varias acciones seguidas…", "", () => _ = RunBatchAsync()),
+            Item(T("Carpeta _vigilada…"), "", () => _ = WatchFormAsync()),
             new Separator(),
             Item("_Imprimir…", "Ctrl+P", () => _ = PrintAsync()),
             Item("_Escanear…", "", () => _ = ScanAsync()),
@@ -107,7 +108,8 @@ public sealed partial class MainWindow
             Item("Buscar en _varios PDF…", "Ctrl+Shift+F", () => _ = SearchFolderAsync()),
             Item("_Seleccionar todo el texto de la página", "Ctrl+A", () => { if (_pages.Count > 0) { SetTool(Tool.Select); _ = SelectPageTextAsync(_pages[CurrentPage()]); } }),
             new Separator(),
-            Item("_Instantánea: copiar una zona como imagen", "", () => _ = SnapshotAsync()),
+            Item("_Instantánea: copiar una zona como imagen", "", () => _ = SnapshotAsync(false)),
+            Item(T("Copiar el te_xto de una zona"), "", () => _ = SnapshotAsync(true)),
             new Separator(),
             Item("_Editar texto e imágenes", "", () => SetTool(Tool.EditText)),
             Item("_Organizar páginas", "", () => SetTool(Tool.Organize)),
@@ -130,7 +132,7 @@ public sealed partial class MainWindow
             Item("Ajustar al _ancho", "Ctrl+2", () => FitTo(wholePage: false)),
             Item("Ajustar la _página entera", "Ctrl+0", () => FitTo(wholePage: true)),
             new Separator(),
-            TwoPagesItem(),
+            TwoPagesItem(), _secondMenu,
             Item("_Panel lateral", "F4", ToggleSide),
             Item("_Marcadores", "", () => ShowSide(Side.Bookmarks)),
             Item("_Ir a la página…", "Ctrl+G", FocusPageBox),
@@ -193,6 +195,7 @@ public sealed partial class MainWindow
         IconItem(Icons.Ruler, "Medir una distancia", () => _ = PlaceAsync(OverlayKind.Distance)),
         IconItem(Icons.PolyLine, "Medir un perímetro", () => _ = PlaceAsync(OverlayKind.Perimeter)),
         IconItem(Icons.Polygon, "Medir un área", () => _ = PlaceAsync(OverlayKind.Area)),
+        IconItem(Icons.Angle, T("Medir un ángulo"), () => _ = PlaceAsync(OverlayKind.Angle)),
         IconItem(Icons.Tools, "Escala para medir…", () => _ = AskScaleAsync()),
         new Separator(),
         IconItem(Icons.Import, "Añadir comentarios de otra copia…", () => _ = ImportCommentsAsync()),
@@ -229,7 +232,7 @@ public sealed partial class MainWindow
         bar.Children.Add(zoomIn);
         bar.Children.Add(afterZoom);
         var pointer = ToolToggle(Tool.Select, Icons.Pointer, "Seleccionar texto y objetos");
-        var hand = ToolToggle(Tool.Hand, Icons.Hand, "Mano: arrastra para moverte");
+        var hand = ToolToggle(Tool.Hand, Icons.Hand, "Mano: arrastra para moverte. Con otra herramienta, arrastra con la rueda pulsada");
         bar.Children.Add(pointer);
         bar.Children.Add(hand);
         bar.Children.Add(ToolToggle(Tool.EditText, Icons.EditText, "Editar el texto y las imágenes de la página", "Editar"));

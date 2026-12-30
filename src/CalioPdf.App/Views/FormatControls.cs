@@ -53,8 +53,8 @@ public static class FormatControls
             Background = Brushes.Transparent, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center
         };
         // Marcado se nota por el fondo claro, y la letra sigue siendo negra.
-        toggle.Resources["ToggleButtonBackgroundChecked"] = new SolidColorBrush(Color.Parse("#C9DFFA"));
-        toggle.Resources["ToggleButtonBackgroundCheckedPointerOver"] = new SolidColorBrush(Color.Parse("#B7D3F7"));
+        toggle.Resources["ToggleButtonBackgroundChecked"] = Paleta.Checked;
+        toggle.Resources["ToggleButtonBackgroundCheckedPointerOver"] = Paleta.CheckedHover;
         toggle.Resources["ToggleButtonForegroundChecked"] = Paleta.TextMain;
         toggle.Resources["ToggleButtonForegroundCheckedPointerOver"] = Paleta.TextMain;
         ToolTip.SetTip(toggle, tip);

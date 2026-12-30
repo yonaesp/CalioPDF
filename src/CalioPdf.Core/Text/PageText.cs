@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using KillerPdf.Engine.Documents;
 
 namespace CalioPdf.Core.Rendering;
@@ -39,6 +40,24 @@ public sealed class PageText(IReadOnlyList<PageLetter> letters)
         (from, to) = (Math.Min(from, to), Math.Max(from, to));
         if (from < 0 || Letters.Count == 0) return "";
         return string.Concat(Letters.Skip(from).Take(to - from + 1).Select(l => l.Text)).Replace("\r\n", "\n").Replace('\r', '\n');
+    }
+
+    /// <summary>El texto de una zona, en orden de lectura: las letras con el centro dentro.</summary>
+    public string Copy(PdfContentBounds area)
+    {
+        var sb = new StringBuilder();
+        // Lo que separa dos letras de dentro: un salto, si entre medias acaba el renglón; si no, un espacio.
+        bool line = false, space = false;
+        foreach (PageLetter l in Letters)
+        {
+            if (l.Text.AsSpan().ContainsAny('\r', '\n')) { line = true; continue; }
+            double x = (l.Left + l.Right) / 2, y = (l.Bottom + l.Top) / 2;
+            if (string.IsNullOrWhiteSpace(l.Text) || !l.HasBox || x < area.Left || x > area.Right || y < area.Bottom || y > area.Top) { space = true; continue; }
+            if (sb.Length > 0 && (line || space)) sb.Append(line ? '\n' : ' ');
+            line = space = false;
+            sb.Append(l.Text);
+        }
+        return sb.ToString();
     }
 
     public (int From, int To) WordAt(int index)
@@ -85,6 +104,29 @@ public sealed class PageText(IReadOnlyList<PageLetter> letters)
         if (matchCase) return Find(Fold(Letters.Select(l => l.Text), true), query, wholeWord, true);
         _folded ??= Fold(Letters.Select(l => l.Text), false);
         return Find(_folded.Value, query, wholeWord, false);
+    }
+
+    /// <summary>¿Lleva comodines? «?» vale por una letra y «*» por varias, o por ninguna.</summary>
+    public static bool HasWildcards(string query) => query.AsSpan().IndexOfAny('*', '?') >= 0 && query.Any(char.IsLetterOrDigit);
+
+    /// <summary>Como <see cref="Find(string, bool, bool)"/>, con comodines. En medio, «*» salta hasta 80 caracteres, también espacios; en una punta, llega hasta donde acaba la palabra.</summary>
+    public IReadOnlyList<(int From, int To)> FindWild(string query)
+    {
+        if (!HasWildcards(query)) return Find(query);
+        string wanted = Fold(query.Select(c => c.ToString()), false).Text.Trim();
+        var pattern = new StringBuilder();
+        for (int i = 0; i < wanted.Length; i++)
+        {
+            if (wanted[i] == '*' && i > 0 && wanted[i - 1] == '*') continue;
+            pattern.Append(wanted[i] switch { '?' => @"\S", '*' when wanted[..i].Trim('*').Length == 0 || wanted[i..].Trim('*').Length == 0 => @"\S*", '*' => ".{0,80}?", var c => Regex.Escape(c.ToString()) });
+        }
+        _folded ??= Fold(Letters.Select(l => l.Text), false);
+        var (text, index) = _folded.Value;
+        // NonBacktracking: por muchos asteriscos que lleve, tarda lo que mide el texto.
+        var found = new List<(int, int)>();
+        foreach (ValueMatch m in Regex.EnumerateMatches(text, pattern.ToString(), RegexOptions.NonBacktracking | RegexOptions.CultureInvariant))
+            if (m.Length > 0) found.Add((index[m.Index], index[m.Index + m.Length - 1]));
+        return found;
     }
 
     /// <summary>Lo mismo en un texto suelto: el primer y el último carácter de cada aparición.</summary>

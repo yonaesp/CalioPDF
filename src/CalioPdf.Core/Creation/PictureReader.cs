@@ -8,14 +8,19 @@ namespace CalioPdf.Core.Creation;
 /// <summary>Una imagen lista para una página. El tamaño, en puntos, según los puntos por pulgada que diga el fichero (0 si no lo dice).</summary>
 public sealed record PageImage(PdfImage Image, int Width, int Height, double Dpi);
 
-/// <summary>Lee imágenes: JPG, PNG, WebP, GIF, BMP, ICO y TIFF de varias páginas. Un JPG entra tal cual, sin recomprimir.</summary>
+/// <summary>Lee imágenes: JPG, PNG, WebP, GIF, BMP, ICO, TIFF de varias páginas y, con el lector del sistema, HEIC. Un JPG entra tal cual, sin recomprimir.</summary>
 public static class PictureReader
 {
-    public static readonly string[] Extensions = [".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".webp", ".gif", ".bmp", ".ico", ".tif", ".tiff"];
+    public static readonly string[] Extensions = [".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".webp", ".gif", ".bmp", ".ico", ".tif", ".tiff", ".heic", ".heif"];
 
     public static List<PageImage> Read(byte[] data)
     {
         if (data.Length > 4 && (data[0] == 'I' && data[1] == 'I' || data[0] == 'M' && data[1] == 'M')) return Tiff(data);
+        if (PhonePhoto.Is(data))
+        {
+            using SKBitmap photo = PhonePhoto.Read(data);
+            return [new PageImage(PdfImage.FromJpeg(Jpeg(photo, 93)), photo.Width, photo.Height, 0)];
+        }
         using var stream = new SKMemoryStream(data);
         using SKCodec codec = SKCodec.Create(stream) ?? throw new NotSupportedException("no es una imagen que se pueda leer.");
         if (codec.EncodedFormat == SKEncodedImageFormat.Jpeg && codec.EncodedOrigin == SKEncodedOrigin.TopLeft)

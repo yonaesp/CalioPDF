@@ -8,6 +8,7 @@ using Avalonia.Platform.Storage;
 using CalioPdf.Core.Documents;
 using CalioPdf.Core.Editing;
 using CalioPdf.Core.Rendering;
+using CalioPdf.Core.Tools;
 using Label = Avalonia.Controls.TextBlock;
 
 namespace CalioPdf.App.Views;
@@ -118,7 +119,7 @@ public sealed partial class MainWindow
 
     private bool OrganizeKey(Key key, bool ctrl)
     {
-        if (key == Key.Delete) { _ = DeleteSelectedAsync(); return true; }
+        if (Keyboard.Deletes(key)) { _ = DeleteSelectedAsync(); return true; }
         if (ctrl && key == Key.A) { _organizer.SelectAll(); return true; }
         return false;
     }
@@ -292,13 +293,16 @@ public sealed partial class MainWindow
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Combinar archivos: elige dos o más PDF",
+            Title = T("Combinar archivos: elige dos o más PDF"),
             AllowMultiple = true,
             FileTypeFilter = [new FilePickerFileType("Documentos PDF") { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] }]
         });
         var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().OrderBy(p => Path.GetFileName(p), StringComparer.CurrentCultureIgnoreCase).ToList();
-        if (paths.Count < 2) { if (paths.Count == 1) SetStatus("Para combinar hacen falta al menos dos PDF."); return; }
-        await CombinePathsAsync(paths);
+        if (paths.Count == 0 || ToolCatalog.Find("combinar") is not { } tool) return;
+        // En el formulario se cambian de orden, se añaden más y se pide el índice o la portada.
+        var values = Remembered(tool) is { } last ? new Dictionary<string, string>(last) : tool.Defaults();
+        values["ficheros"] = string.Join('\n', paths);
+        await OpenToolAsync(tool, values);
     }
 
     private async Task<bool> CombinePathsAsync(IReadOnlyList<string> paths)

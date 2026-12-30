@@ -15,10 +15,11 @@ Pinchas en una palabra, la cambias y sigue con la letra del original.</p>
 - **Firma** a mano o con un certificado digital instalado en Windows (PAdES), con sello de tiempo y validez a largo plazo. Comprueba las firmas de otros.
 - **Reconoce el texto escaneado** (OCR) en 17 idiomas, sin enviar nada a ningún sitio.
 - **Organiza páginas**: juntar, dividir, girar, extraer, numerar, recortar, varias por hoja, folleto y póster.
-- **Convierte** a Word, Excel, PowerPoint, imágenes, HTML, EPUB, Markdown y PDF/A, y crea PDF desde imágenes, texto y documentos.
+- **Convierte** a Word, Excel, PowerPoint, imágenes, HTML, EPUB, Markdown y PDF/A, y crea PDF desde imágenes (también las HEIC del iPhone), texto, documentos y correos guardados (`.eml` y `.msg`), con sus adjuntos.
 - **Compara** dos PDF, **comprime**, **protege** con contraseña, comprueba la accesibilidad y quita datos ocultos.
+- **Dos PDF a la vez**, con el desplazamiento unido, y ventana clara u oscura.
 - **Se maneja como Acrobat**: los mismos atajos de teclado y una guía breve con un PDF de prácticas (F1, o [en la web](https://caliopdf.com/guia/)).
-- **Muchos ficheros de golpe**: acciones encadenadas sobre muchos ficheros, desde la ventana, el menú del Explorador o la línea de órdenes.
+- **Muchos ficheros de golpe**: acciones encadenadas sobre muchos ficheros, desde la ventana, una carpeta vigilada, el menú del Explorador o la línea de órdenes.
 
 ![Todas las herramientas, por grupos y con buscador](docs/capturas/herramientas.png)
 
@@ -34,7 +35,7 @@ No hay cuenta, ni publicidad, ni estadísticas de uso. El programa solo se conec
 **Windows avisará de que no conoce el programa** («Windows protegió su PC»). Sale porque el instalador no lleva una firma digital de pago, no porque haya encontrado nada. Para seguir: *Más información* › *Ejecutar de todas formas*. Si quieres comprobar antes que el fichero es el que se publicó aquí, su huella SHA-256 está en la página de la versión:
 
 ```powershell
-Get-FileHash .\CalioPDF-1.1.0-instalador.exe
+Get-FileHash .\CalioPDF-1.2.0-instalador.exe
 ```
 
 ## Lo que conviene saber
@@ -44,7 +45,7 @@ Get-FileHash .\CalioPDF-1.1.0-instalador.exe
 - Si algo falla o echas algo de menos, *Ayuda › Sugerencias y fallos…* prepara un correo o un aviso en GitHub, y lo envías tú. También puedes escribir a soporte@caliopdf.com.
 - Las firmas se han comprobado con herramientas libres (`pdfsig`, `qpdf`). Si Adobe Reader te da por no válida una firma hecha con tu certificado, [cuéntalo](https://github.com/yonaesp/CalioPDF/issues).
 - Para pasar un Word, un Excel o un PowerPoint a PDF usa el Office o el LibreOffice que tengas instalado.
-- La impresora virtual y el escáner usan lo que ya trae Windows. La impresora pide permiso de administrador una vez, al ponerla.
+- La impresora virtual y el escáner usan lo que ya trae Windows. La impresora pide permiso de administrador una vez, al ponerla. Lo impreso se abre en el programa o se guarda solo en una carpeta.
 - Hace presupuestos, albaranes y recibos. No hace facturas: en España, para facturar hace falta un programa adaptado a Veri\*factu.
 
 ## Línea de órdenes
@@ -65,10 +66,10 @@ Está hecho con .NET 10 y Avalonia. Se compila en Linux o en Windows; el instala
 mkdir -p cache/nuget cache/dotnet-home
 docker compose -f docker/docker-compose.yml build
 docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
-docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.1.0
+docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.2.0
 ```
 
-Deja `dist/CalioPDF-1.1.0-instalador.exe`. Para compilar sin empaquetar: `scripts/compilar.sh`. Para probar la ventana en Linux, sin pantalla, con un guion que hace clics y saca capturas:
+Deja `dist/CalioPDF-1.2.0-instalador.exe`. Para compilar sin empaquetar: `scripts/compilar.sh`. Para probar la ventana en Linux, sin pantalla, con un guion que hace clics y saca capturas:
 
 ```sh
 docker compose -f docker/docker-compose.yml run --rm offline scripts/probar-app.sh docs/ejemplo/guion.txt

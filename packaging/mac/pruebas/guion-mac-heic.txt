@@ -1,0 +1,7 @@
+# Una foto HEIC, como las del iPhone: la abre el lector del Mac. La hace probar.sh con «sips»
+systemphoto /workspace/bench-out/cuadrantes.png
+open /workspace/bench-out/foto.heic
+wait 1500
+expect convertido en PDF
+realshot /workspace/bench-out/app/mac-heic.png
+quit

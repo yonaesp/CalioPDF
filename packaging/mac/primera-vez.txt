@@ -1,0 +1,18 @@
+CÓMO ABRIR @@NOMBRE@@ LA PRIMERA VEZ
+
+1. Arrastra @@NOMBRE@@ a la carpeta Aplicaciones.
+
+2. Ábrela con doble clic. El Mac dirá que no ha podido comprobarla, porque
+   no está firmada con una cuenta de pago de Apple. Pulsa el botón gris de
+   abajo. El azul, no: la manda a la papelera.
+
+3. Abre Ajustes del Sistema > Privacidad y seguridad, baja hasta «Seguridad»
+   y pulsa «Abrir igualmente», al lado de @@NOMBRE@@. Te pedirá la contraseña
+   del Mac o la huella.
+
+Solo hace falta una vez. A partir de ahí se abre como cualquier otra.
+
+Para abrir siempre los PDF con ella: clic derecho en un PDF > Obtener
+información > Abrir con > @@NOMBRE@@ > Cambiar todo.
+
+Sugerencias y fallos: soporte@caliopdf.com, o Ayuda > Sugerencias y fallos.

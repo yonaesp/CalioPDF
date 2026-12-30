@@ -12,9 +12,9 @@ public sealed record ImportOptions(string Paper = "a4", string Orientation = "au
 /// <summary>Cualquier fichero que se sepa leer, convertido en PDF.</summary>
 public static class Importer
 {
-    private static readonly string[] Texts = [".txt", ".log", ".ini", ".json", ".xml", ".yaml", ".yml", ".srt"], Marked = [".md", ".markdown"], Tables = [".csv", ".tsv"], Books = [".epub", ".djvu", ".djv"];
+    private static readonly string[] Texts = [".txt", ".log", ".ini", ".json", ".xml", ".yaml", ".yml", ".srt"], Marked = [".md", ".markdown"], Tables = [".csv", ".tsv"], Books = [".epub", ".djvu", ".djv"], Mails = [".eml", ".msg"];
 
-    public static IReadOnlyList<string> Extensions { get; } = [.. PictureReader.Extensions, .. Texts, .. Marked, .. Tables, .. Books, .. Programs.Word, .. Programs.Excel, .. Programs.Slides, .. Programs.Web];
+    public static IReadOnlyList<string> Extensions { get; } = [.. PictureReader.Extensions, .. Texts, .. Marked, .. Tables, .. Books, .. Mails, .. Programs.Word, .. Programs.Excel, .. Programs.Slides, .. Programs.Web];
 
     public static bool Knows(string path) => Extensions.Contains(Path.GetExtension(path).ToLowerInvariant());
 
@@ -29,16 +29,17 @@ public static class Importer
         if (Programs.Word.Contains(ext) || Programs.Excel.Contains(ext) || Programs.Slides.Contains(ext))
         {
             if (Programs.Office(path, cancel, out bool cut) is { } made) return (made, cut ? "No se han cargado las imágenes o los datos que el documento toma de otro sitio." : null);
-            const string Rough = "Este equipo no tiene Office ni LibreOffice: se ha pasado el contenido con su formato básico.";
+            string Rough = OperatingSystem.IsMacOS() ? "Este Mac no tiene LibreOffice, que es quien conserva el formato: se ha pasado el contenido con el básico." : "Este equipo no tiene Office ni LibreOffice: se ha pasado el contenido con su formato básico.";
             if (ext is ".docx" or ".docm" or ".dotx")
             {
                 (List<Block> blocks, Sheet sheet) = OfficeReaders.Word(File.ReadAllBytes(path), Page(options, title, false));
                 return (new Composer(fonts, sheet with { Foot = null }).Build(Filled(blocks), cancel), Rough);
             }
             if (ext is ".xlsx" or ".xlsm") return (Book(File.ReadAllBytes(path), fonts, options, title, cancel), Rough);
-            throw new NotSupportedException("para este tipo de fichero hace falta tener instalado Office o LibreOffice.");
+            throw new NotSupportedException(OperatingSystem.IsMacOS() ? "para este tipo de fichero hace falta tener instalado LibreOffice." : "para este tipo de fichero hace falta tener instalado Office o LibreOffice.");
         }
         byte[] data = File.ReadAllBytes(path);
+        if (Mails.Contains(ext)) return Mail.ToPdf(data, ext, fonts, options, title, cancel);
         if (ext == ".epub") return Epub(data, fonts, options, title, cancel);
         if (ext is ".djvu" or ".djv") return (DjvuDocument.Open(data, cancel).ConvertToPdf(new DjvuPdfConversionOptions(), new List<DjvuDiagnostic>(), cancel), null);
         string text = TextReaders.Decode(data);
@@ -100,7 +101,8 @@ public static class Importer
             cancel.ThrowIfCancellationRequested();
             progress?.Invoke($"Leyendo {i + 1} de {paths.Count}…");
             try { images.AddRange(PictureReader.Read(File.ReadAllBytes(paths[i]))); }
-            catch (NotSupportedException ex) { throw new NotSupportedException($"«{Path.GetFileName(paths[i])}»: {ex.Message}"); }
+            // Si es una sola, quien avisa ya dice cuál.
+            catch (NotSupportedException ex) when (paths.Count > 1) { throw new NotSupportedException($"«{Path.GetFileName(paths[i])}»: {ex.Message}"); }
         }
         return Pictures(images, options);
     }

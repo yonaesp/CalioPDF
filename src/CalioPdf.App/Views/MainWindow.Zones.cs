@@ -120,7 +120,7 @@ public sealed partial class MainWindow
         mode.Options?.Invoke(panel);
         if (mode.Many && mode.Zones.Count > 0)
             panel.Children.Add(WideButton(Icons.Undo, $"Quitar la última ({mode.Zones.Count})", () => { mode.Zones.RemoveAt(mode.Zones.Count - 1); ShowZones(); }));
-        var apply = new Button { Content = mode.Apply, Background = Paleta.AccentBrush, Foreground = Brushes.White, Padding = new Thickness(16, 6), IsEnabled = mode.Zones.Count > 0 };
+        var apply = new Button { Content = mode.Apply, Background = Paleta.AccentBrush, Foreground = Brushes.White, Padding = new Thickness(16, 6), IsEnabled = mode.Zones.Count > 0, IsVisible = !mode.Immediate };
         apply.Click += (_, _) => _ = ApplyZonesAsync();
         var cancel = new Button { Content = "Cancelar", Padding = new Thickness(16, 6) };
         cancel.Click += (_, _) => { StopZone(); SetStatus(""); };

@@ -103,25 +103,36 @@ public sealed partial class MainWindow
     // ───────────────────────── Buscar en una carpeta ─────────────────────────
 
     private sealed record FolderHit(string File, int Page, string Text, int Count);
+    /// <summary>Un paso de la búsqueda: algo encontrado, o un fichero acabado (que no se ha podido leer, o que es un escaneo sin texto).</summary>
+    private readonly record struct FolderStep(FolderHit? Hit, bool File = false, bool Unread = false, bool Scan = false);
+
+    /// <summary>La lista entera, para Excel: con punto y coma y la marca de UTF-8, el que está en español la abre bien con doble clic.</summary>
+    private static byte[] HitList(IEnumerable<FolderHit> hits) => [0xEF, 0xBB, 0xBF, .. System.Text.Encoding.UTF8.GetBytes(string.Concat(
+        hits.Select(h => new[] { Path.GetFileName(h.File), $"{h.Page + 1}", $"{h.Count}", h.Text, h.File }).Prepend([T("Fichero"), T("Página"), T("Veces"), T("Texto"), T("Dónde está")])
+            .Select(row => string.Join(';', row.Select(c => Core.Conversion.SheetWriter.Cell(c))) + "\r\n")))];
 
     private async Task SearchFolderAsync()
     {
-        var query = new TextBox { PlaceholderText = "Texto que buscar", Text = _searchBox.Text, MinHeight = 30, FontSize = 13 };
+        var query = new TextBox { PlaceholderText = T("Texto que buscar. ? vale por una letra, y * por varias"), Text = _searchBox.Text, MinHeight = 30, FontSize = 13 };
         var folder = new Label { Text = _prefs.SearchFolder ?? "Ninguna carpeta elegida", TextTrimming = TextTrimming.PathSegmentEllipsis, VerticalAlignment = VerticalAlignment.Center, Foreground = Paleta.TextMuted };
         var choose = new Button { Content = "Elegir carpeta…", FontSize = 13 };
         var inside = new CheckBox { Content = "También en sus subcarpetas", IsChecked = true, FontSize = 13 };
         var state = new Label { Foreground = Paleta.TextMuted, FontSize = 12, TextWrapping = TextWrapping.Wrap };
         var results = new StackPanel { Spacing = 2 };
         var search = new Button { Content = "Buscar", IsDefault = true, Background = Paleta.AccentBrush, Foreground = Brushes.White, Padding = new Thickness(18, 6) };
+        var list = new Button { Content = T("Guardar la lista…"), FontSize = 12, Padding = new Thickness(10, 4), IsVisible = false, VerticalAlignment = VerticalAlignment.Top };
+        ToolTip.SetTip(list, T("En CSV: se abre con Excel"));
+        var all = new List<FolderHit>();
         string? path = _prefs.SearchFolder;
         CancellationTokenSource? running = null;
 
         DockPanel.SetDock(choose, Dock.Right);
         DockPanel.SetDock(search, Dock.Right);
+        DockPanel.SetDock(list, Dock.Right);
         var top = new StackPanel
         {
             Spacing = 8, Margin = new Thickness(16, 16, 16, 8),
-            Children = { query, new DockPanel { Children = { choose, folder } }, new DockPanel { Children = { search, inside } }, state }
+            Children = { query, new DockPanel { Children = { choose, folder } }, new DockPanel { Children = { search, inside } }, new DockPanel { Children = { list, state } } }
         };
         DockPanel.SetDock(top, Dock.Top);
         var window = new Window
@@ -145,14 +156,17 @@ public sealed partial class MainWindow
             using var cancel = running = new CancellationTokenSource();
             search.Content = "Parar";
             results.Children.Clear();
-            int files = 0, hits = 0, unread = 0;
-            var say = new Progress<(FolderHit? Hit, bool Unread, bool File)>(p =>
+            all.Clear();
+            list.IsVisible = false;
+            int files = 0, hits = 0, unread = 0, scans = 0;
+            var say = new Progress<FolderStep>(p =>
             {
                 if (cancel.IsCancellationRequested && p.Hit is null) return;
                 if (p.File) files++;
                 if (p.Unread) unread++;
-                if (p.Hit is { } hit) { hits += hit.Count; if (results.Children.Count < 1000) results.Children.Add(HitRow(hit, wanted)); }
-                state.Text = $"{hits} en {files} PDF" + (unread > 0 ? $" · {unread} no se han podido leer (protegidos o dañados)" : "");
+                if (p.Scan) scans++;
+                if (p.Hit is { } hit) { hits += hit.Count; all.Add(hit); list.IsVisible = true; if (results.Children.Count < 1000) results.Children.Add(HitRow(hit, wanted)); }
+                state.Text = $"{hits} en {files} PDF" + (unread > 0 ? $" · {unread} no se han podido leer (protegidos o dañados)" : "") + (scans > 0 ? T($" · {scans} sin texto: son escaneos") : "");
             });
             bool deep = inside.IsChecked == true;
             try { await Task.Run(() => SearchFiles(path, deep, wanted, say, cancel.Token)); }
@@ -161,6 +175,14 @@ public sealed partial class MainWindow
             running = null;
             search.Content = "Buscar";
         };
+        list.Click += async (_, _) =>
+        {
+            var file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = T("Guardar la lista"), SuggestedFileName = T("Encontrados.csv"), DefaultExtension = "csv", FileTypeChoices = [new FilePickerFileType("CSV") { Patterns = ["*.csv"] }] });
+            if (file?.TryGetLocalPath() is not { } to) return;
+            try { await File.WriteAllBytesAsync(to, HitList(all)); state.Text = T($"Lista guardada en {Path.GetFileName(to)}."); }
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException) { state.Text = T($"No se pudo guardar: {Reason.Of(x)}"); }
+        };
+        _folderHits = all;
         window.Closed += (_, _) => { running?.Cancel(); Dialogs.Current = null; };
         window.Opened += (_, _) => query.Focus();
         Dialogs.Current = (window, search);
@@ -171,6 +193,7 @@ public sealed partial class MainWindow
 
     /// <summary>La búsqueda en una carpeta se queda abierta mientras se trabaja: no es estar ocupado.</summary>
     private Window? _folderSearch;
+    private List<FolderHit> _folderHits = [];
 
     private Button HitRow(FolderHit hit, string wanted)
     {
@@ -198,7 +221,7 @@ public sealed partial class MainWindow
         return row;
     }
 
-    private static void SearchFiles(string folder, bool deep, string wanted, IProgress<(FolderHit?, bool, bool)> say, CancellationToken cancel)
+    private static void SearchFiles(string folder, bool deep, string wanted, IProgress<FolderStep> say, CancellationToken cancel)
     {
         var options = new EnumerationOptions { RecurseSubdirectories = deep, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive };
         foreach (string file in Directory.EnumerateFiles(folder, "*.pdf", options))
@@ -206,24 +229,26 @@ public sealed partial class MainWindow
             cancel.ThrowIfCancellationRequested();
             try
             {
-                if (new FileInfo(file).Length > 1_000_000_000) { say.Report((null, true, true)); continue; }
+                if (new FileInfo(file).Length > 1_000_000_000) { say.Report(new(null, File: true, Unread: true)); continue; }
                 using PdfiumDocument document = PdfiumDocument.Open(File.ReadAllBytes(file));
                 int hits = 0;
+                bool letters = false;
                 for (int page = 0; page < document.PageCount && hits < 200; page++)
                 {
                     cancel.ThrowIfCancellationRequested();
                     PageText text = document.GetText(page);
                     document.ForgetText(page); // con cientos de ficheros, guardarlo solo llenaría la memoria
-                    var found = text.Find(wanted);
+                    letters |= text.Letters.Count > 0;
+                    var found = text.FindWild(wanted);
                     if (found.Count == 0) continue;
                     hits++;
                     var (from, to) = found[0];
                     string around = text.Copy(Math.Max(0, from - 40), Math.Min(text.Letters.Count - 1, to + 60));
-                    say.Report((new FolderHit(file, page, string.Join(' ', around.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), found.Count), false, false));
+                    say.Report(new(new FolderHit(file, page, string.Join(' ', around.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), found.Count)));
                 }
-                say.Report((null, false, true));
+                say.Report(new(null, File: true, Scan: !letters && document.PageCount > 0));
             }
-            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or OutOfMemoryException or NotSupportedException) { say.Report((null, true, true)); }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or OutOfMemoryException or NotSupportedException) { say.Report(new(null, File: true, Unread: true)); }
         }
     }
 }

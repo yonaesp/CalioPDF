@@ -40,6 +40,8 @@ public sealed record GuideChapter(string Title, string Icon, string Lead, IReadO
                 else if (line.StartsWith("@prueba ", StringComparison.Ordinal)) { string[] w = line[8..].Split(' '); (page, mode) = (int.Parse(w[0]), w[1]); }
                 else if (line.StartsWith("@imagen ", StringComparison.Ordinal)) { string[] w = line[8..].Split('|', 2, StringSplitOptions.TrimEntries); (image, about) = (w[0], w[1]); }
                 else if (line.StartsWith("> ", StringComparison.Ordinal)) tips.Add(line[2..]);
+                // La de la Store y la de Mac no llevan impresora.
+                else if (line.StartsWith("@impresora ", StringComparison.Ordinal)) { if (CalioPdf.App.Windows.VirtualPrinter.Available) tips.Add(line[11..]); }
                 else if (char.IsAsciiDigit(line[0]) && line.IndexOf(". ", StringComparison.Ordinal) is > 0 and < 3 and int dot) steps.Add(line[(dot + 2)..]);
                 else lead = line;
             }
@@ -127,8 +129,8 @@ public sealed partial class GuideWindow : Window
             string next = at + 1 == KeysChapter ? "Atajos de teclado" : _chapters[at + 1].Title;
             var go = new Button
             {
-                Background = Brushes.Transparent, Foreground = Paleta.AccentBrush, Padding = new Thickness(0, 6), Margin = new Thickness(0, 8, 0, 0),
-                Content = new Label { Text = $"Siguiente: {next} →", TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Paleta.AccentBrush }
+                Background = Brushes.Transparent, Foreground = Paleta.AccentInk, Padding = new Thickness(0, 6), Margin = new Thickness(0, 8, 0, 0),
+                Content = new Label { Text = $"Siguiente: {next} →", TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Paleta.AccentInk }
             };
             go.Click += (_, _) => Go(at + 1);
             _body.Children.Add(go);
@@ -153,7 +155,7 @@ public sealed partial class GuideWindow : Window
             var number = new Border
             {
                 Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = Paleta.AccentSoft, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top,
-                Child = new Label { Text = $"{i + 1}", FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Paleta.AccentBrush, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                Child = new Label { Text = $"{i + 1}", FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Paleta.AccentInk, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
             };
             DockPanel.SetDock(number, Dock.Left);
             Label step = Rich(chapter.Steps[i]);
@@ -210,6 +212,7 @@ public sealed partial class GuideWindow : Window
     /// <summary>Un texto con sus **negritas** y sus [[teclas]].</summary>
     private static Label Rich(string text, double size = 13.5)
     {
+        text = Keyboard.Say(text);
         var label = new Label { FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = Paleta.TextMain, LineHeight = size * 1.55 };
         InlineCollection to = label.Inlines ??= [];
         int from = 0;

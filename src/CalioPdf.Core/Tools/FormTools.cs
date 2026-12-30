@@ -80,7 +80,7 @@ public static class FormTools
         {
             "fdf" => PdfFdfFormData.Write(PdfFormDataExporter.Export(document, input.Name)),
             "xfdf" => PlainStates(PdfXfdfFormData.Write(PdfFormDataExporter.Export(document, input.Name)), fields),
-            "json" => JsonSerializer.SerializeToUtf8Bytes(fields.ToDictionary(f => f.Name, Value), new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }),
+            "json" => JsonSerializer.SerializeToUtf8Bytes(fields.ToDictionary(f => f.Name, Value), new CoreJson(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).DictionaryStringString),
             // Con punto y coma y la marca de UTF-8, el Excel en español lo abre bien con doble clic.
             _ => [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(string.Join(';', fields.Select(f => Csv(f.Name))) + "\r\n" + string.Join(';', fields.Select(f => Csv(Value(f)))) + "\r\n")]
         };

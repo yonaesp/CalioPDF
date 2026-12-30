@@ -22,6 +22,7 @@ if (args[0] == "versiones") return Versions(args.Length > 1);
 if (args[0] == "informe") return ReportTest();
 if (args[0] == "trazos") return CalioPdf.Tools.PathTest.Run(args[1], args[2]);
 if (args[0] == "anotaciones") return BadNotes(args[1], args[2]);
+if (args[0] == "correos") return CalioPdf.Tools.MailTest.Run(args[1], args[2], args.Length > 3 ? int.Parse(args[3]) : 12);
 if (args[0] == "seguridad") return CalioPdf.Tools.SafetyTest.Run(args[1..]);
 string input = args[0], output = args[1];
 string[] only = args.Length > 2 && !args[2].Contains('=') && args[2] != "todas" ? args[2].Split(',') : [];
@@ -313,6 +314,7 @@ static int BadNotes(string file, string output)
 static int Join(string folder, string with)
 {
     byte[] sample = File.ReadAllBytes(with);
+    var joinFonts = new FontResolver(SystemFontIndex.Build());
     string[] all = [.. Directory.EnumerateFiles(folder, "*.pdf", SearchOption.AllDirectories).Order()];
     if (Environment.GetEnvironmentVariable("PARTE")?.Split('/') is [var part, var of]) all = [.. all.Where((_, n) => n % int.Parse(of) == int.Parse(part) - 1)];
     int good = 0, bad = 0;
@@ -350,6 +352,19 @@ static int Join(string folder, string with)
         }
         Try("detrás", () => CalioPdf.Core.Documents.PageOperations.Combine([sample, one]), [other, .. mine]);
         Try("delante", () => CalioPdf.Core.Documents.PageOperations.Combine([one, sample]), [.. mine, other]);
+        // Con índice: detrás de él, las mismas páginas, un enlace por fila y todo en su sitio.
+        Try("con índice", () =>
+        {
+            ToolResult r = ToolCatalog.Find("combinar")!.Run(new ToolInput([], "", new Dictionary<string, string> { ["ficheros"] = file + "\n" + with, ["índice"] = "sí", ["marcadores"] = "sí" }, joinFonts));
+            using PdfiumDocument d = PdfiumDocument.Open(r.Document!);
+            int front = d.PageCount - count - 1;
+            if (front < 1) throw new InvalidOperationException("SIN ÍNDICE");
+            var document = CalioPdf.Core.Editing.TextEditService.OpenDocument(r.Document!);
+            var links = Enumerable.Range(0, front).SelectMany(new KillerPdf.Engine.Documents.PdfLinkReader(document).ReadPage).ToList();
+            if (links.Count == 0 || links[^1].DestinationPageIndex != d.PageCount - 1) throw new InvalidOperationException($"EL ÚLTIMO ENLACE NO LLEVA A SU PÁGINA ({links.Count} enlaces)");
+            if (InfoTools.ReadBookmarks(document) is not { Count: >= 3 } marks || marks.Last(m => m.Level == 0).PageIndex != d.PageCount - 1) throw new InvalidOperationException("MARCADORES MAL");
+            return CalioPdf.Core.Documents.PageOperations.Delete(r.Document!, [.. Enumerable.Range(0, front)]);
+        }, [.. mine, other]);
         Try("en medio", () => CalioPdf.Core.Documents.PageOperations.InsertDocument(one, 1, sample), [mine[0], other, .. mine.Skip(1)]);
         ToolResult Use(string id, params (string, string)[] values)
         {

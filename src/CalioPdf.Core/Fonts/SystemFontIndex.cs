@@ -11,7 +11,7 @@ public sealed record SystemFontFace(string Path, int Index, SfntInfo Info)
     public string FamilyKey => FontNames.Normalize(Info.Family);
 }
 
-/// <summary>Índice de las fuentes instaladas: carpetas de Windows (sistema y del usuario) o de Linux.
+/// <summary>Índice de las fuentes instaladas: carpetas de Windows (sistema y del usuario), de Mac o de Linux.
 /// Se construye una vez, en segundo plano, leyendo solo las cabeceras.</summary>
 public sealed class SystemFontIndex
 {
@@ -27,6 +27,12 @@ public sealed class SystemFontIndex
             yield return Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             yield return System.IO.Path.Combine(local, "Microsoft", "Windows", "Fonts");
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            yield return "/System/Library/Fonts";
+            yield return "/Library/Fonts";
+            yield return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Fonts");
         }
         else
         {
@@ -85,9 +91,9 @@ public sealed class SystemFontIndex
         return added;
     }
 
-    private sealed record CachedFace(int Index, SfntInfo Info);
-    private sealed record CacheEntry(long Length, long Ticks, List<CachedFace> Faces);
-    private sealed record CacheFile(int Version, Dictionary<string, CacheEntry> Files);
+    internal sealed record CachedFace(int Index, SfntInfo Info);
+    internal sealed record CacheEntry(long Length, long Ticks, List<CachedFace> Faces);
+    internal sealed record CacheFile(int Version, Dictionary<string, CacheEntry> Files);
     private const int CacheVersion = 2;
 
     private static Dictionary<string, CacheEntry> LoadCache(string? path)
@@ -95,7 +101,7 @@ public sealed class SystemFontIndex
         if (path is null || !File.Exists(path)) return new(StringComparer.Ordinal);
         try
         {
-            CacheFile? file = System.Text.Json.JsonSerializer.Deserialize<CacheFile>(File.ReadAllBytes(path));
+            CacheFile? file = System.Text.Json.JsonSerializer.Deserialize(File.ReadAllBytes(path), CoreJson.Default.CacheFile);
             if (file is { Version: CacheVersion, Files: not null }) return new(file.Files, StringComparer.Ordinal);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
@@ -109,7 +115,7 @@ public sealed class SystemFontIndex
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
             string temp = path + ".tmp";
-            File.WriteAllBytes(temp, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new CacheFile(CacheVersion, files)));
+            File.WriteAllBytes(temp, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new CacheFile(CacheVersion, files), CoreJson.Default.CacheFile));
             File.Move(temp, path, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

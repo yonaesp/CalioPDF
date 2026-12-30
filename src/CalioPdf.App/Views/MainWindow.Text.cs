@@ -126,10 +126,10 @@ public sealed partial class MainWindow
 
     private Task CopySelectionAsync() => HasTextSelection ? CopyToClipboardAsync(SelectedText()) : Task.CompletedTask;
 
-    private async Task CopyToClipboardAsync(string text)
+    private async Task CopyToClipboardAsync(string text, DocumentSession? from = null)
     {
         if (Clipboard is not { } clipboard || text.Length == 0) return;
-        if (_session is { CanCopy: false }) { SetStatus("El autor de este PDF no permite copiar su texto.", Paleta.Bad); return; }
+        if ((from ?? _session) is { CanCopy: false }) { SetStatus("El autor de este PDF no permite copiar su texto.", Paleta.Bad); return; }
         await clipboard.SetTextAsync(OperatingSystem.IsWindows() ? text.Replace("\n", "\r\n") : text);
         SetStatus("Texto copiado.");
     }
@@ -194,7 +194,7 @@ public sealed partial class MainWindow
                 e.Handled = true;
                 timer.Stop();
                 if (_searchedFor != (_searchBox.Text ?? "") || _searchedVersion != _session?.Version) await SearchAsync();
-                else StepHit((e.KeyModifiers & KeyModifiers.Shift) != 0 ? -1 : 1);
+                else StepHit((e.Held() & KeyModifiers.Shift) != 0 ? -1 : 1);
             }
         };
         return _searchBar = new Border
@@ -263,16 +263,22 @@ public sealed partial class MainWindow
         if (query.Trim().Length == 0) { _searchCount.Text = ""; ShowHits(); return; }
         var hits = new List<(int, IReadOnlyList<PdfContentBounds>)>();
         bool anyText = false;
-        for (int p = 0; p < session.PageCount; p++)
+        // Primero, tal cual: un «?» puede ser una interrogación. Si así no está, vale por una letra, y «*» por varias.
+        foreach (bool wild in PageText.HasWildcards(query) ? new[] { false, true } : [false])
         {
-            int page = p;
-            PageText text;
-            try { text = await Task.Run(() => session.Render.GetText(page)); }
-            catch (ObjectDisposedException) { return; }
-            if (cancel.IsCancellationRequested || session != _session || version != session.Version) return;
-            anyText |= text.Letters.Count > 0;
-            hits.AddRange(text.Find(query, _wholeWord.IsChecked == true).Select(f => (page, text.Boxes(f.From, f.To))).Where(h => h.Item2.Count > 0));
-            if (p % 50 == 49) _searchCount.Text = $"pág. {p + 1}…";
+            if (hits.Count > 0) break;
+            _wildSearch = wild;
+            for (int p = 0; p < session.PageCount; p++)
+            {
+                int page = p;
+                PageText text;
+                try { text = await Task.Run(() => session.Render.GetText(page)); }
+                catch (ObjectDisposedException) { return; }
+                if (cancel.IsCancellationRequested || session != _session || version != session.Version) return;
+                anyText |= text.Letters.Count > 0;
+                hits.AddRange((wild ? text.FindWild(query) : text.Find(query, _wholeWord.IsChecked == true)).Select(f => (page, text.Boxes(f.From, f.To))).Where(h => h.Item2.Count > 0));
+                if (p % 50 == 49) _searchCount.Text = $"pág. {p + 1}…";
+            }
         }
         _hits = hits;
         if (hits.Count == 0)
@@ -287,6 +293,9 @@ public sealed partial class MainWindow
         ShowHits(scroll: !keep);
     }
 
+    /// <summary>Lo encontrado es con comodines: no es un texto que se pueda reemplazar.</summary>
+    private bool _wildSearch;
+
     private void StepHit(int by)
     {
         if (_hits.Count == 0) return;
@@ -296,6 +305,7 @@ public sealed partial class MainWindow
 
     private void ShowHits(bool scroll = false)
     {
+        if (_second is { } other) other.Query = _searchedFor;
         var byPage = _hits.GroupBy(h => h.Page).ToDictionary(g => g.Key, g => g.SelectMany(h => h.Boxes).ToList());
         PdfContentBounds? current = _hit >= 0 && _hit < _hits.Count ? _hits[_hit].Boxes[0] : null;
         foreach (PageView page in _pages)

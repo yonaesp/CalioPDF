@@ -20,7 +20,7 @@ Para mover, borrar o alinear un montón de cosas de una vez.
 3. Con [[Mayús]], suma a lo que ya tenías. [[Mayús+Clic]] pone o quita uno.
 4. Arrástralos juntos, muévelos con las flechas o bórralos con [[Supr]].
 > A la derecha salen los botones para alinear, repartir e igualar medidas. Un solo [[Ctrl+Z]] lo deshace todo.
-> ¿Vienes de AutoCAD? En **Edición › Preferencias** ([[Ctrl+K]]) puedes hacer que mande la dirección del marco.
+> ¿Prefieres que mande la dirección, como en AutoCAD? En **Edición › Preferencias** ([[Ctrl+K]]), marca «Elegir con el marco como en AutoCAD». Hacia la derecha, el marco coge solo los textos que quedan enteros dentro. Hacia la izquierda, todo lo que toca: textos, recuadros, líneas e imágenes.
 
 # Recuadros, líneas e imágenes de la página
 @icono Rectangle
@@ -77,7 +77,7 @@ Selecciona un texto con el ratón y sale una barra al lado con lo que se suele h
 3. Los comentarios se responden y se marcan como resueltos en el panel de la derecha.
 > [[U]] resalta; [[Mayús+U]] pasa a subrayar y a tachar.
 > **Copiar el formato** ([[Ctrl+Mayús+C]]) lleva el color y la letra de un añadido a otro.
-> En un plano, **Comentar › Medir una distancia**: pon antes la escala.
+> En un plano, **Comentar › Medir una distancia**: pon antes la escala. También mide perímetros, áreas y ángulos.
 
 # Páginas: ordenar, juntar y dividir
 @icono Pages
@@ -86,7 +86,7 @@ Selecciona un texto con el ratón y sale una barra al lado con lo que se suele h
 Las páginas, como cartas sobre la mesa.
 1. **Organizar páginas**: arrástralas para cambiar el orden.
 2. Gira, borra, duplica o extrae las que elijas.
-3. **Archivo › Combinar archivos** junta varios PDF en uno.
+3. **Archivo › Combinar archivos** junta varios PDF en uno, en el orden que quieras. Puede poner delante una portada y un índice: al pulsar un título, vas a su página.
 > También puedes arrastrar un PDF desde el Explorador y soltarlo entre dos páginas.
 > [[Ctrl+Mayús+D]] borra la página que estás viendo; [[Ctrl+Mayús+T]] pone una en blanco detrás.
 
@@ -96,6 +96,7 @@ De la foto de un papel a algo que se puede buscar, copiar o editar.
 1. **Herramientas › Reconocer texto (OCR)**. Trabaja en tu ordenador: el documento no se envía a ningún sitio.
 2. Si la hoja está torcida o gris, antes **Mejorar un escaneo**.
 3. **Archivo › Convertir** lo pasa a Word, Excel, PowerPoint o texto.
+> **Archivo › Abrir** pasa a PDF un Word, una foto del móvil o un correo guardado (.eml o .msg), con sus adjuntos dentro.
 > Las tablas salen en Excel con los importes como números, listos para sumar.
 
 # Hacerlo en muchos ficheros de una vez
@@ -104,7 +105,9 @@ Si lo haces todos los meses, que lo haga el programa.
 1. **Archivo › Varias acciones seguidas**.
 2. Elige los pasos: numerar, poner una marca de agua, comprimir…
 3. Añade los ficheros y ponle un nombre para repetirlo otro día.
-> **Edición › Buscar en varios PDF** ([[Ctrl+Mayús+F]]) busca un texto en toda una carpeta.
+> **Archivo › Carpeta vigilada**: lo que dejes en una carpeta sale convertido, reconocido o comprimido en otra, sin pedirlo.
+@impresora **Ayuda › Impresora «Calio PDF»** la añade a Windows: lo que imprimas desde otro programa se abre aquí como PDF, o se guarda solo en la carpeta que elijas.
+> **Edición › Buscar en varios PDF** ([[Ctrl+Mayús+F]]) busca un texto en toda una carpeta, y la lista se guarda para Excel. En el buscador, «?» vale por una letra y «*» por varias.
 > **Rellenar uno por fila** hace un documento por cada línea de una hoja de cálculo: cartas, diplomas, certificados.
 
 # Moverte deprisa
@@ -113,6 +116,9 @@ Si lo haces todos los meses, que lo haga el programa.
 Lo pequeño que se usa cien veces al día.
 1. [[Alt+←]] vuelve a la vista de antes, tras un enlace, un salto o un zoom.
 2. [[Z]] y arrastra: esa zona llena la ventana.
-3. Mantén [[Espacio]] y arrastra para moverte sin cambiar de herramienta.
-> [[G]] copia una zona como imagen, lista para pegar en un correo.
+3. Arrastra con la rueda del ratón pulsada para moverte por la página, con cualquier herramienta. Sin rueda, mantén [[Espacio]] y arrastra.
+> [[G]] copia una zona como imagen, lista para pegar en un correo, o su texto, también si es un escaneo.
+> ¿Siempre los mismos documentos? En **Edición › Preferencias**, «Volver a abrir lo de la última vez» los pone al arrancar, por la página donde estabas.
+> **Ver › Dos documentos a la vez** pone otro PDF al lado y los mueve juntos; el eslabón los suelta. Un clic en el otro, y es ese el que editas.
+> ¿Prefieres la ventana oscura? **Edición › Preferencias**, «Aspecto de la ventana». El modo noche, en **Ver**, oscurece también la página.
 > En el menú **Ver** están las dos páginas, el modo noche, la lupa y leer en voz alta.

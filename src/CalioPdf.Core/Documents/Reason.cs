@@ -12,10 +12,11 @@ public static partial class Reason
     public static string Of(Exception e)
     {
         while (e is AggregateException or TargetInvocationException && e.InnerException is { } inner) e = inner;
+        if (e is System.Runtime.InteropServices.COMException com) return Windows(com);
         if (IsOurs(e)) return e.Message;
         if (File(e) is { } file) return file;
         if (e is RegexMatchTimeoutException) return "lleva un texto demasiado enrevesado para analizarlo.";
-        if (e.Source!.StartsWith("KillerPdf", StringComparison.Ordinal)) return Engine(e.Message);
+        if (Origin(e)!.StartsWith("KillerPdf", StringComparison.Ordinal)) return Engine(e.Message);
         return e is OutOfMemoryException ? "no queda memoria suficiente." : $"ha fallado algo por dentro (detalle: {Detail(e.Message)}).";
     }
 
@@ -23,7 +24,23 @@ public static partial class Reason
     public static string Sentence(Exception e) => Of(e) is { Length: > 0 } text ? char.ToUpper(text[0]) + text[1..] : "";
 
     /// <summary>La lanzó el código de la app, no una biblioteca. Los ensamblados empiezan por el nombre del programa: si se escribe aquí a mano y cambia, deja de pedirse la contraseña de los PDF (pasó en la 1.0.0).</summary>
-    public static bool IsOurs(Exception e) => e is Tools.ToolError || e.Source is null || e.Source.StartsWith(Brand.Id, StringComparison.OrdinalIgnoreCase);
+    public static bool IsOurs(Exception e) => e is Tools.ToolError || Origin(e) is not { } origin || origin.StartsWith(Brand.Id, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Qué ensamblado lo lanzó. Compilada a código máquina, .NET no lo sabe y contesta «&lt;unknown&gt;»: entonces, la función donde saltó, que es el primer renglón de la pila y empieza igual.</summary>
+    private static string? Origin(Exception e)
+    {
+        if (e.Source is not { } source || !source.StartsWith('<')) return e.Source;
+        string first = (e.StackTrace ?? "").TrimStart().Split('\n')[0];
+        return first[(first.IndexOf(' ') + 1)..];
+    }
+
+    /// <summary>Lo que contesta otro programa de Windows (la voz, Office…).</summary>
+    private static string Windows(System.Runtime.InteropServices.COMException e) => (uint)e.HResult switch
+    {
+        0x8004503A or 0x80045042 => T("este equipo no tiene por dónde sonar. Conecta unos altavoces o unos auriculares."),
+        0x80080005 or 0x800706BA or 0x800706BE or 0x80010108 or 0x80010001 => T("el programa de Windows que lo hace no responde. Ciérralo y prueba otra vez."),
+        _ => T($"el programa de Windows que lo hace ha fallado (código {(uint)e.HResult:X8})."),
+    };
 
     private static string? File(Exception e)
     {
@@ -33,7 +50,7 @@ public static partial class Reason
             case DirectoryNotFoundException: return "esa carpeta no existe.";
             case DriveNotFoundException: return "esa unidad no está conectada.";
             case PathTooLongException: return "la ruta es demasiado larga. Usa un nombre más corto o una carpeta más cercana.";
-            case UnauthorizedAccessException: return "Windows no da permiso para usar ese fichero o esa carpeta, o el fichero es de solo lectura.";
+            case UnauthorizedAccessException: return $"{Brand.System} no da permiso para usar ese fichero o esa carpeta, o el fichero es de solo lectura.";
             case EndOfStreamException: return "el fichero está cortado.";
             case XmlException x: return $"hay algo mal escrito en la línea {x.LineNumber}.";
             case JsonException j: return j.LineNumber is { } line ? $"hay algo mal escrito en la línea {line + 1}." : "hay algo mal escrito.";

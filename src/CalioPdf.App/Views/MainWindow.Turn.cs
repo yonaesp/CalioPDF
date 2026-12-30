@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Platform;
 using CalioPdf.Core.Documents;
+using CalioPdf.Core.Ocr;
 using CalioPdf.Core.Overlay;
 using CalioPdf.Core.Pdf;
 using CalioPdf.Core.Rendering;
@@ -90,28 +92,69 @@ public partial class MainWindow
         });
     }
 
-    /// <summary>Copia una parte de la página, tal como se ve, para pegarla en un correo o en un documento.</summary>
-    private Task SnapshotAsync() => _session is { CanCopy: false } ? Refuse("El autor de este PDF no permite copiar su contenido.") : StartZoneAsync(new ZoneMode("Instantánea", "Arrastra sobre lo que quieras copiar como imagen. Esc para terminar.", "Copiar")
+    /// <summary>La instantánea copia el texto de la zona, y no su imagen. Dura mientras la app está abierta.</summary>
+    private bool _snapshotText;
+
+    /// <summary>Copia una parte de la página, tal como se ve, para pegarla en un correo o en un documento; o el texto que hay en ella.</summary>
+    private Task SnapshotAsync(bool? text = null)
     {
-        Immediate = true, OnlyLooks = true,
-        Run = async zones =>
+        if (_session is { CanCopy: false }) return Refuse(T("El autor de este PDF no permite copiar su contenido."));
+        _snapshotText = text ?? _snapshotText;
+        return StartZoneAsync(new ZoneMode(T("Instantánea"), T("Arrastra sobre lo que quieras copiar. Esc para terminar."), T("Copiar"))
         {
-            if (_session is not { } session || zones.Count == 0) return false;
-            var (index, area) = zones[^1];
-            PageView page = _pages[index];
-            Rect box = page.FromUser(area);
-            try
+            Immediate = true, OnlyLooks = true,
+            Options = panel =>
             {
-                // A 200 ppp, más nítida que la pantalla.
-                double w = page.Width, h = page.Height;
-                PageBitmap part = await Task.Run(() => session.Render.Render(index, 200.0 / 72).Crop(box.Left / w, box.Top / h, box.Right / w, box.Bottom / h));
-                if (await ToClipboardAsync(part, AlphaFormat.Opaque)) SetStatus($"Zona copiada como imagen ({part.Width} × {part.Height}). Marca otra, o Esc para terminar.", Paleta.Good);
+                var picture = new RadioButton { Content = T("Como imagen"), IsChecked = !_snapshotText, GroupName = "instantánea" };
+                var words = new RadioButton { Content = new TextBlock { Text = T("Como texto, también de un escaneo"), TextWrapping = Avalonia.Media.TextWrapping.Wrap }, IsChecked = _snapshotText, GroupName = "instantánea" };
+                words.IsCheckedChanged += (_, _) => _snapshotText = words.IsChecked == true;
+                panel.Children.Add(picture);
+                panel.Children.Add(words);
+            },
+            Run = async zones =>
+            {
+                if (_session is not { } session || zones.Count == 0) return false;
+                ZoneMode? mode = _zone;
+                var (index, area) = zones[^1];
+                PageView page = _pages[index];
+                Rect box = page.FromUser(area);
+                var zone = (Left: box.Left / page.Width, Top: box.Top / page.Height, Right: box.Right / page.Width, Bottom: box.Bottom / page.Height);
+                try
+                {
+                    if (_snapshotText) await CopyZoneTextAsync(session, index, area, zone);
+                    else
+                    {
+                        // A 200 ppp, más nítida que la pantalla.
+                        PageBitmap part = await Task.Run(() => session.Render.Render(index, 200.0 / 72).Crop(zone.Left, zone.Top, zone.Right, zone.Bottom));
+                        if (await ToClipboardAsync(part, AlphaFormat.Opaque)) SetStatus(T($"Zona copiada como imagen ({part.Width} × {part.Height}). Marca otra, o Esc para terminar."), Paleta.Good);
+                    }
+                }
+                catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); SetStatus(T($"No se pudo copiar: {Reason.Of(e)}"), Paleta.Bad); }
+                if (mode is not null && _zone == mode) { mode.Zones.Clear(); ShowZones(); }
+                return false;
             }
-            catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); SetStatus($"No se pudo copiar: {Reason.Of(e)}", Paleta.Bad); }
-            if (_zone is { } mode) { mode.Zones.Clear(); ShowZones(); }
-            return false;
+        });
+    }
+
+    /// <summary>El texto de la zona o, si es la imagen de un escaneo, el que se lea en ella con los idiomas elegidos en «Reconocer texto».</summary>
+    private async Task CopyZoneTextAsync(DocumentSession session, int index, PdfContentBounds area, (double Left, double Top, double Right, double Bottom) zone)
+    {
+        string text = await Task.Run(() => session.Render.GetText(index).Copy(area));
+        bool read = text.Length == 0;
+        if (read)
+        {
+            SetStatus(T("Leyendo el texto de la imagen…"));
+            var chosen = _prefs.Tools.GetValueOrDefault("ocr");
+            string[] languages = [.. new[] { chosen?.GetValueOrDefault("idioma") ?? "spa", chosen?.GetValueOrDefault("otro") ?? "" }.Where(l => l.Length > 0).Distinct()];
+            text = await Task.Run(() => OcrService.ReadArea(session.Render, index, zone, languages, CancellationToken.None));
         }
-    });
+        if (text.Length == 0) { SetStatus(T("En esa zona no hay texto que copiar."), Paleta.Bad); return; }
+        if (Clipboard is not { } clipboard) return;
+        await clipboard.SetTextAsync(OperatingSystem.IsWindows() ? text.Replace("\n", "\r\n") : text);
+        string start = text.Length > 60 ? text[..60].TrimEnd() + "…" : text;
+        start = start.Replace('\n', ' ');
+        SetStatus(read ? T($"Texto leído de la imagen y copiado; repásalo al pegarlo: «{start}»") : T($"Texto copiado: «{start}»"), Paleta.Good);
+    }
 
     private Task Refuse(string why) { SetStatus(why, Paleta.Bad); return Task.CompletedTask; }
 
