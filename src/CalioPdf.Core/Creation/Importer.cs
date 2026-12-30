@@ -12,9 +12,9 @@ public sealed record ImportOptions(string Paper = "a4", string Orientation = "au
 /// <summary>Cualquier fichero que se sepa leer, convertido en PDF.</summary>
 public static class Importer
 {
-    private static readonly string[] Texts = [".txt", ".log", ".ini", ".json", ".xml", ".yaml", ".yml", ".srt"], Marked = [".md", ".markdown"], Tables = [".csv", ".tsv"], Books = [".epub", ".djvu", ".djv"];
+    private static readonly string[] Texts = [".txt", ".log", ".ini", ".json", ".xml", ".yaml", ".yml", ".srt"], Marked = [".md", ".markdown"], Tables = [".csv", ".tsv"], Books = [".epub", ".djvu", ".djv"], Mails = [".eml", ".msg"];
 
-    public static IReadOnlyList<string> Extensions { get; } = [.. PictureReader.Extensions, .. Texts, .. Marked, .. Tables, .. Books, .. Programs.Word, .. Programs.Excel, .. Programs.Slides, .. Programs.Web];
+    public static IReadOnlyList<string> Extensions { get; } = [.. PictureReader.Extensions, .. Texts, .. Marked, .. Tables, .. Books, .. Mails, .. Programs.Word, .. Programs.Excel, .. Programs.Slides, .. Programs.Web];
 
     public static bool Knows(string path) => Extensions.Contains(Path.GetExtension(path).ToLowerInvariant());
 
@@ -39,6 +39,7 @@ public static class Importer
             throw new NotSupportedException(OperatingSystem.IsMacOS() ? "para este tipo de fichero hace falta tener instalado LibreOffice." : "para este tipo de fichero hace falta tener instalado Office o LibreOffice.");
         }
         byte[] data = File.ReadAllBytes(path);
+        if (Mails.Contains(ext)) return Mail.ToPdf(data, ext, fonts, options, title, cancel);
         if (ext == ".epub") return Epub(data, fonts, options, title, cancel);
         if (ext is ".djvu" or ".djv") return (DjvuDocument.Open(data, cancel).ConvertToPdf(new DjvuPdfConversionOptions(), new List<DjvuDiagnostic>(), cancel), null);
         string text = TextReaders.Decode(data);

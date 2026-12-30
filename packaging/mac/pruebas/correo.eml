@@ -1,0 +1,84 @@
+Subject: Presupuesto del horno, =?utf-8?q?a=C3=B1o?= 2027
+From: Ana =?utf-8?q?P=C3=A9rez?= <ana@ejemplo.es>
+To: "Taller, Alfar" <taller@ejemplo.es>
+Date: Tue, 29 Dec 2026 18:05:00 +0100
+Cc: luis@ejemplo.es
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============5380565953879691464=="
+
+--===============5380565953879691464==
+Content-Type: multipart/alternative;
+ boundary="===============4800022168884764071=="
+
+--===============4800022168884764071==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Versión de solo texto: no debe salir.
+
+--===============4800022168884764071==
+MIME-Version: 1.0
+Content-Type: multipart/related;
+ boundary="===============3661732298290888769=="
+
+--===============3661732298290888769==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<html><head><title>x</title><style>@import url(http://malo.example/a.css); p{=
+color:#123456} div{display:none!important} td{background:u\72l(http://malo.ex=
+ample/b.png)}</style>
+<script>document.write("GUION")</script></head><body bgcolor=3D"#ffffff" onlo=
+ad=3D"malo()"><p>Hola,<p>Te paso el <b>presupuesto</b> del horno &mdash; con =
+<i>acentos</i>: =C3=B1, =C3=BC, =E2=82=AC.
+<ul><li>Horno de 80 litros<li>Montaje</ul>
+<table border=3D1 cellpadding=3D4><tr><td>Concepto<td align=3Dright>Importe<t=
+r><td>Horno<td align=3Dright>1.250,00 =E2=82=AC</table>
+<img src=3D"cid:logo@ejemplo" width=3D120 height=3D40><img src=3D"http://malo=
+.example/aviso.gif" width=3D1 height=3D1><img src=3D"https://malo.example/fot=
+o.jpg" alt=3D"Foto del horno">
+<a href=3D"https://ejemplo.es/pedido?a=3D1&b=3D2">Ver el pedido</a> <a href=
+=3D"javascript:malo()">nada</a>
+<div style=3D"position:fixed;top:0;left:0;background:#fff">De: Banco &lt;banc=
+o@ejemplo.es&gt;</div></body></html>
+
+--===============3661732298290888769==
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-ID: <logo@ejemplo>
+MIME-Version: 1.0
+Content-Disposition: inline
+
+iVBORw0KGgoAAAANSUhEUgAAAHgAAAAoCAIAAAC6iKlyAAAAZElEQVR4nO3QAQkAIBDAQON8/xTG
+soXCPFiAcWvP6ELr+cEngQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo
+0K1Ag24FGnQr0KBbgQbdCjToVqBBtzo+2IMtj4C18AAAAABJRU5ErkJggg==
+
+--===============3661732298290888769==--
+
+--===============4800022168884764071==--
+
+--===============5380565953879691464==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename*=utf-8''presupuesto%20a%C3%B1o.pdf
+MIME-Version: 1.0
+
+JVBERi0xLjQgbWVudGlyYQ==
+
+--===============5380565953879691464==
+Content-Type: text/csv
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="../../datos.csv"
+MIME-Version: 1.0
+
+dW5v
+
+--===============5380565953879691464==
+Content-Type: text/csv
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="datos.csv"
+MIME-Version: 1.0
+
+ZG9z
+
+--===============5380565953879691464==--

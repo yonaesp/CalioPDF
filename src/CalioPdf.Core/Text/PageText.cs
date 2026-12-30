@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using KillerPdf.Engine.Documents;
 
 namespace CalioPdf.Core.Rendering;
@@ -103,6 +104,29 @@ public sealed class PageText(IReadOnlyList<PageLetter> letters)
         if (matchCase) return Find(Fold(Letters.Select(l => l.Text), true), query, wholeWord, true);
         _folded ??= Fold(Letters.Select(l => l.Text), false);
         return Find(_folded.Value, query, wholeWord, false);
+    }
+
+    /// <summary>¿Lleva comodines? «?» vale por una letra y «*» por varias, o por ninguna.</summary>
+    public static bool HasWildcards(string query) => query.AsSpan().IndexOfAny('*', '?') >= 0 && query.Any(char.IsLetterOrDigit);
+
+    /// <summary>Como <see cref="Find(string, bool, bool)"/>, con comodines. En medio, «*» salta hasta 80 caracteres, también espacios; en una punta, llega hasta donde acaba la palabra.</summary>
+    public IReadOnlyList<(int From, int To)> FindWild(string query)
+    {
+        if (!HasWildcards(query)) return Find(query);
+        string wanted = Fold(query.Select(c => c.ToString()), false).Text.Trim();
+        var pattern = new StringBuilder();
+        for (int i = 0; i < wanted.Length; i++)
+        {
+            if (wanted[i] == '*' && i > 0 && wanted[i - 1] == '*') continue;
+            pattern.Append(wanted[i] switch { '?' => @"\S", '*' when wanted[..i].Trim('*').Length == 0 || wanted[i..].Trim('*').Length == 0 => @"\S*", '*' => ".{0,80}?", var c => Regex.Escape(c.ToString()) });
+        }
+        _folded ??= Fold(Letters.Select(l => l.Text), false);
+        var (text, index) = _folded.Value;
+        // NonBacktracking: por muchos asteriscos que lleve, tarda lo que mide el texto.
+        var found = new List<(int, int)>();
+        foreach (ValueMatch m in Regex.EnumerateMatches(text, pattern.ToString(), RegexOptions.NonBacktracking | RegexOptions.CultureInvariant))
+            if (m.Length > 0) found.Add((index[m.Index], index[m.Index + m.Length - 1]));
+        return found;
     }
 
     /// <summary>Lo mismo en un texto suelto: el primer y el último carácter de cada aparición.</summary>

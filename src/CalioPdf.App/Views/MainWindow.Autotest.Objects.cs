@@ -99,6 +99,37 @@ public sealed partial class MainWindow
             }
             case "opentab": OpenTab(Core.Documents.DocumentSession.Open(arg), keep: true); await Settle(900); return true;
             case "doc": await SwitchTabAsync(_tabs[int.Parse(arg) - 1]); await Settle(700); return true;
+            case "reopen":
+                // reopen on | off | close (apunta lo abierto y lo cierra todo) | start (como al arrancar) | add <pdf> (como si hubiera estado abierto)
+                if (arg is "on" or "off") { _prefs.Reopen = arg == "on"; RememberOpen(); }
+                else if (arg.StartsWith("add ")) _prefs.LeftOpen.Add(new(arg[4..], 0, false));
+                else if (arg == "close") { RememberOpen(); CloseAllTabs(); }
+                else { await ReopenAsync(); await Settle(900); log($"  {_tabs.Count} pestañas · delante {_session?.DisplayName}, página {CurrentPage() + 1} · {_status.Text}"); }
+                log($"  apuntados: {string.Join(" | ", _prefs.LeftOpen.Select(o => $"{Path.GetFileName(o.Path)}→{o.Page + 1}{(o.Front ? " (delante)" : "")}"))}");
+                return true;
+            case "asks":
+            {
+                // asks <texto>: lo dice el diálogo que está abierto
+                string said = Dialogs.Current is { } shown ? string.Join(" ", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(shown.Window).OfType<TextBlock>().Select(t => t.Text)) : "(ninguno)";
+                log(said.Contains(arg, StringComparison.OrdinalIgnoreCase) ? $"  bien, el diálogo dice «{arg}»" : $"  FALLO el diálogo dice: {said}");
+                return true;
+            }
+            case "second":
+            {
+                // second <n> (la pestaña n, al lado) | mismo | no | clic <x,y> | sel <x,y> <x,y> | a <posición> | junto <sí|no> | (nada: dice cómo están)
+                string[] w = arg.Split(' ');
+                if (arg == "no") { DropSecond(); ArrangeHalves(); }
+                else if (arg == "mismo") ShowSecond(_tab!, MainPosition);
+                else if (w[0] == "abre") await OpenSecondAsync(w[1]);
+                else if (w[0] == "junto") _second!.Linked = w[1] == "sí";
+                else if (w[0] == "a") _second!.Position = double.Parse(w[1], System.Globalization.CultureInfo.InvariantCulture);
+                else if (w[0] is "clic" or "sel") await MouseAsync(_second!.PageAt(0), w.Skip(1).Select(ParsePoint).ToList(), 1, KeyModifiers.None, false);
+                else if (arg.Length > 0) ShowSecond(_tabs[int.Parse(arg) - 1], 0);
+                await Settle(900);
+                log(_second is null ? $"  uno solo: {_session?.DisplayName}" : $"  {(_secondOnLeft ? "derecha" : "izquierda")}, se edita {_session?.DisplayName} por {MainPosition:0.00} · al lado {_second.Session.DisplayName} por {_second.Position:0.00}{(_second.Linked ? ", unidos" : "")} · seleccionado «{_second.Selected()}»");
+                return true;
+            }
+            case "topos": MainPosition = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); await Settle(500); return true;
             case "keeptabs": _keepTabs = true; return true;
             case "arrive":
                 // arrive <pdf>: llega un documento recién hecho (escáner, conversión…), sin esperar a que le hagan sitio

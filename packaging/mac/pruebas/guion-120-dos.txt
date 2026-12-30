@@ -1,0 +1,36 @@
+# Dos PDF a la vez: uno se edita y el otro se lee al lado. Se mueven juntos, un clic cambia los papeles y cada uno sigue en su lado
+keeptabs
+opentab /workspace/bench-out/varios/dos-b.pdf
+opentab /workspace/bench-out/varios/dos-a.pdf
+second 1
+realshot /workspace/bench-out/app/dos-1.png
+# Se mueve el de editar y le sigue el otro; suelto, no
+topos 0.5
+second
+second a 1.25
+second junto no
+topos 0
+second
+second junto sí
+topos 0.4
+second
+# Lo buscado se marca en los dos; en el de al lado se selecciona y se copia
+find cerámica
+realshot /workspace/bench-out/app/dos-2.png
+key Escape
+second junto no
+second a 0
+second sel 60,300 300,300
+# Un clic: ahora se edita el otro, y el de antes sigue a la vista
+second clic 200,500
+onpage 1
+realshot /workspace/bench-out/app/dos-3.png
+second clic 200,500
+# El mismo documento a los dos lados, y otro que no estaba abierto
+second mismo
+second abre /workspace/bench-out/programa-otono.pdf
+closetab
+second
+second no
+second abre /workspace/bench-out/app/no-existe.pdf
+quit

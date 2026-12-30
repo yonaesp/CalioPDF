@@ -159,12 +159,22 @@ public sealed partial class MainWindow
             return box;
         }
         var form = new StackPanel { Spacing = 2 };
+        string[] themes = ["claro", "oscuro", "sistema"];
+        var theme = new ComboBox { ItemsSource = new[] { T("Claro"), T("Oscuro"), T("El del equipo") }, SelectedIndex = Math.Max(0, Array.IndexOf(themes, _prefs.Theme)), MinWidth = 150 };
+        // Se ve al elegirlo; si se cancela, vuelve el de antes.
+        theme.SelectionChanged += (_, _) => Paleta.Set(Application.Current!, themes[Math.Max(0, theme.SelectedIndex)]);
+        form.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 12), Children = { Docked(theme, Dock.Right), new TextBlock { Text = T("Aspecto de la ventana"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center } } });
         CheckBox way = Box("Elegir con el marco como en AutoCAD", "Hacia la derecha, solo los textos que quedan dentro. Hacia la izquierda, todo lo que toca. Sin marcar: textos, y con Ctrl todo.", _prefs.FrameByDirection, form);
         CheckBox keys = Box("Elegir herramientas con una sola tecla", "V seleccionar, H mano, T editar, U resaltar, S nota, K sello… La lista entera, en Ayuda › Atajos de teclado.", _prefs.SingleKeys, form);
         CheckBox outlines = Box("Mostrar los recuadros al editar", "Sin ellos se marca solo lo que hay bajo el ratón.", _prefs.ShowOutlines, form);
-        if (!await Dialogs.FormAsync(this, "Preferencias", 460, form, "Guardar")) return;
+        CheckBox again = Box(T("Volver a abrir lo de la última vez"), T("Al abrir el programa, los mismos documentos, por la página donde estabas. Solo se apunta dónde están, nunca lo que dicen."), _prefs.Reopen, form);
+        if (!await Dialogs.FormAsync(this, "Preferencias", 460, form, "Guardar")) { Paleta.Set(Application.Current!, _prefs.Theme); return; }
+        _prefs.Theme = themes[Math.Max(0, theme.SelectedIndex)];
         _prefs.FrameByDirection = way.IsChecked == true;
         _prefs.SingleKeys = keys.IsChecked == true;
+        _prefs.Reopen = again.IsChecked == true;
+        // Al quitarlo, la lista se borra ya.
+        _prefs.LeftOpen = OpenNow();
         _prefs.Save();
         ShowOutlines(outlines.IsChecked == true);
         UpdatePanel();

@@ -66,6 +66,7 @@ public sealed partial class MainWindow
             Mine("Páginas", "Recortar a mano", Icons.Crop, "Marca con el ratón la parte que se queda", () => _ = CropByHandAsync(), "cortar márgenes"),
             Mine("Documento", "Buscar en varios PDF", Icons.Search, "Un texto en todos los PDF de una carpeta", () => _ = SearchFolderAsync(), "carpeta"),
             new("Convertir", "Varias acciones seguidas", Icons.Magic, "Unas cuantas herramientas sobre muchos ficheros de una vez", () => _ = RunBatchAsync(), "lote masivo automático acción asistente carpeta"),
+            new("Convertir", T("Carpeta vigilada"), Icons.Open, T("Lo que dejes en una carpeta se convierte, se reconoce o se comprime solo"), () => _ = WatchFormAsync(), "automático vigilar entrada solo hot folder"),
             new("Crear", "Escanear", Icons.Scan, "Desde el escáner, con el texto ya reconocido", () => _ = ScanAsync(), "escáner digitalizar alimentador wia papel"),
             Mine("Documento", "Enviar por correo", Icons.Letter, "Un mensaje nuevo con el PDF adjunto", () => _ = SendByMailAsync(), "email mandar outlook adjuntar"),
             .. (CalioPdf.App.Windows.VirtualPrinter.Available ? new ToolEntry[] { new("Crear", $"Impresora «{Brand.Name}»", Icons.Print, "Para abrir aquí lo que imprimas desde cualquier programa", () => _ = SetPrinterAsync(), "virtual imprimir a pdf controlador") } : []),
@@ -308,6 +309,39 @@ public sealed partial class MainWindow
             }
             case "scanform": if (arg.Length > 0) _scanner = new CalioPdf.App.Windows.PretendScanner(arg); _ = ScanAsync(); await Settle(700); return true;
             case "mail": await SendByMailAsync(); log($"  {_status.Text}"); return true;
+            case "prefs": _ = ShowPreferencesAsync(); await Settle(500); return true;
+            case "theme": Paleta.Set(Avalonia.Application.Current!, arg); await Settle(400); return true;
+            case "printsave":
+            {
+                // printsave no | <carpeta>|<nombre>|<junto>
+                string[] w = arg.Split('|');
+                _prefs.Printed = w.Length < 3 ? new() : new() { On = true, Folder = w[0], Name = w[1], Join = w[2] == "sí" };
+                return true;
+            }
+            case "watch":
+            {
+                // watch no | <carpeta>|<salida>|<herramienta o nada>|<también lo que hay>
+                string[] w = arg.Split('|');
+                if (w.Length < 4) await SetWatchAsync(false, "", "", "", [], false); else await SetWatchAsync(true, w[0], w[1], w[2], w[2].Length > 0 ? [new(w[2], [])] : [], w[3] == "sí");
+                log($"  {_status.Text}");
+                return true;
+            }
+            case "watchform": _ = WatchFormAsync(); await Settle(500); return true;
+            case "watched": log($"  {_watched.Count}: {string.Join(" / ", _watched.Select(x => x.What[8..] + " → " + x.Said.Replace("\n", ", ")))}{(_watchTrouble is null ? "" : " · NO SE PUEDE: " + _watchTrouble)} · {_status.Text}"); return true;
+            case "put": { string[] w = arg.Split('|'); Directory.CreateDirectory(Path.GetDirectoryName(w[1])!); File.Copy(w[0], w[1], true); return true; }
+            case "files":
+            {
+                // files <carpeta>|<lo que tiene que haber: «a.pdf 3, b.pdf 1», con sus páginas>
+                string[] w = arg.Split('|');
+                string there = !Directory.Exists(w[0]) ? "no está" : string.Join(", ", Directory.GetFiles(w[0]).Order(StringComparer.Ordinal).Select(f =>
+                {
+                    try { using var d = CalioPdf.Core.Rendering.PdfiumDocument.Open(File.ReadAllBytes(f)); return $"{Path.GetFileName(f)} {d.PageCount}"; }
+                    catch (Exception) { return Path.GetFileName(f); }
+                }));
+                log(there == w[1].Trim() ? $"  bien, en la carpeta: {there}" : $"  FALLO en la carpeta hay: {there}");
+                return true;
+            }
+            case "nofolder": if (Directory.Exists(arg)) Directory.Delete(arg, true); return true;
             case "printerform": _ = SetPrinterAsync(); await Settle(500); return true;
             case "tray": File.Copy(arg, CalioPdf.App.Windows.VirtualPrinter.Tray, true); WatchTray(); await Settle(2500); log($"  {_status.Text} · «{_session?.DisplayName}» · queda en la bandeja: {File.Exists(CalioPdf.App.Windows.VirtualPrinter.Tray)}"); return true;
             case "batchform": _ = RunBatchAsync(null, [new("comprimir", []), new("números", [])]); await Settle(800); return true;
@@ -341,7 +375,7 @@ public sealed partial class MainWindow
             case "loupe": SetLoupe(arg == "sí"); return true;
             case "searchfolder":
             {
-                // searchfolder <carpeta>|<texto>
+                // searchfolder <carpeta>|<texto>[|<csv en el que se guarda la lista>]
                 string[] w = arg.Split('|');
                 _prefs.SearchFolder = w[0];
                 _searchBox.Text = w[1];
@@ -349,6 +383,8 @@ public sealed partial class MainWindow
                 await Settle(300);
                 Dialogs.Current?.Ok.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 for (int i = 0; i < 150 && Dialogs.Current is { Ok.Content: "Parar" }; i++) await Settle(200);
+                foreach (FolderHit h in _folderHits.OrderBy(h => h.File, StringComparer.Ordinal).ThenBy(h => h.Page).Take(12)) log($"    {Path.GetFileName(h.File)} · {h.Page + 1} · {h.Count} · {h.Text}");
+                if (w.Length > 2) { File.WriteAllBytes(w[2], HitList(_folderHits)); log($"  lista: {File.ReadAllLines(w[2]).Length} filas · {File.ReadAllLines(w[2])[0]}"); }
                 return true;
             }
             case "erase": await StartErasingAsync(); return true;

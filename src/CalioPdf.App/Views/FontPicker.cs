@@ -104,7 +104,7 @@ internal sealed class FontPicker : Button
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         Padding = new Thickness(10, 5);
         MinHeight = 32;
-        Background = Brushes.White;
+        Background = Paleta.Field;
         BorderBrush = Paleta.TextMuted;
         BorderThickness = new Thickness(1);
         var arrow = Icons.Make(Icons.Down, 12);

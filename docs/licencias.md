@@ -12,6 +12,7 @@
 | Markdig | 1.8.0 | BSD-2-Clause (nuspec) | Crear PDF desde Markdown |
 | BitMiracle.LibTiff.NET | 2.4.660 | BSD-3-Clause (`license.txt` del repo) | Leer TIFF de varias páginas |
 | ZXing.Net | 0.16.11 | Apache-2.0 (nuspec) | Códigos QR y de barras |
+| MimeKitLite | 4.18.1 | MIT (nuspec) | Leer correos `.eml`. Los `.msg` los lee código nuestro (`Creation/OutlookMail.cs`), hecho con la norma pública de Microsoft (MS-CFB, MS-OXMSG, MS-OXRTFEX) |
 | Tesseract | 5.5.6 | Apache-2.0 | Reconocer texto. Compilado por nosotros en `caliopdf-ocr.dll` (`scripts/compilar-ocr.sh`) |
 | Leptonica | 1.87.0 | BSD-2-Clause (`leptonica-license.txt`) | Imágenes para el OCR, dentro de la misma DLL |
 | tessdata_fast (español, valenciano y catalán, e inglés; los demás idiomas se bajan al pedirlos) | 4.1.0 | Apache-2.0 | Modelos del OCR |

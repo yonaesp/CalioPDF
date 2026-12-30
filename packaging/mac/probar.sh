@@ -5,7 +5,9 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."; . packaging/marca.sh
 S=${1:?falta la carpeta de salida}; shift; mkdir -p "$S/app"; S=$(cd "$S" && pwd); P=$PWD/packaging/mac/pruebas; EXE="$PWD/dist/mac/$APPNAME.app/Contents/MacOS/$APPID"; F=0
 DATOS="${HOME:?}/Library/Application Support/${APPID:?}"
-find "$P" -type f ! -name '*.txt' -exec cp {} "$S/" \;
+mkdir -p "$S/varios"; find "$P" -type f ! -name '*.txt' -exec cp {} "$S/" \; -exec cp {} "$S/varios/" \;
+# Una foto como las de un iPhone.
+sips -s format heic "$P/cuadrantes.png" --out "$S/foto.heic" > /dev/null || echo "FALLO: no se ha podido hacer la foto HEIC"
 mkdir -p "$S/guia" "$S/firma/pki"; export CALIOPDF_FUENTES=$PWD
 # Un certificado de mentira para firmar, hecho aquí mismo. Con el openssl del propio Mac: lo que hace el de Homebrew no lo lee su llavero.
 /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=Persona de Prueba" -keyout "$S/firma/k.pem" -out "$S/firma/c.pem" 2> /dev/null

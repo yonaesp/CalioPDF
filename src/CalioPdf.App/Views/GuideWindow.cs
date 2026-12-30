@@ -127,8 +127,8 @@ public sealed partial class GuideWindow : Window
             string next = at + 1 == KeysChapter ? "Atajos de teclado" : _chapters[at + 1].Title;
             var go = new Button
             {
-                Background = Brushes.Transparent, Foreground = Paleta.AccentBrush, Padding = new Thickness(0, 6), Margin = new Thickness(0, 8, 0, 0),
-                Content = new Label { Text = $"Siguiente: {next} →", TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Paleta.AccentBrush }
+                Background = Brushes.Transparent, Foreground = Paleta.AccentInk, Padding = new Thickness(0, 6), Margin = new Thickness(0, 8, 0, 0),
+                Content = new Label { Text = $"Siguiente: {next} →", TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Paleta.AccentInk }
             };
             go.Click += (_, _) => Go(at + 1);
             _body.Children.Add(go);
@@ -153,7 +153,7 @@ public sealed partial class GuideWindow : Window
             var number = new Border
             {
                 Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = Paleta.AccentSoft, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top,
-                Child = new Label { Text = $"{i + 1}", FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Paleta.AccentBrush, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                Child = new Label { Text = $"{i + 1}", FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Paleta.AccentInk, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
             };
             DockPanel.SetDock(number, Dock.Left);
             Label step = Rich(chapter.Steps[i]);

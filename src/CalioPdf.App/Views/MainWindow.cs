@@ -82,15 +82,16 @@ public sealed partial class MainWindow : Window
         _pagesPanel = new PagesPanel { Margin = new Thickness(24), HorizontalAlignment = HorizontalAlignment.Stretch };
         _scroll = new ScrollViewer
         {
-            Content = _pagesPanel,
+            // Lo que se escribe sobre la página va en claro también con la ventana oscura: el papel es blanco, y el cursor tiene que verse.
+            Content = new ThemeVariantScope { RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light, Child = _pagesPanel },
             Background = Paleta.Workspace,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
-        _scroll.ScrollChanged += (_, _) => { ScheduleVisibleWork(); UpdatePageLabel(); PlaceTextBar(); NoteView(); };
+        _scroll.ScrollChanged += (_, _) => { ScheduleVisibleWork(); UpdatePageLabel(); PlaceTextBar(); NoteView(); Follow(fromMain: true); };
         _scroll.SizeChanged += (_, _) => { if (_fitWidth) ApplyZoom(FitZoom(), keepFit: true); ScheduleVisibleWork(); };
         // Al pasar la ventana a otro monitor cambian los píxeles por DIP.
-        ScalingChanged += (_, _) => { foreach (PageView page in _pages) page.SetScale(_zoom * PointsToDip, RenderScaling); ShowPicked(); ScheduleVisibleWork(); };
+        ScalingChanged += (_, _) => { foreach (PageView page in _pages) page.SetScale(_zoom * PointsToDip, RenderScaling); if (_second is { } other) other.Density = RenderScaling; ShowPicked(); ScheduleVisibleWork(); };
         _scroll.AddHandler(PointerWheelChangedEvent, OnWheel, RoutingStrategies.Tunnel);
         // Pellizcar en el panel táctil del Mac: cada aviso trae cuánto ha crecido desde el anterior.
         _scroll.AddHandler(PointerTouchPadGestureMagnifyEvent, (_, e) => { if (_session is null) return; e.Handled = true; ApplyZoom(_zoom * (1 + Math.Clamp(e.Delta.X, -0.5, 0.5))); });
@@ -102,6 +103,7 @@ public sealed partial class MainWindow : Window
         SetupOrganizer();
         var center = new Panel { Children = { _scroll, _organizer, _welcome, BuildSearchBar(), BuildTextBar(), BuildLoupe(), _fullScreenHint } };
         _scroll.Focusable = true;
+        _halves.Children.Add(center);
 
         _thumbs = new StackPanel { Spacing = 2, Margin = new Thickness(6) };
         _thumbScroll = new ScrollViewer { Content = _thumbs, Background = Paleta.ChromeAlt };
@@ -157,7 +159,7 @@ public sealed partial class MainWindow : Window
         root.Children.Add(Docked(statusBar, Dock.Bottom));
         root.Children.Add(Docked(_updateBar, Dock.Bottom));
         // «Todas las herramientas» tapa también los paneles de los lados.
-        root.Children.Add(new Panel { Children = { new DockPanel { Children = { Docked(_leftPanel, Dock.Left), Docked(right, Dock.Right), center } }, _toolsView } });
+        root.Children.Add(new Panel { Children = { new DockPanel { Children = { Docked(_leftPanel, Dock.Left), Docked(right, Dock.Right), _halves } }, _toolsView } });
         Content = root;
 
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
@@ -343,12 +345,13 @@ public sealed partial class MainWindow : Window
             _fitWidth = !again || tab!.FitWidth;
             _fitPage = _beforeFullScreen is not null || again && tab!.FitPage;
             double zoom = tab?.Zoom ?? 1;
-            if (tab is not null) tab.Visited = true;
+            double? start = tab?.StartAt;
+            if (tab is not null) (tab.Visited, tab.StartAt) = (true, null);
             Dispatcher.UIThread.Post(() =>
             {
                 if (_session != session) return;
                 ApplyZoom(_fitWidth ? FitZoom() : zoom, keepFit: _fitWidth);
-                Dispatcher.UIThread.Post(() => { _scroll.Offset = offset; ScheduleVisibleWork(); }, DispatcherPriority.Loaded);
+                Dispatcher.UIThread.Post(() => { if (start is { } at) GoToPage((int)at); else _scroll.Offset = offset; ScheduleVisibleWork(); }, DispatcherPriority.Loaded);
                 ScheduleThumbs();
             }, DispatcherPriority.Loaded);
         }
@@ -921,6 +924,7 @@ public sealed partial class MainWindow : Window
         bool ctrl = (e.Held() & KeyModifiers.Control) != 0;
         bool shift = (e.Held() & KeyModifiers.Shift) != 0;
         FrameKey(e.MainKey(), true);
+        if (SecondKey(e, ctrl)) { e.Handled = true; return; }
         if (_editorBox is not null && _editorBox.IsKeyboardFocusWithin)
         {
             if (e.Key == Key.Escape) { CloseEditor(); SetStatus("Edición cancelada."); e.Handled = true; }

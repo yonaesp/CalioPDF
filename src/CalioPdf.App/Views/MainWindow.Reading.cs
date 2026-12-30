@@ -38,6 +38,7 @@ public sealed partial class MainWindow
         if (PageView.Night == night) return;
         PageView.Night = night;
         foreach (PageView page in _pages) page.DropBitmap();
+        _second?.Render(all: true);
         ScheduleVisibleWork();
     }
 
@@ -132,11 +133,18 @@ public sealed partial class MainWindow
     /// <summary>Cada medio minuto, una copia de lo que tenga cambios sin guardar. Un documento con contraseña no se copia: la copia iría sin ella.</summary>
     private void StartRescue()
     {
-        if (!_testing) _ = OfferRescueAsync();
+        // Primero, lo que estaba abierto; después, si hubo un cierre inesperado, lo que quedó sin guardar.
+        if (!_testing) _ = StartAgainAsync();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        timer.Tick += async (_, _) => await SaveRescueAsync();
+        timer.Tick += async (_, _) => { RememberOpen(); await SaveRescueAsync(); };
         timer.Start();
         Closed += (_, _) => { foreach (var (file, _) in _rescued.Values) DropRescue(file); };
+    }
+
+    private async Task StartAgainAsync()
+    {
+        await ReopenAsync();
+        await OfferRescueAsync();
     }
 
     private async Task SaveRescueAsync()

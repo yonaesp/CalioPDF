@@ -1,0 +1,7 @@
+# Un correo guardado se abre como los demás documentos: convertido en PDF, con sus adjuntos dentro
+open /workspace/bench-out/varios/correo.eml
+wait 1500
+expect imágenes de internet
+nav
+realshot /workspace/bench-out/app/correo.png
+quit

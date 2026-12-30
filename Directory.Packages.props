@@ -21,6 +21,8 @@
     <PackageVersion Include="Markdig" Version="1.8.0" />
     <PackageVersion Include="BitMiracle.LibTiff.NET" Version="2.4.660" />
     <PackageVersion Include="ZXing.Net" Version="0.16.11" />
+    <!-- Leer correos (.eml). La edición sin cifrado, que no trae nada más. -->
+    <PackageVersion Include="MimeKitLite" Version="4.18.1" />
     <!-- Imprimir en Windows (PrintDocument). -->
     <PackageVersion Include="System.Drawing.Common" Version="10.0.16" />
   </ItemGroup>

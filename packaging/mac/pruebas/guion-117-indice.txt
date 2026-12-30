@@ -9,9 +9,9 @@ screenshot /workspace/bench-out/app/indice-portada.png
 gopage 2
 screenshot /workspace/bench-out/app/indice.png
 # Una fila del índice lleva a su página
-mouse 2 400,191
+mouse 2 400,168
 wait 600
-onpage 5
+onpage 4
 save /workspace/bench-out/app/juntos-2.pdf
 # Lo que se rechaza, y con lo que se abre el formulario
 runtool combinar|ficheros=/workspace/bench-out/recuadros.pdf

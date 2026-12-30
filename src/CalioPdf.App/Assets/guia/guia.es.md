@@ -96,6 +96,7 @@ De la foto de un papel a algo que se puede buscar, copiar o editar.
 1. **Herramientas › Reconocer texto (OCR)**. Trabaja en tu ordenador: el documento no se envía a ningún sitio.
 2. Si la hoja está torcida o gris, antes **Mejorar un escaneo**.
 3. **Archivo › Convertir** lo pasa a Word, Excel, PowerPoint o texto.
+> **Archivo › Abrir** pasa a PDF un Word, una foto del móvil o un correo guardado (.eml o .msg), con sus adjuntos dentro.
 > Las tablas salen en Excel con los importes como números, listos para sumar.
 
 # Hacerlo en muchos ficheros de una vez
@@ -104,7 +105,8 @@ Si lo haces todos los meses, que lo haga el programa.
 1. **Archivo › Varias acciones seguidas**.
 2. Elige los pasos: numerar, poner una marca de agua, comprimir…
 3. Añade los ficheros y ponle un nombre para repetirlo otro día.
-> **Edición › Buscar en varios PDF** ([[Ctrl+Mayús+F]]) busca un texto en toda una carpeta.
+> **Archivo › Carpeta vigilada**: lo que dejes en una carpeta sale convertido, reconocido o comprimido en otra, sin pedirlo.
+> **Edición › Buscar en varios PDF** ([[Ctrl+Mayús+F]]) busca un texto en toda una carpeta, y la lista se guarda para Excel. En el buscador, «?» vale por una letra y «*» por varias.
 > **Rellenar uno por fila** hace un documento por cada línea de una hoja de cálculo: cartas, diplomas, certificados.
 
 # Moverte deprisa
@@ -115,4 +117,7 @@ Lo pequeño que se usa cien veces al día.
 2. [[Z]] y arrastra: esa zona llena la ventana.
 3. Mantén [[Espacio]] y arrastra para moverte sin cambiar de herramienta.
 > [[G]] copia una zona como imagen, lista para pegar en un correo, o su texto, también si es un escaneo.
+> ¿Siempre los mismos documentos? En **Edición › Preferencias**, «Volver a abrir lo de la última vez» los pone al arrancar, por la página donde estabas.
+> **Ver › Dos documentos a la vez** pone otro PDF al lado y los mueve juntos; el eslabón los suelta. Un clic en el otro, y es ese el que editas.
+> ¿Prefieres la ventana oscura? **Edición › Preferencias**, «Aspecto de la ventana». El modo noche, en **Ver**, oscurece también la página.
 > En el menú **Ver** están las dos páginas, el modo noche, la lupa y leer en voz alta.

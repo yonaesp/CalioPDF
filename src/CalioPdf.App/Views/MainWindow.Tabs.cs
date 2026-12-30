@@ -22,6 +22,9 @@ public sealed partial class MainWindow
         public bool FitPage { get; set; }
         public Vector Offset { get; set; }
         public bool Visited { get; set; }
+        /// <summary>La página por la que se iba, y la página en la que se abre la primera vez, si no es la primera.</summary>
+        public int Page { get; set; }
+        public double? StartAt { get; set; }
         public bool Thumbs { get; set; } = session.PageCount > 1;
     }
 
@@ -79,18 +82,26 @@ public sealed partial class MainWindow
 
     private void ShowTab(DocTab? tab)
     {
+        DocTab? before = _tab;
+        double beforeAt = MainPosition, secondAt = _second?.Position ?? 0;
+        _following = true;
         if (_tab is { } old && _tabs.Contains(old))
+        {
+            old.Page = CurrentPage();
             (old.Zoom, old.FitWidth, old.FitPage, old.Offset, old.Thumbs) = (_zoom, _fitWidth, _fitPage, _scroll.Offset, _leftPanel.IsVisible || _tool == Tool.Organize && old.Session.PageCount > 1);
+        }
         if (_session is not null) _session.Changed -= OnSessionChanged;
         _tab = tab;
         SetSession(tab?.Session, tab);
         RefreshTabs();
+        SecondAfterTab(before, beforeAt, secondAt);
     }
 
     private void CloseTabNow(DocTab tab)
     {
         int at = _tabs.IndexOf(tab);
         _tabs.Remove(tab);
+        if (tab == _secondTab && tab != _tab) { DropSecond(); ArrangeHalves(); }
         if (_signedAccepted == tab.Session) _signedAccepted = null;
         if (tab == _tab) ShowTab(_tabs.Count == 0 ? null : _tabs[Math.Min(at, _tabs.Count - 1)]);
         else RefreshTabs();
@@ -101,6 +112,8 @@ public sealed partial class MainWindow
     {
         List<DocTab> all = [.. _tabs];
         _tabs.Clear();
+        DropSecond();
+        ArrangeHalves();
         ShowTab(null);
         foreach (DocTab tab in all) tab.Session.Dispose();
     }
@@ -164,10 +177,11 @@ public sealed partial class MainWindow
                 }
             };
             ToolTip.SetTip(item, tab.Session.FilePath ?? tab.Session.DisplayName);
+            if (!now) item.ContextMenu = new ContextMenu { Items = { Item(T("Ver al lado"), "", () => ShowSecond(own, own.StartAt ?? own.Page)) } };
             item.PointerPressed += (_, e) =>
             {
                 e.Handled = true;
-                if (e.GetCurrentPoint(item).Properties.IsMiddleButtonPressed) _ = CloseTabAsync(own); else _ = SwitchTabAsync(own);
+                if (e.GetCurrentPoint(item).Properties.IsMiddleButtonPressed) _ = CloseTabAsync(own); else if (e.GetCurrentPoint(item).Properties.IsRightButtonPressed) e.Handled = false; else _ = SwitchTabAsync(own);
             };
             _tabStrip.Children.Add(item);
             if (now) Dispatcher.UIThread.Post(item.BringIntoView, DispatcherPriority.Background);

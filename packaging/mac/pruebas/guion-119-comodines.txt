@@ -1,0 +1,14 @@
+# Buscar en varios PDF con comodines y sacar la lista a CSV; y lo mismo en el documento abierto
+open /workspace/bench-out/programa-otono.pdf
+searchfolder /workspace/bench-out/varios|cur?os
+key Escape
+searchfolder /workspace/bench-out/varios|taller*Alfar|/workspace/bench-out/app/encontrados.csv
+dialogshot /workspace/bench-out/app/comodines.png
+key Escape
+searchfolder /workspace/bench-out/varios|no existe esto
+key Escape
+find cur?os
+find ot*ño
+find ***
+find zz*zz
+quit

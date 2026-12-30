@@ -1,0 +1,21 @@
+# Volver a lo de la última vez: apagado no apunta nada; encendido, cada uno por su página y el que estaba delante, delante
+keeptabs
+opentab /workspace/bench-out/cuadrantes.pdf
+opentab /workspace/bench-out/app/juntos-2.pdf
+gopage 3
+reopen off
+opentab /workspace/bench-out/programa-otono.pdf
+reopen on
+reopen close
+# Uno que ya no está y otro que pide contraseña: se dice, sin preguntar nada
+reopen add /workspace/bench-out/app/no-existe.pdf
+reopen add /workspace/bench-out/app/con-clave.pdf
+reopen start
+nexttab
+nexttab
+onpage 3
+reopen close
+reopen start
+onpage 3
+reopen off
+quit

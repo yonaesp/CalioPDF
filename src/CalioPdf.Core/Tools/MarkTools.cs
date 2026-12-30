@@ -101,6 +101,7 @@ public static class MarkTools
     private static PdfImage Picture(string path, out double aspect)
     {
         if (path.Length == 0) throw new ToolError("falta elegir la imagen.");
+        path = Creation.PhonePhoto.Readable(path);
         using SKBitmap bitmap = SKBitmap.Decode(path, Info(path))
             ?? throw new ToolError("no se puede leer esa imagen.");
         aspect = (double)bitmap.Width / bitmap.Height;

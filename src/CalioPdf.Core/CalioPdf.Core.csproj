@@ -11,6 +11,7 @@
     <PackageReference Include="Markdig" />
     <PackageReference Include="BitMiracle.LibTiff.NET" />
     <PackageReference Include="ZXing.Net" />
+    <PackageReference Include="MimeKitLite" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" ExcludeAssets="native;build;buildTransitive" />
     <!-- Binarios nativos de PDFium (BSD-3/Apache-2.0; empaquetado MIT). Solo el del sistema de destino. -->
     <PackageReference Include="bblanchon.PDFium.Win32" Condition="'$(RuntimeIdentifier)' == '' Or $(RuntimeIdentifier.StartsWith('win'))" />

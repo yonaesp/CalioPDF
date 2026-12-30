@@ -15,7 +15,11 @@ public static partial class PageReader
         // Las entidades con nombre (&nbsp;, &eacute;) no son de XML: se cambian por su letra, menos las cinco que sí lo son.
         string text = Entity().Replace(Doctype().Replace(xhtml, ""), m => m.Groups[1].Value is "amp" or "lt" or "gt" or "quot" or "apos" ? m.Value : WebUtility.HtmlDecode(m.Value) is var c && c != m.Value ? c : "&amp;" + m.Groups[1].Value + ";");
         using var reader = XmlReader.Create(new StringReader(text), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, CheckCharacters = false });
-        XElement root = XDocument.Load(reader, LoadOptions.PreserveWhitespace).Root!;
+        return Read(XDocument.Load(reader, LoadOptions.PreserveWhitespace).Root!, width, load);
+    }
+
+    public static List<Block> Read(XElement root, double width, Func<string, byte[]?> load)
+    {
         var blocks = new List<Block>();
         Inside(root.Descendants().FirstOrDefault(e => Name(e) == "body") ?? root, blocks, width, 0, null, load);
         return blocks;

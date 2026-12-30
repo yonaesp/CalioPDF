@@ -18,12 +18,18 @@ public sealed class Preferences
 
     public Dictionary<OverlayKind, OverlaySpec> Defaults { get; set; } = [];
     public List<string> Recent { get; set; } = [];
+    /// <summary>Al abrir el programa, los documentos que se quedaron abiertos (<see cref="LeftOpen"/>).</summary>
+    public bool Reopen { get; set; }
+    public List<LeftOpen> LeftOpen { get; set; } = [];
     /// <summary>El último tamaño de cada cosa que se añade, en puntos. El de un sello, respecto a lo que pide su texto.</summary>
     public Dictionary<OverlayKind, double[]> Sizes { get; set; } = [];
     public List<SavedSignature> Signatures { get; set; } = [];
     /// <summary>Los sellos propios: un texto, o el nombre de una imagen de <see cref="StampsFolder"/>.</summary>
     public List<string> Stamps { get; set; } = [];
     public static string StampsFolder => Path.Combine(Folder, "sellos");
+    /// <summary>Lo que hace solo: guardar lo impreso y atender una carpeta.</summary>
+    public PrintSaving Printed { get; set; } = new();
+    public Watching Watched { get; set; } = new();
     public string? LastCertificateFile { get; set; }
     public List<string> FavoriteFonts { get; set; } = [];
     public List<string> RecentFonts { get; set; } = [];
@@ -37,6 +43,8 @@ public sealed class Preferences
     public bool FrameByDirection { get; set; }
     /// <summary>Elegir herramientas con una sola tecla: H, V, T…</summary>
     public bool SingleKeys { get; set; } = true;
+    /// <summary>«claro», «oscuro» o «sistema» (el que tenga el equipo).</summary>
+    public string Theme { get; set; } = "claro";
     public bool Night { get; set; }
     /// <summary>El panel derecho, abierto en las ventanas anchas.</summary>
     public bool ToolsPanel { get; set; } = true;

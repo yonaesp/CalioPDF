@@ -25,7 +25,7 @@ public sealed partial class MainWindow
 {
     // ───────────────────────── Manuscrita ─────────────────────────
 
-    private static readonly FilePickerFileType ImageFiles = new("Imágenes") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif"], MimeTypes = ["image/*"] };
+    private static readonly FilePickerFileType ImageFiles = new("Imágenes") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif", "*.heic", "*.heif"], MimeTypes = ["image/*"] };
 
     private async Task PlaceSignatureAsync(SavedSignature saved)
     {

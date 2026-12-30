@@ -52,8 +52,8 @@ public sealed partial class MainWindow
 
         PositionChanged += (_, _) => RememberNormalBounds();
         Resized += (_, _) => RememberNormalBounds();
-        Opened += (_, _) => { KeepInsideScreen(); StartRescue(); WatchTray(); _ = Task.Run(ForgetOldCopies); };
-        Closed += (_, _) => SavePlacement();
+        Opened += (_, _) => { KeepInsideScreen(); StartRescue(); WatchTray(); StartWatching(); _ = Task.Run(ForgetOldCopies); };
+        Closed += (_, _) => { SavePlacement(); RememberOpen(); };
     }
 
     /// <summary>El sitio guardado, encajado en la pantalla donde cae su centro (o null si esa pantalla ya no está).</summary>

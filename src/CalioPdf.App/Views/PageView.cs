@@ -277,9 +277,7 @@ public sealed class PageView : Canvas
 
     private static readonly IPen GridPen = new Pen(new SolidColorBrush(Color.Parse("#2E1473E6")), 1);
     private static readonly IPen GridStrongPen = new Pen(new SolidColorBrush(Color.Parse("#661473E6")), 1);
-    private static readonly IBrush RulerFill = new SolidColorBrush(Color.Parse("#E6F2F2F2"));
-    private static readonly IPen RulerPen = new Pen(new SolidColorBrush(Color.Parse("#777777")), 1);
-    private static readonly IBrush RulerText = new SolidColorBrush(Color.Parse("#444444"));
+    private static readonly IPen RulerPen = new Pen(Paleta.RulerLine, 1);
 
     /// <summary>Un cuadro por centímetro, y más marcado cada cinco.</summary>
     private void PaintGrid(DrawingContext context, Rect bounds)
@@ -297,15 +295,15 @@ public sealed class PageView : Canvas
         double mm = 72 / 25.4 * Scale;
         int step = mm >= 3 ? 1 : mm >= 1 ? 5 : 10;
         if (Math.Max(bounds.Width, bounds.Height) > 20_000 * mm) return;
-        context.DrawRectangle(RulerFill, null, new Rect(0, 0, bounds.Width, thick));
-        context.DrawRectangle(RulerFill, null, new Rect(0, thick, thick, Math.Max(0, bounds.Height - thick)));
+        context.DrawRectangle(Paleta.RulerFill, null, new Rect(0, 0, bounds.Width, thick));
+        context.DrawRectangle(Paleta.RulerFill, null, new Rect(0, thick, thick, Math.Max(0, bounds.Height - thick)));
         for (int i = step; i * mm < Math.Max(bounds.Width, bounds.Height); i += step)
         {
             double at = i * mm, tick = i % 10 == 0 ? 7 : i % 5 == 0 ? 5 : 3;
             if (at < bounds.Width) context.DrawLine(RulerPen, new Point(at, thick - tick), new Point(at, thick));
             if (at < bounds.Height && at > thick) context.DrawLine(RulerPen, new Point(thick - tick, at), new Point(thick, at));
             if (i % 10 != 0 || mm * 10 < 14 && i % 50 != 0) continue;
-            var number = new FormattedText((i / 10).ToString(), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 9, RulerText);
+            var number = new FormattedText((i / 10).ToString(), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 9, Paleta.RulerText);
             if (at < bounds.Width) context.DrawText(number, new Point(at + 2, 0));
             if (at < bounds.Height && at > thick) context.DrawText(number, new Point(1, at + 1));
         }

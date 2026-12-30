@@ -1,0 +1,22 @@
+# La ventana en oscuro: se cambia sin volver a abrir, y la página sigue siendo papel blanco
+theme oscuro
+realshot /workspace/bench-out/app/oscuro-0.png
+open /workspace/bench-out/varios/programa-otono.pdf
+theme oscuro
+realshot /workspace/bench-out/app/oscuro-1.png
+tool EditText
+mouse 1 90,176
+realshot /workspace/bench-out/app/oscuro-2.png
+key Escape
+prefs
+dialogshot /workspace/bench-out/app/oscuro-3.png
+dialogcancel
+theme oscuro
+tools
+realshot /workspace/bench-out/app/oscuro-4.png
+tools
+tool Organize
+realshot /workspace/bench-out/app/oscuro-6.png
+theme claro
+realshot /workspace/bench-out/app/oscuro-5.png
+quit

@@ -24,6 +24,9 @@ internal static class VirtualPrinter
         }
     }
 
+    /// <summary>Hay una bandeja que atender: la impresora está puesta, o es una prueba.</summary>
+    public static bool Attended => Installed || Environment.GetEnvironmentVariable("CALIOPDF_BANDEJA") is { Length: > 0 };
+
     /// <summary>Solo los módulos de Windows: el usuario tiene los suyos en Documentos, y aquí se va como administrador.</summary>
     private const string OnlyWindows = "$env:PSModulePath = \"$PSHOME\\Modules\"\n";
 

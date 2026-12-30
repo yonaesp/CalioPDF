@@ -1,0 +1,26 @@
+# Una carpeta atendida: lo que se deja sale hecho en la otra, una vez, sin tocar el original
+nofolder /tmp/vigilada
+put /workspace/bench-out/varios/programa-otono.pdf|/tmp/vigilada/entrada/viejo.pdf
+watch /tmp/vigilada/entrada|/tmp/vigilada/hecho|comprimir|no
+wait 5000
+files /tmp/vigilada/hecho|
+put /workspace/bench-out/varios/programa-otono.pdf|/tmp/vigilada/entrada/nuevo.pdf
+put /workspace/bench-out/varios/correo.eml|/tmp/vigilada/entrada/correo.eml
+put /workspace/bench-out/varios/con-clave.pdf|/tmp/vigilada/entrada/clave.pdf
+wait 9000
+watched
+files /tmp/vigilada/hecho|correo.pdf 1, nuevo.pdf 1
+# No se repite: ni al seguir mirando ni al volver a empezar
+watch /tmp/vigilada/entrada|/tmp/vigilada/hecho|comprimir|sí
+wait 6000
+files /tmp/vigilada/hecho|correo.pdf 1, nuevo.pdf 1
+files /tmp/vigilada/entrada|clave.pdf, correo.eml, nuevo.pdf 1, viejo.pdf 1
+watchform
+dialogshot /workspace/bench-out/app/vigilada-form.png
+dialogcancel
+# Si desaparece, se dice
+nofolder /tmp/vigilada/entrada
+wait 3000
+expect no se puede leer
+watch no
+quit

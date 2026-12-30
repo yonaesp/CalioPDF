@@ -12,6 +12,7 @@ public static partial class Reason
     public static string Of(Exception e)
     {
         while (e is AggregateException or TargetInvocationException && e.InnerException is { } inner) e = inner;
+        if (e is System.Runtime.InteropServices.COMException com) return Windows(com);
         if (IsOurs(e)) return e.Message;
         if (File(e) is { } file) return file;
         if (e is RegexMatchTimeoutException) return "lleva un texto demasiado enrevesado para analizarlo.";
@@ -24,6 +25,14 @@ public static partial class Reason
 
     /// <summary>La lanzó el código de la app, no una biblioteca. Los ensamblados empiezan por el nombre del programa: si se escribe aquí a mano y cambia, deja de pedirse la contraseña de los PDF (pasó en la 1.0.0).</summary>
     public static bool IsOurs(Exception e) => e is Tools.ToolError || e.Source is null || e.Source.StartsWith(Brand.Id, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Lo que contesta otro programa de Windows (la voz, Office…).</summary>
+    private static string Windows(System.Runtime.InteropServices.COMException e) => (uint)e.HResult switch
+    {
+        0x8004503A or 0x80045042 => T("este equipo no tiene por dónde sonar. Conecta unos altavoces o unos auriculares."),
+        0x80080005 or 0x800706BA or 0x800706BE or 0x80010108 or 0x80010001 => T("el programa de Windows que lo hace no responde. Ciérralo y prueba otra vez."),
+        _ => T($"el programa de Windows que lo hace ha fallado (código {(uint)e.HResult:X8})."),
+    };
 
     private static string? File(Exception e)
     {

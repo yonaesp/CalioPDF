@@ -49,6 +49,7 @@ public sealed partial class MainWindow
         if (!await CommitAllAsync()) return;
         string query = _searchBox.Text ?? "";
         if (_searchedFor != query || _searchedVersion != session.Version) await SearchAsync();
+        if (_wildSearch && _hits.Count > 0) { SetStatus(T("Con comodines se busca, pero no se reemplaza: escribe el texto entero."), Paleta.Bad); return; }
         if (_hits.Count == 0 || _hit < 0 || !await SignedChangeAcceptedAsync()) return;
         var options = new TextReplacer.Options(query, _replaceBox.Text ?? "", _wholeWord.IsChecked == true);
         TextReplacer.Only? only = null;

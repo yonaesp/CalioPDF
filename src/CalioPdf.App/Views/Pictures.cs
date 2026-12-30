@@ -15,6 +15,7 @@ public static class Pictures
     /// <summary>Abre una imagen ya derecha (los móviles guardan el giro aparte) y sin pasar de <paramref name="maxSide"/> px.</summary>
     public static SKBitmap Load(string path, int maxSide = 4000)
     {
+        path = CalioPdf.Core.Creation.PhonePhoto.Readable(path);
         using SKCodec codec = SKCodec.Create(path) ?? throw new InvalidDataException("no es una imagen que se pueda abrir.");
         // Un JPG enorme se puede abrir ya reducido, sin tenerlo entero en memoria.
         SKSizeI open = codec.Info.Size;
@@ -54,6 +55,7 @@ public static class Pictures
     /// <summary>La imagen para el PDF. Un JPG derecho entra tal cual, sin volver a comprimirlo.</summary>
     public static (PdfImage Image, double Aspect) ForPdf(string path)
     {
+        path = CalioPdf.Core.Creation.PhonePhoto.Readable(path);
         using (SKCodec? codec = SKCodec.Create(path))
             if (codec is { EncodedFormat: SKEncodedImageFormat.Jpeg, EncodedOrigin: SKEncodedOrigin.TopLeft })
                 try { return (PdfImage.FromJpeg(Core.Tools.JpegInfo.WithoutPrivate(File.ReadAllBytes(path))), codec.Info.Width / (double)codec.Info.Height); }

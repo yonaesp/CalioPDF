@@ -195,11 +195,11 @@ public sealed partial class MainWindow
 
     private static Control StartCard(string icon, string color, string name, string text, Action run)
     {
-        Color tone = Color.Parse(color);
+        var (tone, soft) = Paleta.Tone(color);
         var badge = new Border
         {
-            Width = 40, Height = 40, CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(tone, 0.12), HorizontalAlignment = HorizontalAlignment.Left,
-            Child = new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = Icons.Make(icon, 22, new SolidColorBrush(tone)) }
+            Width = 40, Height = 40, CornerRadius = new CornerRadius(10), Background = soft, HorizontalAlignment = HorizontalAlignment.Left,
+            Child = new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = Icons.Make(icon, 22, tone) }
         };
         var button = new Button
         {

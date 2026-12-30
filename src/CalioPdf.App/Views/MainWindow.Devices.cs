@@ -180,30 +180,48 @@ public sealed partial class MainWindow
     /// <summary>Recoge lo que se imprima en nuestra impresora: mientras la app está abierta y también al abrirla.</summary>
     private void WatchTray()
     {
-        if (_tray is not null || !VirtualPrinter.Available || !VirtualPrinter.Installed && Environment.GetEnvironmentVariable("CALIOPDF_BANDEJA") is not { Length: > 0 }) return;
-        _tray = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, async (_, _) =>
+        if (_tray is not null || !VirtualPrinter.Available || !VirtualPrinter.Attended) return;
+        bool taking = false;
+        // Tres veces por segundo: el siguiente que se imprima va al mismo fichero.
+        _tray = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, async (_, _) =>
         {
-            // Con un diálogo abierto o algo a medio escribir, lo impreso espera en la bandeja.
-            if (Busy || WritingOnPage || _filling is not null || _drag is not null || VirtualPrinter.Take() is not { } printed) return;
-            string? title = null;
-            try { title = InfoTools.Current(TextEditService.OpenDocument(printed)).GetValueOrDefault("título"); }
-            catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { }
-            string name = string.Concat((title ?? "").Split(Path.GetInvalidFileNameChars())).Trim();
-            await ShowNewAsync(DocumentSession.Unsaved(printed, (name.Length > 0 ? Path.GetFileNameWithoutExtension(name) : $"Impreso {DateTime.Now:dd-MM-yyyy HH.mm}") + ".pdf"));
-            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-            Activate();
-            SetStatus($"Recibido de la impresora «{Brand.Name}». Guárdalo con Ctrl+S.", Paleta.Good);
+            // Con un diálogo abierto o algo a medio escribir, lo impreso espera en la bandeja. Guardarlo solo no molesta.
+            bool Occupied() => Busy || WritingOnPage || _filling is not null || _drag is not null;
+            if (taking || !_prefs.Printed.On && Occupied() || VirtualPrinter.Take() is not { } printed) return;
+            taking = true;
+            try
+            {
+                string name = await Task.Run(() => TitleOf(printed));
+                if (await SavePrintedAsync(printed, name)) return;
+                while (Occupied()) await Task.Delay(300);
+                await ShowNewAsync(DocumentSession.Unsaved(printed, (name.Length > 0 ? name : $"Impreso {DateTime.Now:dd-MM-yyyy HH.mm}") + ".pdf"));
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+                if (!_prefs.Printed.On) SetStatus($"Recibido de la impresora «{Brand.Name}». Guárdalo con Ctrl+S.", Paleta.Good);
+            }
+            finally { taking = false; }
         });
         _tray.Start();
+    }
+
+    /// <summary>Cómo se llama lo impreso: «Microsoft Word - Carta.docx» → «Carta».</summary>
+    private static string TitleOf(byte[] printed)
+    {
+        try
+        {
+            string title = InfoTools.Current(TextEditService.OpenDocument(printed)).GetValueOrDefault("título") ?? "";
+            title = System.Text.RegularExpressions.Regex.Replace(title, @"^Microsoft (Word|Excel|PowerPoint) - ", "");
+            title = string.Concat(title.Split(Path.GetInvalidFileNameChars())).Trim();
+            return Path.GetExtension(title).Length is > 1 and < 7 ? Path.GetFileNameWithoutExtension(title) : title;
+        }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return ""; }
     }
 
     private async Task SetPrinterAsync()
     {
         bool there = VirtualPrinter.Installed;
-        string text = there
-            ? $"La impresora «{Brand.Name}» está puesta. Imprime en ella desde cualquier programa y el documento se abre aquí. ¿Quieres quitarla?"
-            : $"Pone en Windows una impresora llamada «{Brand.Name}». Al imprimir en ella desde cualquier programa, el documento se abre aquí como PDF. Si esta ventana está cerrada, lo encontrarás al abrirla.\n\nWindows pedirá permiso de administrador una vez.";
-        if (!await YesAsync($"Impresora «{Brand.Name}»", text, there ? "Quitarla" : "Ponerla", "Cancelar")) return;
+        if (VirtualPrinter.Attended && !await PrinterFormAsync()) return;
+        if (!there && !await YesAsync($"Impresora «{Brand.Name}»", $"Pone en Windows una impresora llamada «{Brand.Name}». Al imprimir en ella desde cualquier programa, el documento se abre aquí como PDF. Si esta ventana está cerrada, lo encontrarás al abrirla.\n\nWindows pedirá permiso de administrador una vez.", "Ponerla", "Cancelar")) return;
         if (!OperatingSystem.IsWindows()) return;
         SetStatus(there ? "Quitando la impresora…" : "Poniendo la impresora…");
         string? problem = await VirtualPrinter.ChangeAsync(!there);
