@@ -20,6 +20,8 @@
     <PublishReadyToRun>false</PublishReadyToRun>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
     <StripSymbols>true</StripSymbols>
+    <!-- Los nombres de las funciones en la pila: sin ellos no se sabe quién lanzó un error (Reason.Origin), y deja de pedirse la contraseña de un PDF. -->
+    <StackTraceSupport>true</StackTraceSupport>
   </PropertyGroup>
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <SelfContained>true</SelfContained>

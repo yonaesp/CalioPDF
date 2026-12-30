@@ -3,8 +3,14 @@ using System.Diagnostics;
 
 namespace CalioPdf.App.Windows;
 
+/// <summary>Un documento que llega de la impresora.</summary>
+/// <param name="Data">Nada, si no hay manera de recogerlo.</param>
+/// <param name="Finish">Lo quita de la cola de Windows. Se llama cuando ya está guardado o a la vista: si algo falla antes, sigue ahí.</param>
+internal sealed record Printed(byte[]? Data, string Document, Action Finish);
+
 /// <summary>Nuestra impresora: lo que se imprima en ella desde cualquier programa se abre aquí. Usa el controlador «Microsoft Print to PDF»
-/// que ya trae Windows, con un puerto que escribe siempre en el mismo fichero; la app lo recoge de ahí.</summary>
+/// que ya trae Windows, con un puerto que escribe siempre en el mismo fichero; la app lo recoge de ahí. Dos seguidos se pisan en ese fichero: por eso la cola
+/// conserva lo impreso, y los que se hayan pisado se vuelven a imprimir de uno en uno.</summary>
 internal static class VirtualPrinter
 {
     public const string Name = Brand.Name;
@@ -21,6 +27,17 @@ internal static class VirtualPrinter
             if (!OperatingSystem.IsWindows()) return false;
             using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Control\Print\Printers\{Name}");
             return key is not null;
+        }
+    }
+
+    /// <summary>La cola conserva lo impreso hasta que la app lo recoge. Las que puso la 1.1.0 y anteriores, no.</summary>
+    public static bool KeepsJobs
+    {
+        get
+        {
+            if (!OperatingSystem.IsWindows()) return false;
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Control\Print\Printers\{Name}");
+            return key?.GetValue("Attributes") is int attributes && (attributes & 0x100) != 0;
         }
     }
 
@@ -52,11 +69,13 @@ internal static class VirtualPrinter
           }
           if (-not (Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port }
           if (-not (Get-Printer -Name '{{Name}}' -ErrorAction SilentlyContinue)) { Add-Printer -Name '{{Name}}' -DriverName $driver -PortName $port }
+          Set-Printer -Name '{{Name}}' -KeepPrintedJobs $true
           exit 0
         } catch { [Console]::Error.WriteLine($_.ToString()); exit 3 }
         """;
 
     private static string RemoveScript => OnlyWindows + $$"""
+        Get-PrintJob -PrinterName '{{Name}}' -ErrorAction SilentlyContinue | Remove-PrintJob -ErrorAction SilentlyContinue
         Remove-Printer -Name '{{Name}}' -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 500
         Remove-PrinterPort -Name '{{Path.Combine(Folder, "impreso.pdf")}}' -ErrorAction SilentlyContinue
@@ -101,8 +120,65 @@ internal static class VirtualPrinter
         catch (Exception e) when (e is Win32Exception or IOException) { return 3; }
     }
 
+    // Al abrir la app se mira la cola aunque la bandeja esté vacía: pudo quedar algo de la vez anterior.
+    private static bool _more = true;
+    private static readonly HashSet<string> Left = [];
+    private static readonly Dictionary<string, int> Tries = [];
+
+    /// <summary>Puede haber algo que recoger. Es barato: se pregunta tres veces por segundo.</summary>
+    public static bool Waiting => _more || File.Exists(Tray);
+
+    /// <summary>Lo siguiente que se haya impreso, o nada si no hay o la cola está trabajando.</summary>
+    public static async Task<Printed?> NextAsync()
+    {
+        if (!KeepsJobs || PrintQueue.Jobs(Name) is not { } jobs)
+        {
+            _more = false;
+            return Take() is { } only ? new(only, "", () => { }) : null;
+        }
+        List<PrintJob> mine = [.. jobs.Where(j => (j.Done || j.Stuck) && !Left.Contains(j.Key) && string.Equals(j.Owner, Environment.UserName, StringComparison.OrdinalIgnoreCase))];
+        bool busy = jobs.Any(j => j.Busy);
+        _more = busy || mine.Count > 0;
+        if (busy) return null;
+        if (mine.Count == 0) return Take() is { } loose ? new(loose, "", () => { }) : null;
+
+        PrintJob job = mine[0];
+        HashSet<string> known = [.. jobs.Select(j => j.Key)];
+        // Con uno solo, lo de la bandeja es suyo. Con más, no se sabe de cuál es: se vuelve a imprimir el primero.
+        byte[]? data = job.Done && jobs.Count(j => j.Done) == 1 ? Take() : null;
+        data ??= await AgainAsync(job);
+        if (data is null)
+        {
+            if ((Tries[job.Key] = Tries.GetValueOrDefault(job.Key) + 1) < 3) return null;
+            Left.Add(job.Key);
+            CrashLog.Write(new InvalidOperationException($"Impresora: un trabajo no se deja recoger (estado {job.Status:X})"));
+            return new(null, job.Document, () => { });
+        }
+        // Si entretanto se ha impreso otro, lo recogido podría ser suyo. Los dos siguen en la cola: a la siguiente.
+        if (PrintQueue.Jobs(Name) is not { } now || now.Any(j => j.Busy || !known.Contains(j.Key))) return null;
+        return new(data, job.Document, () => { if (!PrintQueue.Remove(Name, job.Id)) Left.Add(job.Key); });
+    }
+
+    private static async Task<byte[]?> AgainAsync(PrintJob job)
+    {
+        try { File.Delete(Tray); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        if (!PrintQueue.Restart(Name, job.Id)) return null;
+        var clock = Stopwatch.StartNew();
+        TimeSpan stuck = default;
+        while (clock.Elapsed.TotalMinutes < 10)
+        {
+            await Task.Delay(150);
+            if (Take() is { } data) return data;
+            if (PrintQueue.Jobs(Name)?.Find(j => j.Key == job.Key) is not { } now) return null;
+            // Acabado o parado, y sin fichero en 15 segundos: no va a llegar.
+            if (now.Busy) stuck = clock.Elapsed; else if ((clock.Elapsed - stuck).TotalSeconds > 15) return null;
+        }
+        return null;
+    }
+
     /// <summary>Si hay algo impreso y ya está entero, lo saca de la bandeja.</summary>
-    public static byte[]? Take()
+    private static byte[]? Take()
     {
         string tray = Tray;
         try

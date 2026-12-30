@@ -39,8 +39,11 @@ public sealed class App : Application
         Resources["ButtonBackgroundDisabled"] = Brushes.Transparent;
         Resources["ToggleButtonBackgroundDisabled"] = Brushes.Transparent;
         Resources["ButtonForegroundDisabled"] = Paleta.TextOff;
-        // El texto de ayuda de un campo vacío: el de Avalonia, en oscuro, casi no se lee.
-        foreach (string state in new[] { "", "PointerOver", "Focused" }) Resources[$"TextControlPlaceholderForeground{state}"] = Paleta.Hint;
+        // El texto de ayuda de un campo vacío: el de Avalonia, en oscuro, casi no se lee. Con «:empty», porque sin un estado la plantilla manda más que el estilo.
+        var hint = new Style(x => x.OfType<Avalonia.Controls.TextBox>().Class(":empty").Template().OfType<Avalonia.Controls.TextBlock>().Name("PART_Placeholder"));
+        hint.Setters.Add(new Setter(Avalonia.Visual.OpacityProperty, 1.0));
+        hint.Setters.Add(new Setter(Avalonia.Controls.TextBlock.ForegroundProperty, Paleta.Hint));
+        Styles.Add(hint);
     }
 
     private void AddHover(string kind, IBrush background, IBrush? border)

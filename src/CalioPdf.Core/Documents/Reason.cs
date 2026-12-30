@@ -16,7 +16,7 @@ public static partial class Reason
         if (IsOurs(e)) return e.Message;
         if (File(e) is { } file) return file;
         if (e is RegexMatchTimeoutException) return "lleva un texto demasiado enrevesado para analizarlo.";
-        if (e.Source!.StartsWith("KillerPdf", StringComparison.Ordinal)) return Engine(e.Message);
+        if (Origin(e)!.StartsWith("KillerPdf", StringComparison.Ordinal)) return Engine(e.Message);
         return e is OutOfMemoryException ? "no queda memoria suficiente." : $"ha fallado algo por dentro (detalle: {Detail(e.Message)}).";
     }
 
@@ -24,7 +24,15 @@ public static partial class Reason
     public static string Sentence(Exception e) => Of(e) is { Length: > 0 } text ? char.ToUpper(text[0]) + text[1..] : "";
 
     /// <summary>La lanzó el código de la app, no una biblioteca. Los ensamblados empiezan por el nombre del programa: si se escribe aquí a mano y cambia, deja de pedirse la contraseña de los PDF (pasó en la 1.0.0).</summary>
-    public static bool IsOurs(Exception e) => e is Tools.ToolError || e.Source is null || e.Source.StartsWith(Brand.Id, StringComparison.OrdinalIgnoreCase);
+    public static bool IsOurs(Exception e) => e is Tools.ToolError || Origin(e) is not { } origin || origin.StartsWith(Brand.Id, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Qué ensamblado lo lanzó. Compilada a código máquina, .NET no lo sabe y contesta «&lt;unknown&gt;»: entonces, la función donde saltó, que es el primer renglón de la pila y empieza igual.</summary>
+    private static string? Origin(Exception e)
+    {
+        if (e.Source is not { } source || !source.StartsWith('<')) return e.Source;
+        string first = (e.StackTrace ?? "").TrimStart().Split('\n')[0];
+        return first[(first.IndexOf(' ') + 1)..];
+    }
 
     /// <summary>Lo que contesta otro programa de Windows (la voz, Office…).</summary>
     private static string Windows(System.Runtime.InteropServices.COMException e) => (uint)e.HResult switch

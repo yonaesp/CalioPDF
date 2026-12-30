@@ -310,12 +310,33 @@ public sealed partial class MainWindow
             case "scanform": if (arg.Length > 0) _scanner = new CalioPdf.App.Windows.PretendScanner(arg); _ = ScanAsync(); await Settle(700); return true;
             case "mail": await SendByMailAsync(); log($"  {_status.Text}"); return true;
             case "prefs": _ = ShowPreferencesAsync(); await Settle(500); return true;
+            case "systemphoto":
+            {
+                // systemphoto <imagen>: la abre el lector de fotos del sistema, el de las HEIC, y tiene que dar los mismos píxeles que el nuestro.
+                byte[] data = File.ReadAllBytes(arg);
+                try
+                {
+                    using SkiaSharp.SKBitmap theirs = Core.Creation.PhonePhoto.Read(data), ours = SkiaSharp.SKBitmap.Decode(data);
+                    int worst = 0;
+                    for (int y = 0; y < Math.Min(ours.Height, theirs.Height); y += 3)
+                        for (int x = 0; x < Math.Min(ours.Width, theirs.Width); x += 3)
+                        {
+                            SkiaSharp.SKColor a = ours.GetPixel(x, y), b = theirs.GetPixel(x, y);
+                            worst = Math.Max(worst, Math.Max(Math.Abs(a.Red - b.Red), Math.Max(Math.Abs(a.Green - b.Green), Math.Abs(a.Blue - b.Blue))));
+                        }
+                    bool same = ours.Width == theirs.Width && ours.Height == theirs.Height && worst < 12;
+                    log($"  {(same ? "bien" : "FALLO")}, el lector del sistema: {theirs.Width}×{theirs.Height}, el nuestro {ours.Width}×{ours.Height}, diferencia máxima {worst}");
+                }
+                catch (NotSupportedException e) { log($"  {(OperatingSystem.IsLinux() ? "bien" : "FALLO")}, sin lector del sistema: {e.Message}"); }
+                return true;
+            }
             case "theme": Paleta.Set(Avalonia.Application.Current!, arg); await Settle(400); return true;
             case "printsave":
             {
                 // printsave no | <carpeta>|<nombre>|<junto>
                 string[] w = arg.Split('|');
                 _prefs.Printed = w.Length < 3 ? new() : new() { On = true, Folder = w[0], Name = w[1], Join = w[2] == "sí" };
+                WatchTray();
                 return true;
             }
             case "watch":

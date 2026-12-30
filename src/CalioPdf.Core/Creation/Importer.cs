@@ -101,7 +101,8 @@ public static class Importer
             cancel.ThrowIfCancellationRequested();
             progress?.Invoke($"Leyendo {i + 1} de {paths.Count}…");
             try { images.AddRange(PictureReader.Read(File.ReadAllBytes(paths[i]))); }
-            catch (NotSupportedException ex) { throw new NotSupportedException($"«{Path.GetFileName(paths[i])}»: {ex.Message}"); }
+            // Si es una sola, quien avisa ya dice cuál.
+            catch (NotSupportedException ex) when (paths.Count > 1) { throw new NotSupportedException($"«{Path.GetFileName(paths[i])}»: {ex.Message}"); }
         }
         return Pictures(images, options);
     }
