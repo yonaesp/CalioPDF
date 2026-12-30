@@ -21,7 +21,7 @@ public static class CreateTools
             Fields =
             [
                 new("ficheros", "Ficheros, en su orden", FieldKind.Files) { Extensions = ["pdf", .. Importer.Extensions.Select(e => e[1..])] },
-                Paper(), Turn(),
+                Paper(), Turn(), .. JoinTools.Front,
             ],
         },
         new("crear-desde-imágenes", Group, "Crear desde imágenes", "Image", "Una página por imagen: JPG, PNG, WebP, TIFF…", i =>
@@ -92,7 +92,8 @@ public static class CreateTools
     {
         string[] files = i.Paths("ficheros");
         if (files.Length == 0) throw new ToolError("falta elegir los ficheros.");
-        var parts = new List<byte[]>();
+        var parts = new List<(string Name, byte[] Bytes)>();
+        string Name(string file) => Path.GetFileNameWithoutExtension(file);
         var notes = new List<string>();
         for (int n = 0; n < files.Length; n++)
         {
@@ -100,14 +101,14 @@ public static class CreateTools
             i.Cancel.ThrowIfCancellationRequested();
             try
             {
-                if (Path.GetExtension(files[n]).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) { parts.Add(Documents.DocumentSession.Readable(File.ReadAllBytes(files[n]))); continue; }
+                if (Path.GetExtension(files[n]).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) { parts.Add((Name(files[n]), Documents.DocumentSession.Readable(File.ReadAllBytes(files[n])))); continue; }
                 (byte[] made, string? note) = Guard(() => Importer.ToPdf(files[n], i.Fonts, Options(i), i.Cancel));
-                parts.Add(made);
+                parts.Add((Name(files[n]), made));
                 if (note is not null && !notes.Contains(note)) notes.Add(note);
             }
             catch (ToolError ex) when (files.Length > 1) { throw new ToolError($"«{Path.GetFileName(files[n])}»: {ex.Message}"); }
         }
-        byte[] all = parts.Count == 1 ? parts[0] : PageOperations.Combine(parts);
+        byte[] all = JoinTools.Together(parts, i);
         return new ToolResult(all, string.Join(" ", ["PDF creado.", .. notes])) { Title = files.Length == 1 ? Path.GetFileNameWithoutExtension(files[0]) : "Documento" };
     }
 

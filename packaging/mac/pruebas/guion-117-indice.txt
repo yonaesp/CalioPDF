@@ -1,0 +1,21 @@
+# Combinar con portada, índice que se pulsa y marcadores. Primero, uno con los nombres; después, ese mismo dentro de otro: sus marcadores cuelgan de su nombre.
+runtool combinar|ficheros=/workspace/bench-out/programa-otono.pdf*/workspace/bench-out/escaneo.pdf
+nav
+save /workspace/bench-out/app/juntos-1.pdf
+runtool combinar|ficheros=/workspace/bench-out/app/juntos-1.pdf*/workspace/bench-out/recuadros.pdf|índice=sí|portada=sí|título=Actividades del otoño ñ €|debajo=Diciembre de 2026
+nav
+fitpage
+screenshot /workspace/bench-out/app/indice-portada.png
+gopage 2
+screenshot /workspace/bench-out/app/indice.png
+# Una fila del índice lleva a su página
+mouse 2 400,191
+wait 600
+onpage 5
+save /workspace/bench-out/app/juntos-2.pdf
+# Lo que se rechaza, y con lo que se abre el formulario
+runtool combinar|ficheros=/workspace/bench-out/recuadros.pdf
+runtool combinar|ficheros=/workspace/bench-out/recuadros.pdf*/workspace/bench-out/escaneo.pdf|portada=sí
+form combinar|ficheros=/workspace/bench-out/programa-otono.pdf*/workspace/bench-out/escaneo.pdf|portada=sí|índice=sí
+dialogshot /workspace/bench-out/app/indice-formulario.png
+quit

@@ -3,6 +3,7 @@ using CalioPdf.Core.Editing;
 using CalioPdf.Core.Fonts;
 using CalioPdf.Core.Overlay;
 using KillerPdf.Engine.Authoring;
+using KillerPdf.Engine.Documents;
 using KillerPdf.Engine.Fonts;
 
 namespace CalioPdf.Core.Creation;
@@ -56,6 +57,10 @@ public sealed class Composer(FontResolver fonts, Sheet sheet)
     private readonly Node _root = new(PdfStructureType.Document);
     private Node? _list;
     private int _nested;
+
+    private readonly List<(int Page, PdfContentBounds Zone, int GoTo)> _jumps = [];
+    /// <summary>Dónde han quedado las filas con <see cref="GridRow.GoTo"/>, tras componer.</summary>
+    public IReadOnlyList<(int Page, PdfContentBounds Zone, int GoTo)> Jumps => _jumps;
 
     public double Body => sheet.Width - sheet.Left - sheet.Right;
 
@@ -404,6 +409,7 @@ public sealed class Composer(FontResolver fonts, Sheet sheet)
                 bool end = last && k == parts.Count - 1;
                 slices.Add(new Slice(tall, first && k == 0 ? g.Before : 0, end ? g.After : 0, head, (ink, left, y) =>
                 {
+                    if (row.GoTo is { } to) _jumps.Add((ink.Page, new(left, y - tall, left + width, y), to));
                     foreach (var c in part)
                         if ((c.Cell.Fill ?? row.Fill) is { } fill) Fill(ink.On(null), fill).Rectangle(left + c.X, y - tall, c.W, tall).Fill();
                     if (g.Lines is { } color)

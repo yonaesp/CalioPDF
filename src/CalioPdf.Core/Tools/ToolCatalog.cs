@@ -10,7 +10,7 @@ public static partial class ToolCatalog
 
     private static List<DocumentTool> Gather()
     {
-        List<DocumentTool> all = [.. ProtectTools.All(), .. CreateTools.All(), .. TemplateTools.All(), .. CodeTools.All(), .. OcrTools.All(), .. CompareTools.All(), .. AccessTools.All(), .. AnalyzeTools.All(), .. ArchiveTools.All(), .. ConvertTools.All(), .. PageTools.All(), .. MarkTools.All(), .. FormTools.All(), .. InfoTools.All()];
+        List<DocumentTool> all = [.. ProtectTools.All(), .. CreateTools.All(), .. JoinTools.All(), .. TemplateTools.All(), .. CodeTools.All(), .. OcrTools.All(), .. CompareTools.All(), .. AccessTools.All(), .. AnalyzeTools.All(), .. ArchiveTools.All(), .. ConvertTools.All(), .. PageTools.All(), .. MarkTools.All(), .. FormTools.All(), .. InfoTools.All()];
         AddMore(all);
         return all;
     }

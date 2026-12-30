@@ -62,7 +62,6 @@ public sealed partial class MainWindow
             Mine("Firmar", "Firmar con certificado", Icons.Certificate, "FNMT, DNIe u otro: con valor legal", () => _ = SignWithCertificateAsync(), "digital electrónica fnmt dnie pades"),
             Mine("Firmar", "Comprobar las firmas", Icons.Info, "Quién firmó y si se ha cambiado algo después", () => _ = CheckSignaturesAsync(), "validar verificar"),
             Mine("Páginas", "Organizar páginas", Icons.Pages, "Mover, girar, borrar, insertar y extraer", () => SetTool(Tool.Organize), "ordenar rotar eliminar"),
-            new("Páginas", "Combinar archivos", Icons.Combine, "Varios PDF en uno", () => _ = CombineFilesAsync(), "juntar unir fusionar"),
             Mine("Proteger", "Tachar zonas", Icons.Redact, "Marca lo que sobra y se borra de verdad", () => _ = RedactZonesAsync(), "censurar ocultar redactar negro dni"),
             Mine("Páginas", "Recortar a mano", Icons.Crop, "Marca con el ratón la parte que se queda", () => _ = CropByHandAsync(), "cortar márgenes"),
             Mine("Documento", "Buscar en varios PDF", Icons.Search, "Un texto en todos los PDF de una carpeta", () => _ = SearchFolderAsync(), "carpeta"),

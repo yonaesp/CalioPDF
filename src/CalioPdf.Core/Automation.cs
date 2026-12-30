@@ -59,7 +59,8 @@ public sealed unsafe class Automation : IDisposable
         return new Automation(made, null);
     }
 
-    public object? Get(string name, params object[] args) => Invoke(name, PropertyGet, args);
+    /// <summary>Una propiedad o una función que solo devuelve algo: como en VBScript, sin tener que saber cuál de las dos es.</summary>
+    public object? Get(string name, params object[] args) => Invoke(name, PropertyGet | Method, args);
     public Automation Child(string name, params object[] args) => Get(name, args) as Automation ?? throw new COMException($"{name} no devuelve un objeto");
     public void Set(string name, object value) => Invoke(name, value is Automation ? PropertyPutRef : PropertyPut, [value]);
     public object? Call(string name, params object[] args) => Invoke(name, Method, args);

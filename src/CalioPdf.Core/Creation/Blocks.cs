@@ -55,7 +55,12 @@ public sealed record Grid(IReadOnlyList<GridRow> Rows) : Block
     public double Pad { get; init; } = 4;
 }
 
-public sealed record GridRow(IReadOnlyList<GridCell> Cells) { public string? Fill { get; init; } }
+public sealed record GridRow(IReadOnlyList<GridCell> Cells)
+{
+    public string? Fill { get; init; }
+    /// <summary>La página (desde 0) a la que lleva la fila entera: queda apuntada en <see cref="Composer.Jumps"/>, porque es de otro documento.</summary>
+    public int? GoTo { get; init; }
+}
 
 public sealed record GridCell(IReadOnlyList<Block> Blocks)
 {

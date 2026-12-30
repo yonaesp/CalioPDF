@@ -86,7 +86,7 @@ Selecciona un texto con el ratón y sale una barra al lado con lo que se suele h
 Las páginas, como cartas sobre la mesa.
 1. **Organizar páginas**: arrástralas para cambiar el orden.
 2. Gira, borra, duplica o extrae las que elijas.
-3. **Archivo › Combinar archivos** junta varios PDF en uno.
+3. **Archivo › Combinar archivos** junta varios PDF en uno, en el orden que quieras. Puede poner delante una portada y un índice: al pulsar un título, vas a su página.
 > También puedes arrastrar un PDF desde el Explorador y soltarlo entre dos páginas.
 > [[Ctrl+Mayús+D]] borra la página que estás viendo; [[Ctrl+Mayús+T]] pone una en blanco detrás.
 
