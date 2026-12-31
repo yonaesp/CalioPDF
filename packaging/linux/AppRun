@@ -1,8 +1,9 @@
 #!/bin/sh
 # Lo que se ejecuta al abrir el AppImage.
 AQUI=$(dirname "$(readlink -f "$0")")
-# Las fechas y las cifras de cada idioma salen de ICU, que casi todos los escritorios traen. Sin él, .NET no arranca: se abre con las de fábrica.
-if [ -z "${DOTNET_SYSTEM_GLOBALIZATION_INVARIANT:-}" ] && ! { ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null; } | grep -q 'libicuuc\.so' && ! ls /usr/lib*/libicuuc.so.* /usr/lib/*/libicuuc.so.* >/dev/null 2>&1; then
+# Las fechas y las cifras de cada idioma salen de ICU, que casi todos los escritorios traen. Sin él, .NET no arranca: se abre con las de fábrica. Hacen falta las dos bibliotecas.
+esta() { { ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null; } | grep -q "$1\.so" || ls /usr/lib*/$1.so.* /usr/lib/*/$1.so.* 2>/dev/null | grep -q .; }
+if [ -z "${DOTNET_SYSTEM_GLOBALIZATION_INVARIANT:-}" ] && ! { esta libicuuc && esta libicui18n; }; then
   export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=false
 fi
 exec "$AQUI/usr/lib/@@ORDEN@@/@@PROGRAMA@@" "$@"

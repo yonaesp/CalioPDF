@@ -18,6 +18,9 @@ internal static partial class LinuxServices
     /// <summary>El programa, con su ruta entera. Solo se mira en carpetas absolutas del PATH: una relativa podría ser la del PDF.</summary>
     public static string? Find(params string[] names) => names.SelectMany(name => (Environment.GetEnvironmentVariable("PATH") ?? "/usr/bin:/bin").Split(':').Where(d => d.StartsWith('/')).Select(d => Path.Combine(d, name))).FirstOrDefault(File.Exists);
 
+    /// <summary>El idioma del equipo cuando .NET no lo sabe, porque falta ICU: el de las variables de siempre («es_ES.UTF-8»).</summary>
+    public static string Language() => new[] { "LC_ALL", "LC_MESSAGES", "LANG" }.Select(Environment.GetEnvironmentVariable).FirstOrDefault(v => !string.IsNullOrEmpty(v))?.Split('.', '@')[0] ?? "";
+
     /// <summary>Lo que contesta, en inglés para poder leerlo. Código −1: no está, no arranca o tarda demasiado.</summary>
     private static (int Code, string Said, string Complaint) Ask(string? program, IEnumerable<string> args, int seconds = 20, CancellationToken cancel = default)
     {
@@ -75,10 +78,11 @@ internal static partial class LinuxServices
         bool shared = program.EndsWith("spd-say", StringComparison.Ordinal);
         string language = Texts.Language == "pt" && !shared ? "pt-br" : Texts.Language;
         string[] args = shared ? ["-w", "-l", language, "-r", $"{Math.Clamp(rate * 8, -100, 100)}", "--", text] : ["-v", language, "-s", $"{Math.Clamp(165 + rate * 12, 80, 320)}", "--", text];
-        int code = Ask(program, args, 180, cancel).Code;
+        // spd-say espera a que se acabe de oír: sin sonido en el equipo, para siempre. La voz más lenta dice unas seis letras por segundo.
+        int code = Ask(program, args, 15 + text.Length / 4, cancel).Code;
         // Al cortar el programa, quien habla de verdad sigue con la frase.
-        if (cancel.IsCancellationRequested) { if (shared) Ask(program, ["-C"], 3); }
-        else if (code != 0) throw new NotSupportedException(T("la voz del sistema no responde."));
+        if (shared && code != 0) Ask(program, ["-C"], 3);
+        if (code != 0 && !cancel.IsCancellationRequested) throw new NotSupportedException(T("la voz del sistema no responde."));
     }
 
     // ───────────────────────── Imprimir ─────────────────────────

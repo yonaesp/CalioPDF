@@ -64,19 +64,33 @@ jobs:
           path: hecho
       - name: Instalar el .deb, y lo que se usa para probar
         run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/90tope > /dev/null
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./hecho/*.deb
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb xdotool imagemagick poppler-utils cups printer-driver-cups-pdf sane-utils speech-dispatcher espeak-ng libheif-examples fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea libfuse2t64
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb xdotool imagemagick poppler-utils cups printer-driver-cups-pdf sane-utils speech-dispatcher espeak-ng libheif-examples fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea libfuse2t64 pulseaudio pulseaudio-utils
           grep -qx test /etc/sane.d/dll.conf || echo test | sudo tee -a /etc/sane.d/dll.conf > /dev/null
           sudo systemctl start cups; for i in $(seq 20); do lpstat -e | grep -q . && break; sleep 1; done; lpstat -e
           sudo lpadmin -d "$(lpstat -e | head -1)"
-          # Sin tarjeta de sonido: la voz suena en ninguna parte.
-          printf 'pcm.!default { type null }\nctl.!default { type null }\n' > ~/.asoundrc
+          # Sin tarjeta de sonido, una de mentira: lo que suena se graba.
+          pulseaudio --start --exit-idle-time=-1; pactl load-module module-null-sink sink_name=oido > /dev/null; pactl set-default-sink oido; pactl info | grep 'Default Sink'
       - name: Pasar los guiones
         env:
           MENSAJE: ${{ github.event.head_commit.message }}
         run: |
-          packaging/linux/probar.sh salida caliopdf $(printf '%s' "$MENSAJE" | sed -n 's/.*\[solo: \([a-z0-9 -]*\)\].*/\1/p')
+          mkdir -p salida; parec -d oido.monitor --format=s16le --rate=16000 --channels=1 > salida/voz.raw & G=$!
+          packaging/linux/probar.sh salida caliopdf $(printf '%s' "$MENSAJE" | sed -n 's/.*\[solo: \([a-z0-9 -]*\)\].*/\1/p') && R=0 || R=1
+          kill $G; exit $R
+      - name: Mirar que la voz se ha oído
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import array, sys
+          a = array.array("h", open("salida/voz.raw", "rb").read()[: 2 * 16000 * 3600])
+          s = sum(1 for i in range(0, len(a) - 1600, 1600) if max(map(abs, a[i:i + 1600])) > 300) / 10
+          print(f"bien    se oyen {s} s de voz" if s > 1 else f"FALLO no se oye nada: {len(a) / 16000:.0f} s grabados y {s} s con sonido")
+          sys.exit(s <= 1)
+          PY
+          rm -f salida/voz.raw
       - name: Mirar lo impreso
         if: ${{ !cancelled() }}
         run: |
@@ -103,7 +117,7 @@ jobs:
           path: salida
           retention-days: 7
   distribuciones:
-    # Que abra y edite en otras: las dos últimas de Debian y Ubuntu con el .deb, y Fedora, openSUSE y Arch con el AppImage. Solo con lo que ya trae un escritorio.
+    # Que abra y edite en otras: las dos últimas de Debian y Ubuntu con el .deb, y Fedora, openSUSE y Arch con el AppImage. Solo con lo que ya trae un escritorio; openSUSE, además, sin ICU entero, que es cuando .NET no arranca por su cuenta.
     needs: hacer
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -129,7 +143,9 @@ jobs:
           name: hecho
           path: hecho
       - name: Instalar
-        run: ${{ matrix.pone }}
+        run: |
+          [ ! -d /etc/apt ] || printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' > /etc/apt/apt.conf.d/90tope
+          ${{ matrix.pone }}
       - name: Abrir, editar y guardar
         run: |
           chmod +x hecho/*.AppImage; [ ${{ matrix.forma }} = deb ] && P=caliopdf || P=$(ls "$PWD"/hecho/*.AppImage)
