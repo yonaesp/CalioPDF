@@ -35,6 +35,9 @@ public sealed class Preferences
     public string? LastCertificateFile { get; set; }
     public List<string> FavoriteFonts { get; set; } = [];
     public List<string> RecentFonts { get; set; } = [];
+    /// <summary>Por dónde se iba en cada documento, del más reciente al más antiguo. Se borra al quitar la opción.</summary>
+    public List<DocPlace> Places { get; set; } = [];
+    public bool KeepPlaces { get; set; } = true;
     /// <summary>Los últimos valores de cada herramienta.</summary>
     public Dictionary<string, Dictionary<string, string>> Tools { get; set; } = [];
     /// <summary>Las acciones guardadas: varias herramientas seguidas, con su nombre.</summary>
@@ -163,3 +166,6 @@ public sealed record PrintChoices
     public int Dpi { get; init; } = 300;
     public bool AsImage { get; init; }
 }
+
+/// <summary>Por dónde se iba en un documento: la página (con decimales, a media página), cómo se veía y con qué escala se medía. De lo que dice, nada.</summary>
+public sealed record DocPlace(string Path, double At, double Zoom, bool FitWidth, bool FitPage, MeasureScale? Scale);

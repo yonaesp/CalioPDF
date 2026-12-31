@@ -145,6 +145,26 @@ public sealed partial class OverlayService(FontResolver fonts)
         return update.Build();
     }
 
+    /// <summary>Trae objetos de otro documento, o de una versión anterior de este, con sus fuentes e imágenes. Los enlaces a una página de allí no se traen.</summary>
+    public static byte[] Bring(byte[] target, byte[] source, IReadOnlyList<OverlayItem> items, int toPage, double dx, double dy)
+    {
+        PdfDocument from = TextEditService.OpenDocument(source), document = TextEditService.OpenDocument(target);
+        PageNode page = Pages(document)[toPage];
+        var update = new PdfIncrementalUpdateBuilder(document);
+        var copied = new Dictionary<int, PdfIndirectReference>();
+        PdfObject[] added = [.. items.Select(asked =>
+        {
+            OverlayItem item = Here(from, asked);
+            var annotation = (PdfDictionary)Resolve(from, from.Resolve(item.ObjectNumber));
+            PdfContentBounds b = item.Bounds;
+            PdfDictionary moved = Relocate(from, With(annotation, ("NM", null), ("Popup", null), ("IRT", null), ("StructParent", null), ("P", null), ("OC", null), ("Dest", null)), item, new PdfContentBounds(b.Left + dx, b.Bottom + dy, b.Right + dx, b.Top + dy));
+            return update.AddObject(With((PdfDictionary)CalioPdf.Core.Tools.PageMarks.Copy(from, moved, update, copied), ("P", page.Reference)));
+        })];
+        PdfArray annots = Get(document, page.Dictionary, "Annots") as PdfArray ?? new PdfArray([]);
+        update.ReplaceObject(page.Reference.ObjectNumber, With(page.Dictionary, ("Annots", new PdfArray(annots.Concat(added)))));
+        return update.Build();
+    }
+
     /// <summary>El mismo objeto en este documento. Al repetir un cambio sobre otra versión (<c>TextHistory</c>), el objeto puede tener
     /// otro número: se reconoce por su tipo y su sitio.</summary>
     private static OverlayItem Here(PdfDocument document, OverlayItem item)

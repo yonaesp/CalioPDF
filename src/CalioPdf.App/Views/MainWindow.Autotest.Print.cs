@@ -35,8 +35,8 @@ public sealed partial class MainWindow
                 // printset <rótulo>=<valor>: una lista por el texto de la opción, un número, o una casilla con sí o no.
                 if (Dialogs.Current is not { } open) { log("  FALLO no hay diálogo"); return true; }
                 string label = arg[..arg.IndexOf('=')], value = arg[(arg.IndexOf('=') + 1)..];
-                Control? found = open.Window.GetVisualDescendants().OfType<CheckBox>().FirstOrDefault(c => (c.Content as Label)?.Text == label) ?? (Control?)open.Window.GetVisualDescendants().OfType<DockPanel>()
-                    .FirstOrDefault(d => d.Children.OfType<Label>().Any(l => l.Text == label))?.Children.FirstOrDefault(c => c is ComboBox or NumericUpDown);
+                Control? found = open.Window.GetVisualDescendants().OfType<CheckBox>().FirstOrDefault(c => (c.Content as Label)?.Text == label) ?? (Control?)open.Window.GetVisualDescendants().OfType<Panel>()
+                    .FirstOrDefault(d => d.Children.OfType<Label>().Any(l => l.Text == label) && d.Children.Any(c => c is ComboBox or NumericUpDown))?.Children.FirstOrDefault(c => c is ComboBox or NumericUpDown);
                 if (label == "Impresora") found = open.Window.GetVisualDescendants().OfType<ComboBox>().First();
                 if (found is null || !found.IsEffectivelyVisible) { log($"  FALLO no se ve «{label}»"); return true; }
                 if (found is CheckBox check) check.IsChecked = value == "sí";
@@ -55,7 +55,9 @@ public sealed partial class MainWindow
                 log($"  {w[0]}: {real.Papers.Count} papeles ({string.Join(", ", real.Papers.Take(12).Select(p => p.Name))}), puesto {real.Usual.Name}; dos caras {real.Duplex}, color {real.Color}, bandejas {real.Trays.Count}");
                 List<PrintPage> pages = [.. Enumerable.Range(0, _session!.PageCount).Select(i => _session.Render.GetGeometry(i).Displayed is var d ? new PrintPage(i, new PrintBox(0, 0, d.Width, d.Height)) : throw new InvalidOperationException())];
                 var setup = new PrintSetup { Size = PrintSize.Shrink, Layout = w[2].Contains("dos") ? PrintLayout.Several : w[2].Contains("folleto") ? PrintLayout.Booklet : w[2].Contains("póster") ? PrintLayout.Poster : PrintLayout.Single, PerSheet = 2, Border = true, Scale = 2 };
-                List<PrintPaper> papers = [.. real.Papers.Select(p => Printing.WithMargins(w[0], p))];
+                // Los márgenes, solo de los papeles que salen, como el diálogo: cada uno son 0,2 s.
+                HashSet<string> used = [.. PrintPlan.Make(pages, setup, null, real.Papers, real.Usual).Select(s => s.Paper.Id), real.Usual.Id];
+                List<PrintPaper> papers = [.. real.Papers.Select(p => used.Contains(p.Id) ? Printing.WithMargins(w[0], p) : p)];
                 var job = new PrintJob(w[0], 1, PrintPlan.Make(pages, setup, null, papers, papers.First(p => p.Id == real.Usual.Id)), w[2].Contains("600") ? 600 : 300, PrintSides.One, w[2].Contains("gris"), PrintInk.All) { AsImage = w[2].Contains("imagen"), ToFile = w[1] };
                 using PdfiumDocument copy = PdfiumDocument.Open(PrintableCopy(_session));
                 var clock = System.Diagnostics.Stopwatch.StartNew();

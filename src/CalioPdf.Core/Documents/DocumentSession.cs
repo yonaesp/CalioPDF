@@ -44,10 +44,41 @@ public sealed class DocumentSession : IDisposable
 
     private const int MostPages = 50_000;
 
+    // Cómo estaba el fichero al abrirlo o al guardarlo: la hora y el tamaño avisan, y la huella confirma. Hay programas que tocan la hora sin cambiar nada.
+    private (DateTime When, long Length)? _stamp;
+    private Task<byte[]>? _print;
+
+    private static (DateTime, long)? StampOf(string? path)
+    {
+        try { return path is not null && new FileInfo(path) is { Exists: true } f ? (f.LastWriteTimeUtc, f.Length) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private void Remember(byte[] onDisk)
+    {
+        _stamp = StampOf(FilePath);
+        _print = Task.Run(() => System.Security.Cryptography.SHA256.HashData(onDisk));
+    }
+
+    /// <summary>Si otro programa, u otra persona en una carpeta compartida, ha guardado algo distinto en el fichero desde que se abrió. Lee el disco: fuera de la interfaz.</summary>
+    public bool ChangedOutside()
+    {
+        if (_stamp is not { } was || _print is not { } print || StampOf(FilePath) is not { } now || now == was) return false;
+        try
+        {
+            using var file = new FileStream(FilePath!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (!System.Security.Cryptography.SHA256.HashData(file).AsSpan().SequenceEqual(print.Result)) return true;
+            _stamp = now;
+            return false;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     private DocumentSession(byte[] bytes, string? path, string? password = null)
     {
         FilePath = path;
         Render = PdfiumDocument.Open(bytes, password);
+        if (path is not null) Remember(bytes);
         // Cada página lleva su vista: un fichero pequeño puede decir que tiene millones.
         if (Render.PageCount > MostPages) { Render.Dispose(); throw new InvalidDataException(T($"tiene más de {MostPages:N0} páginas, y no caben en la memoria.")); }
         _saved = _current = new DocumentVersion(bytes, [], [.. Enumerable.Range(0, Render.PageCount)]);
@@ -468,6 +499,7 @@ public sealed class DocumentSession : IDisposable
         }
         catch { try { File.Delete(temp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } throw; }
         FilePath = path;
+        Remember(bytes);
         _saved = saving;
         _protectionChanged = !ReferenceEquals(Protection, protection);
         Dirty = _protectionChanged || !ReferenceEquals(_current, saving);

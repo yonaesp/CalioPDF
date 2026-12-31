@@ -213,7 +213,7 @@ public sealed partial class MainWindow
                         LogPages(Log);
                         break;
                     default:
-                        if (!await RunFitCommandAsync(command, arg, Log) && !await RunPrintCommandAsync(command, arg, Log) && !await RunToolCommandAsync(command, arg, Log) && !await RunFormCommandAsync(command, arg, Log) && !await RunObjectCommandAsync(command, arg, Log)) Log($"  FALLO orden desconocida: {command}");
+                        if (!await RunFitCommandAsync(command, arg, Log) && !await RunPrintCommandAsync(command, arg, Log) && !await RunDailyCommandAsync(command, arg, Log) && !await RunToolCommandAsync(command, arg, Log) && !await RunFormCommandAsync(command, arg, Log) && !await RunObjectCommandAsync(command, arg, Log)) Log($"  FALLO orden desconocida: {command}");
                         break;
                     case "corpus":
                         await RunCorpusAsync(arg, Log);

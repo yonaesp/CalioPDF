@@ -25,6 +25,12 @@ public sealed partial class MainWindow
         /// <summary>La página por la que se iba, y la página en la que se abre la primera vez, si no es la primera.</summary>
         public int Page { get; set; }
         public double? StartAt { get; set; }
+        /// <summary>El zoom viene de la última vez que se abrió este documento, o lo pide el propio PDF.</summary>
+        public bool Placed { get; set; }
+        /// <summary>La escala con la que se mide en este documento; null, si aún no se ha dicho.</summary>
+        public Core.Overlay.MeasureScale? Scale { get; set; }
+        /// <summary>Ya se ha dicho que el fichero cambió fuera.</summary>
+        public bool Told { get; set; }
         public bool Thumbs { get; set; } = session.PageCount > 1;
     }
 
@@ -49,6 +55,7 @@ public sealed partial class MainWindow
         // En una ventana estrecha, el sitio es para el documento; las miniaturas se abren con F4.
         if (Bounds.Width is > 1 and < RoomForSide) tab.Thumbs = false;
         _tabs.Insert(_tab is null ? _tabs.Count : _tabs.IndexOf(_tab) + 1, tab);
+        PlaceAsLast(tab);
         ShowTab(tab);
     }
 
@@ -99,6 +106,7 @@ public sealed partial class MainWindow
 
     private void CloseTabNow(DocTab tab)
     {
+        RememberPlace(tab);
         int at = _tabs.IndexOf(tab);
         _tabs.Remove(tab);
         if (tab == _secondTab && tab != _tab) { DropSecond(); ArrangeHalves(); }

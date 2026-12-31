@@ -176,6 +176,7 @@ public sealed partial class MainWindow
         CheckBox keys = Box(T("Elegir herramientas con una sola tecla"), T("V seleccionar, H mano, T editar, U resaltar, S nota, K sello… La lista entera, en Ayuda › Atajos de teclado."), _prefs.SingleKeys, form);
         CheckBox outlines = Box(T("Mostrar los recuadros al editar"), T("Sin ellos se marca solo lo que hay bajo el ratón."), _prefs.ShowOutlines, form);
         CheckBox again = Box(T("Volver a abrir lo de la última vez"), T("Al abrir el programa, los mismos documentos, por la página donde estabas. Solo se apunta dónde están, nunca lo que dicen."), _prefs.Reopen, form);
+        CheckBox places = Box(T("Abrir cada documento por donde lo dejaste"), T("La misma página, el mismo tamaño y la misma escala de medir."), _prefs.KeepPlaces, form);
         if (!await Dialogs.FormAsync(this, T("Preferencias"), 460, form, T("Guardar"))) { Paleta.Set(Application.Current!, _prefs.Theme); return; }
         _prefs.Theme = themes[Math.Max(0, theme.SelectedIndex)];
         string spoken = codes[Math.Max(0, language.SelectedIndex)];
@@ -184,7 +185,9 @@ public sealed partial class MainWindow
         _prefs.FrameByDirection = way.IsChecked == true;
         _prefs.SingleKeys = keys.IsChecked == true;
         _prefs.Reopen = again.IsChecked == true;
+        _prefs.KeepPlaces = places.IsChecked == true;
         // Al quitarlo, la lista se borra ya.
+        if (!_prefs.KeepPlaces) _prefs.Places = [];
         _prefs.LeftOpen = OpenNow();
         _prefs.Save();
         ShowOutlines(outlines.IsChecked == true);
@@ -300,6 +303,7 @@ public sealed partial class MainWindow
         switch (key)
         {
             case Key.Delete or Key.Back: _ = DeleteGroupAsync(); return true;
+            case Key.C when ctrl && _group.Any(p => p.Overlay is not null): _ = CopyPickedAsync(); return true;
             case Key.C when ctrl && GroupText() is { Length: > 0 } text: _ = CopyToClipboardAsync(text); return true;
             case Key.Left: NudgeGroup(-step, 0); return true;
             case Key.Right: NudgeGroup(step, 0); return true;

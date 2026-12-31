@@ -18,8 +18,10 @@ public sealed partial class MainWindow
     private void RememberOpen()
     {
         if (_reopening) return;
+        bool moved = false;
+        foreach (DocTab tab in _tabs) moved |= RememberPlace(tab, save: false);
         List<LeftOpen> now = OpenNow();
-        if (now.SequenceEqual(_prefs.LeftOpen)) return;
+        if (!moved && now.SequenceEqual(_prefs.LeftOpen)) return;
         _prefs.LeftOpen = now;
         _prefs.Save();
     }
@@ -49,7 +51,9 @@ public sealed partial class MainWindow
                     missing.Add(Path.GetFileName(one.Path));
                     continue;
                 }
-                var tab = new DocTab(session) { StartAt = Math.Clamp(one.Page, 0, Math.Max(0, session.PageCount - 1)) };
+                var tab = new DocTab(session);
+                PlaceAsLast(tab);
+                tab.StartAt = Math.Clamp(one.Page, 0, Math.Max(0, session.PageCount - 1));
                 if (Bounds.Width is > 1 and < RoomForSide) tab.Thumbs = false;
                 _tabs.Add(tab);
                 if (one.Front || front is null) front = tab;

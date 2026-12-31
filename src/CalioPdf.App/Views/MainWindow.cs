@@ -169,6 +169,7 @@ public sealed partial class MainWindow : Window
         SetupMacMenu(menu);
         Closing += OnClosing;
         // Al irse a otra ventana, soltar la tecla ya no llega aquí.
+        if (!_testing) Activated += (_, _) => _ = LookOutsideAsync();
         Deactivated += (_, _) => { ReleaseSpace(); EndPlacingMany(); };
         WatchUpdates();
         WatchCrash();
@@ -327,7 +328,6 @@ public sealed partial class MainWindow : Window
         _preparing = false;
         _itemsVersion = -1;
         _picked = null;
-        _copied = null;
         _unprotectAccepted = false;
         _textAnchor = _textFocus = _pendingAnchor = null;
         _drag = null;
@@ -341,10 +341,10 @@ public sealed partial class MainWindow : Window
         {
             session.Changed += OnSessionChanged;
             _leftPanel.IsVisible = tab is { Thumbs: true } && _tool != Tool.Organize;
-            bool again = tab is { Visited: true };
+            bool again = tab is { Visited: true }, placed = again || tab is { Placed: true };
             Vector offset = again ? tab!.Offset : default;
-            _fitWidth = !again || tab!.FitWidth;
-            _fitPage = _beforeFullScreen is not null || again && tab!.FitPage;
+            _fitWidth = !placed || tab!.FitWidth;
+            _fitPage = _beforeFullScreen is not null || placed && tab!.FitPage;
             double zoom = tab?.Zoom ?? 1;
             double? start = tab?.StartAt;
             if (tab is not null) (tab.Visited, tab.StartAt) = (true, null);
@@ -352,7 +352,7 @@ public sealed partial class MainWindow : Window
             {
                 if (_session != session) return;
                 ApplyZoom(_fitWidth ? FitZoom() : zoom, keepFit: _fitWidth);
-                Dispatcher.UIThread.Post(() => { if (start is { } at) GoToPage((int)at); else _scroll.Offset = offset; ScheduleVisibleWork(); }, DispatcherPriority.Loaded);
+                Dispatcher.UIThread.Post(() => { if (start is { } at) { GoToPage((int)at); if (at % 1 > 0.02) MainPosition = at; } else _scroll.Offset = offset; ScheduleVisibleWork(); }, DispatcherPriority.Loaded);
                 ScheduleThumbs();
             }, DispatcherPriority.Loaded);
         }
@@ -485,6 +485,13 @@ public sealed partial class MainWindow : Window
         // El que se guarda es el de ahora, aunque al cerrar el diálogo haya otro delante.
         if (_session is not { } session) return false;
         string? path = session.FilePath;
+        if (!saveAs && path is not null && await Task.Run(session.ChangedOutside))
+        {
+            string another = T("Guardar con otro nombre"), over = T("Guardar encima");
+            string answer = await Dialogs.AskAsync(this, T("El fichero ha cambiado"), T($"Desde que abriste «{session.DisplayName}», otro programa u otra persona ha guardado ahí otra versión. Si guardas encima, la suya se pierde."), another, over, T("Cancelar"));
+            if (answer != another && answer != over || _session != session) return false;
+            saveAs = answer == another;
+        }
         if (saveAs || path is null)
         {
             var file = await StorageProvider.SaveFilePickerAsync(SaveOptions());

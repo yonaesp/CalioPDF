@@ -91,7 +91,7 @@ public sealed partial class MainWindow
     private (Rect Box, OverlaySpec Spec) ShapeBox(PageView page, OverlaySpec spec, IReadOnlyList<Point> points)
     {
         double s = page.Scale;
-        if (spec.IsMeasure) spec = spec with { Text = LabelOf(page, spec, points), Scale = spec.Scale ?? _prefs.Scale };
+        if (spec.IsMeasure) spec = spec with { Text = LabelOf(page, spec, points), Scale = spec.Scale ?? ScaleNow };
         double pad = (spec.Kind == OverlayKind.Cloud ? OverlayService.CloudStep(spec) * 0.55 + spec.Stroke : spec.Kind == OverlayKind.Distance ? Math.Max(3, spec.Stroke * 2.5) + spec.Stroke : spec.Stroke) * s + 1;
         var box = Around(points).Inflate(pad);
         if (spec.IsMeasure)
@@ -115,12 +115,12 @@ public sealed partial class MainWindow
     // ───────────────────────── Medir ─────────────────────────
 
     private string LabelOf(PageView page, OverlaySpec spec, IReadOnlyList<Point> points) =>
-        OverlayService.MeasureLabel(spec.Kind, [.. points.Select(p => (p.X / page.Scale, p.Y / page.Scale))], spec.Scale ?? _prefs.Scale);
+        OverlayService.MeasureLabel(spec.Kind, [.. points.Select(p => (p.X / page.Scale, p.Y / page.Scale))], spec.Scale ?? ScaleNow);
 
     /// <summary>La escala del plano: a mano («1 cm son 1 m») o a partir de una distancia ya medida.</summary>
     private async Task AskScaleAsync(OverlayItem? known = null, PageView? page = null)
     {
-        MeasureScale now = _prefs.Scale;
+        MeasureScale now = ScaleNow;
         double paperMm = 0;
         if (known?.Spec is { Kind: OverlayKind.Distance, Strokes: [{ Length: >= 4 } s, ..] })
         {
@@ -137,14 +137,51 @@ public sealed partial class MainWindow
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (paperMm > 0) line.Children.AddRange([Say(T("Esta distancia es, en realidad,")), real, choice]);
         else line.Children.AddRange([paper, Say(T("cm en el papel son")), real, choice]);
+        // Las de siempre, de un clic. Al cambiar los números a mano, «Otra».
+        int[] usual = [1, 5, 10, 20, 25, 50, 75, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 25000, 50000];
+        var named = new ComboBox { ItemsSource = (string[])[T("Otra"), .. usual.Select(n => $"1:{n}")], MinHeight = 30, MinWidth = 120 };
+        double Ratio() => (double)(real.Value ?? 0) * ((string?)choice.SelectedItem switch { "mm" => 1, "cm" => 10, "m" => 1000, "km" => 1e6, "in" => 25.4, _ => 304.8 }) / ((double)(paper.Value ?? 1) * 10);
+        bool setting = false;
+        void Name() { if (setting) return; setting = true; named.SelectedIndex = Array.FindIndex(usual, n => Math.Abs(Ratio() / n - 1) < 1e-4) + 1; setting = false; }
+        named.SelectionChanged += (_, _) =>
+        {
+            if (setting || named.SelectedIndex < 1) return;
+            setting = true;
+            int n = usual[named.SelectedIndex - 1];
+            string measure = n < 20 ? "cm" : "m";
+            (paper.Value, choice.SelectedItem, real.Value) = (1, measure, n < 20 ? n : n / 100m);
+            setting = false;
+        };
+        paper.ValueChanged += (_, _) => Name();
+        real.ValueChanged += (_, _) => Name();
+        choice.SelectionChanged += (_, _) => Name();
+        Name();
         var body = new StackPanel { Spacing = 12, Children = { line, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Say(T("Decimales")), decimals } } } };
+        if (paperMm == 0) body.Children.Insert(0, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Say(T("Escala del plano")), named } });
         if (paperMm == 0) body.Children.Add(Muted(T("En un plano a 1:100, 1 cm son 1 m. Si no sabes la escala, mide algo que conozcas y pulsa «Ajustar la escala» en su panel.")));
         if (!await Dialogs.FormAsync(this, T("Escala para medir"), 520, body, T("Aceptar"))) return;
         double onPaper = paperMm > 0 ? paperMm : (double)(paper.Value ?? 1) * 10;
-        _prefs.Scale = new MeasureScale((double)(real.Value ?? 1) / (onPaper * 72 / 25.4), (string)choice.SelectedItem!, (int)(decimals.Value ?? 2));
+        var chosen = new MeasureScale((double)(real.Value ?? 1) / (onPaper * 72 / 25.4), (string)choice.SelectedItem!, (int)(decimals.Value ?? 2));
+        // Es de este documento, y la que se propone en el siguiente.
+        _prefs.Scale = chosen;
+        if (_tab is { } tab) { tab.Scale = chosen; RememberPlace(tab, save: false); }
         _prefs.Save();
-        if (known is not null) await RestyleAsync(page!, known, known.Spec! with { Scale = _prefs.Scale });
-        SetStatus(T($"Escala: 1 cm son {(_prefs.Scale.PerPoint * 72 / 2.54).ToString("0.####", Culture)} {_prefs.Scale.Unit}."), Paleta.Good);
+        if (known is not null) await RestyleAsync(page!, known, known.Spec! with { Scale = chosen });
+        SetStatus(T($"Escala: 1 cm son {(chosen.PerPoint * 72 / 2.54).ToString("0.####", Culture)} {chosen.Unit}."), Paleta.Good);
+    }
+
+    /// <summary>Al coger una herramienta de medir: la escala que trae el propio plano, si la trae; y si no se sabe, se dice con cuál se va a medir.</summary>
+    private async Task KnowScaleAsync()
+    {
+        if (_tab is not { Scale: null } tab) return;
+        DocumentSession session = tab.Session;
+        MeasureScale? own = null;
+        try { own = await Task.Run(() => PlanScale.Read(session.Engine)); }
+        catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); }
+        if (tab != _tab || tab.Scale is not null) return;
+        string Said(MeasureScale s) => $"1 cm = {(s.PerPoint * 72 / 2.54).ToString("0.####", Culture)} {s.Unit}";
+        if (own is not null) { tab.Scale = own; SetStatus(T($"El plano trae su escala: {Said(own)}. Se mide con ella.") + " " + _status.Text, Paleta.Good); }
+        else if (_prefs.Scale != MeasureScale.Paper) SetStatus(T($"Se mide con la escala del último plano: {Said(_prefs.Scale)}. Si la de este es otra, cámbiala en «Escala»."), Paleta.Warn);
     }
 
     // ───────────────────────── Llamada ─────────────────────────

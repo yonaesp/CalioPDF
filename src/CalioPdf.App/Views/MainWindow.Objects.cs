@@ -592,6 +592,7 @@ public sealed partial class MainWindow
             _ => T("Haz clic donde quieras ponerlo. Con Mayúsculas pulsada, puedes poner varios.")
         });
         UpdatePanel();
+        if (spec.IsMeasure && kind != OverlayKind.Angle) await KnowScaleAsync();
     }
 
     private void StopPlacing()
@@ -947,27 +948,6 @@ public sealed partial class MainWindow
         await RunEditAsync(b => OverlayService.Flatten(b, [item]), T($"{item.Label}: fijado a la página. Ya no se puede mover (Deshacer lo recupera)."));
     }
 
-    private OverlayItem? _copied;
-
-    private void CopyPicked()
-    {
-        if (_picked?.Overlay is not { } item) return;
-        _copied = item;
-        SetStatus(T($"{item.Label}: copiado. Ctrl+V lo pega."));
-    }
-
-    private async Task PasteAsync()
-    {
-        if (_copied is not { } copied || _session is null) return;
-        // El original pudo rehacerse o borrarse desde que se copió.
-        OverlayItem? source = _items.FirstOrDefault(i => i.ObjectNumber == copied.ObjectNumber && i.PageIndex == copied.PageIndex);
-        if (source is null) { SetStatus(T("El objeto copiado ya no está en el documento.")); return; }
-        int page = CurrentPage();
-        double shift = page == source.PageIndex ? 12 : 0;
-        if (await RunEditAsync(b => OverlayService.Duplicate(b, source, page, shift, -shift), T($"{source.Label}: pegado.")))
-            Pick(_pages[page], _items.Where(i => i.PageIndex == page).MaxBy(i => i.Index));
-    }
-
     /// <summary>Las flechas mueven lo elegido 1 punto; con Mayúsculas, 10. Se agrupan en un solo paso de Deshacer.</summary>
     /// <summary>Lo que piden las flechas y todavía no se ha aplicado. Siempre es de lo que está elegido.</summary>
     private Vector _nudge;
@@ -1077,7 +1057,8 @@ public sealed partial class MainWindow
             if (_picked is not null || _groupPage is not null || HasTextSelection) { Pick(null); ClearTextSelection(); return true; }
             return false;
         }
-        if (ctrl && !shift && key == Key.V && _copied is not null) { _ = PasteAsync(); return true; }
+        if (ctrl && !shift && key == Key.V) { _ = PasteAsync(); return true; }
+        if (ctrl && !shift && key == Key.X && _picked?.Overlay is not null) { _ = CutPickedAsync(); return true; }
         if (ctrl && shift && key == Key.C && (_picked?.Overlay?.Spec is not null || _groupPage is not null)) { CopyFormat(); return true; }
         if (ctrl && shift && key == Key.V && _dress is not null) { _ = PasteFormatAsync(); return true; }
         double step = shift ? 10 : 1;
@@ -1086,7 +1067,7 @@ public sealed partial class MainWindow
         switch (key)
         {
             case Key.Delete or Key.Back: _ = DeletePickedAsync(); return true;
-            case Key.C when ctrl: CopyPicked(); return true;
+            case Key.C when ctrl: _ = CopyPickedAsync(); return true;
             case Key.Left: Nudge(-step, 0); return true;
             case Key.Right: Nudge(step, 0); return true;
             case Key.Up: Nudge(0, -step); return true;
@@ -1119,7 +1100,7 @@ public sealed partial class MainWindow
         {
             Pick(page, overlay);
             if (overlay.Spec is { Kind: OverlayKind.Text }) menu.Items.Add(Item(T("Editar el texto"), "", () => EditOverlayText(page, overlay)));
-            menu.Items.Add(Item(T("Copiar"), "Ctrl+C", CopyPicked));
+            menu.Items.Add(Item(T("Copiar"), "Ctrl+C", () => _ = CopyPickedAsync()));
             if (overlay.Spec is { Kind: OverlayKind.Image or OverlayKind.Signature }) menu.Items.Add(MenuGroup(T("Girar y recortar"), [.. TurnItems()]));
             else if (overlay.Spec is not null)
             {
@@ -1174,7 +1155,7 @@ public sealed partial class MainWindow
             var here = new List<Control>();
             if (_session?.CanModify == true)
             {
-                if (_copied is not null) here.Add(Item(T("Pegar"), "Ctrl+V", () => _ = PasteAsync()));
+                here.Add(Item(T("Pegar"), "Ctrl+V", () => _ = PasteAsync(page, point)));
                 here.Add(IconItem(Icons.Text, T("Añadir texto aquí"), async () =>
                 {
                     if (!await CommitAllAsync()) return;
