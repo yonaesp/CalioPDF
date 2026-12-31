@@ -5,7 +5,7 @@ namespace CalioPdf.Core.Rendering;
 
 /// <summary>Enlace mínimo con PDFium (binarios de bblanchon/pdfium-binaries). PDFium no es seguro entre hilos:
 /// toda llamada pasa por <see cref="Lock"/>.</summary>
-internal static class Native
+internal static partial class Native
 {
     private const string Lib = "pdfium";
 
@@ -124,6 +124,17 @@ public sealed record PageBitmap(int Width, int Height, byte[] Bgra)
         for (int y = 0; y < h; y++) Buffer.BlockCopy(Bgra, (y0 + y) * Stride + x0 * 4, part, y * w * 4, w * 4);
         return new PageBitmap(w, h, part);
     }
+
+    /// <summary>Girado un cuarto de vuelta a la derecha.</summary>
+    public PageBitmap TurnedRight()
+    {
+        var turned = new byte[Bgra.Length];
+        Span<uint> to = MemoryMarshal.Cast<byte, uint>(turned.AsSpan());
+        ReadOnlySpan<uint> from = MemoryMarshal.Cast<byte, uint>(Bgra.AsSpan());
+        for (int y = 0; y < Height; y++)
+            for (int x = 0, row = y * Width; x < Width; x++) to[x * Height + Height - 1 - y] = from[row + x];
+        return new PageBitmap(Height, Width, turned);
+    }
 }
 
 /// <summary>Una letra dibujada, con su caja en el espacio de usuario PDF (sin restar el origen de la caja visible).</summary>
@@ -214,7 +225,7 @@ public readonly record struct PageGeometry(double CropLeft, double CropBottom, d
 
 /// <summary>Un documento abierto en PDFium a partir de bytes en memoria. Solo lee y pinta: las ediciones las hace
 /// KillerPdf.Engine y se vuelve a abrir el resultado.</summary>
-public sealed class PdfiumDocument : IDisposable
+public sealed partial class PdfiumDocument : IDisposable
 {
     private IntPtr _doc;
     private IntPtr _buffer;
@@ -856,8 +867,10 @@ public sealed class PdfiumDocument : IDisposable
     }
 
     /// <summary>Los trazos de la página, en su orden y con sus colores: rectángulos, líneas y rellenos.</summary>
-    public IReadOnlyList<(PdfiumObject Object, string? Fill, string? Stroke, double Width)> GetPaths(int index)
+    /// <param name="unseen">Si se da, se llena con los que parecen no verse: del mismo color que lo que tienen debajo.</param>
+    public IReadOnlyList<(PdfiumObject Object, string? Fill, string? Stroke, double Width)> GetPaths(int index, Unseen? unseen = null)
     {
+        Undercoat? under = unseen is null ? null : new Undercoat();
         lock (Native.Lock)
         {
             IntPtr page = Load(index);
@@ -868,17 +881,58 @@ public sealed class PdfiumDocument : IDisposable
                 for (int i = 0, n = Native.FPDFPage_CountObjects(page); i < n; i++)
                 {
                     IntPtr o = Native.FPDFPage_GetObject(page, i);
-                    if (Native.FPDFPageObj_GetType(o) != 2) continue;
+                    int type = Native.FPDFPageObj_GetType(o);
+                    if (type != 2 && under is null) continue;
                     if (Native.FPDFPageObj_GetBounds(o, out float l, out float b, out float r, out float t) == 0) (l, b, r, t) = (0, 0, 0, 0);
+                    if (type != 2) { var other = Clip(o, l, b, r, t); under!.Add(other, null); unseen!.Others.Add(other); continue; }
                     if (Native.FPDFPath_GetDrawMode(o, out int fill, out int stroke) == 0) (fill, stroke) = (0, 0);
-                    Native.FPDFPageObj_GetFillColor(o, out uint fr, out uint fg, out uint fb, out _);
+                    Native.FPDFPageObj_GetFillColor(o, out uint fr, out uint fg, out uint fb, out uint fa);
                     Native.FPDFPageObj_GetStrokeColor(o, out uint sr, out uint sg, out uint sb, out _);
                     Native.FPDFPageObj_GetStrokeWidth(o, out float width);
-                    paths.Add((new PdfiumObject(2, l, b, r, t, 0, 0) { Seen = Clip(o, l, b, r, t) }, fill == 0 ? null : $"#{fr:X2}{fg:X2}{fb:X2}", stroke == 0 ? null : $"#{sr:X2}{sg:X2}{sb:X2}", width));
+                    var seen = Clip(o, l, b, r, t);
+                    if (under is not null && (fill != 0 || stroke != 0))
+                    {
+                        uint? color = stroke == 0 && fa == 255 ? fr << 16 | fg << 8 | fb : null;
+                        if (color is { } same && under.Matches(seen, same)) unseen!.Paths.Add(paths.Count);
+                        else { under.Add(seen, color is not null && Native.FPDFPath_CountSegments(o) is >= 4 and <= 5 ? color : null); unseen!.Others.Add(seen); }
+                    }
+                    paths.Add((new PdfiumObject(2, l, b, r, t, 0, 0) { Seen = seen }, fill == 0 ? null : $"#{fr:X2}{fg:X2}{fb:X2}", stroke == 0 ? null : $"#{sr:X2}{sg:X2}{sb:X2}", width));
                 }
                 return paths;
             }
             finally { Native.FPDF_ClosePage(page); }
+        }
+    }
+
+    /// <summary>Los trazos que parecen no verse, por su puesto, y la zona de todo lo demás.</summary>
+    public sealed class Unseen
+    {
+        public HashSet<int> Paths { get; } = [];
+        public List<(double Left, double Bottom, double Right, double Top)> Others { get; } = [];
+    }
+
+    /// <summary>Lo ya dibujado en la página, para saber sobre qué cae lo siguiente.</summary>
+    private sealed class Undercoat
+    {
+        private readonly List<((double Left, double Bottom, double Right, double Top) Box, uint? Color)> _drawn = [];
+        private int _room = 4_000_000;
+
+        /// <param name="color">El de un rectángulo relleno y sin borde; de lo demás, nada.</param>
+        public void Add((double Left, double Bottom, double Right, double Top) box, uint? color) => _drawn.Add((box, color));
+
+        /// <summary>Todo lo que hay debajo de esa zona es de ese color: el papel, o un relleno que la cubre entera.</summary>
+        public bool Matches((double Left, double Bottom, double Right, double Top) box, uint color)
+        {
+            // Dos líneas de texto seguidas se rozan: solo cuenta lo que entra más de un punto, o la mitad si el trazo es más fino.
+            double w = Math.Min(1, (box.Right - box.Left) / 2), h = Math.Min(1, (box.Top - box.Bottom) / 2);
+            for (int i = _drawn.Count - 1; i >= 0; i--)
+            {
+                if (--_room < 0) return false;
+                var (d, paint) = _drawn[i];
+                if (Math.Min(d.Right, box.Right) - Math.Max(d.Left, box.Left) <= w || Math.Min(d.Top, box.Top) - Math.Max(d.Bottom, box.Bottom) <= h) continue;
+                return paint == color && d.Left <= box.Left + 0.2 && d.Bottom <= box.Bottom + 0.2 && d.Right >= box.Right - 0.2 && d.Top >= box.Top - 0.2;
+            }
+            return color == 0xFFFFFF;
         }
     }
 

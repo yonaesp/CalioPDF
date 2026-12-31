@@ -22,14 +22,55 @@ public static partial class PageSurgeon
         PageGeometry g = render.GetGeometry(pageIndex);
         var found = new List<PageObject>();
         int order = -1;
-        foreach (var (o, fill, stroke, width) in render.GetPaths(pageIndex))
+        var unseen = new PdfiumDocument.Unseen();
+        var paths = render.GetPaths(pageIndex, unseen);
+        if (unseen.Paths.Count > 0) KeepPlain(render, pageIndex, paths, unseen);
+        foreach (var (o, fill, stroke, width) in paths)
         {
             order++;
-            if (fill is null && stroke is null) continue;
+            // Word pone detrás de cada párrafo un rectángulo blanco sobre el papel blanco: no se ve, así que no se enseña.
+            if (fill is null && stroke is null || unseen.Paths.Contains(order)) continue;
             if (o.Shown(g) is not { } b || Math.Max(b.Width, b.Height) < 3) continue;
             found.Add(new PageObject(pageIndex, PageObjectKind.Path, b, order) { Look = new PathLook(fill, stroke, width) });
         }
         return found;
+    }
+
+    /// <summary>De los trazos que parecen no verse, quita los que sí: PDFium da por blanco un degradado. Se mira en la página pintada: dentro solo puede haber
+    /// otro color donde hay otra cosa.</summary>
+    private static void KeepPlain(PdfiumDocument render, int pageIndex, IReadOnlyList<(PdfiumObject Object, string? Fill, string? Stroke, double Width)> paths, PdfiumDocument.Unseen unseen)
+    {
+        PageGeometry g = render.GetGeometry(pageIndex);
+        // Un plano con decenas de miles de trazos tarda en pintarse, y sus blancos no estorban.
+        if (paths.Count > 20_000) { unseen.Paths.Clear(); return; }
+        double scale = Math.Min(1.5, Math.Sqrt(3e6 / Math.Max(1, g.Width * g.Height)));
+        PageBitmap page = render.Render(pageIndex, scale, annotations: false);
+        (int X0, int Y0, int X1, int Y1) Pixels(double left, double bottom, double right, double top, int grow)
+        {
+            var (ax, ay) = g.ToDevice(left, top, scale);
+            var (bx, by) = g.ToDevice(right, bottom, scale);
+            return ((int)Math.Clamp(Math.Min(ax, bx) - grow, 0, page.Width), (int)Math.Clamp(Math.Min(ay, by) - grow, 0, page.Height),
+                (int)Math.Clamp(Math.Ceiling(Math.Max(ax, bx)) + grow, 0, page.Width), (int)Math.Clamp(Math.Ceiling(Math.Max(ay, by)) + grow, 0, page.Height));
+        }
+        var other = new bool[page.Width * page.Height];
+        foreach (var (l, b, r, t) in unseen.Others)
+        {
+            var (x0, y0, x1, y1) = Pixels(l, b, r, t, 2);
+            for (int y = y0; y < y1 && x1 > x0; y++) Array.Fill(other, true, y * page.Width + x0, x1 - x0);
+        }
+        unseen.Paths.RemoveWhere(n =>
+        {
+            if (paths[n].Object.Shown(g) is not { } b) return false;
+            var (x0, y0, x1, y1) = Pixels(b.Left + g.CropLeft, b.Bottom + g.CropBottom, b.Right + g.CropLeft, b.Top + g.CropBottom, 0);
+            uint want = Convert.ToUInt32(paths[n].Fill![1..], 16);
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++)
+                {
+                    int at = y * page.Stride + x * 4;
+                    if (!other[y * page.Width + x] && (uint)(page.Bgra[at + 2] << 16 | page.Bgra[at + 1] << 8 | page.Bgra[at]) != want) return true;
+                }
+            return false;
+        });
     }
 
     /// <summary>Mueve varias cosas de una página, cada una a su sitio, en una sola pasada: así lo que ya se ha movido no se confunde con lo

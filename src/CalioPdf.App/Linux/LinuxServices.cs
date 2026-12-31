@@ -7,6 +7,7 @@ using Avalonia;
 using CalioPdf.App.Views;
 using CalioPdf.App.Windows;
 using CalioPdf.Core.Rendering;
+using CalioPdf.Core.Printing;
 using PrintJob = CalioPdf.App.Views.PrintJob;
 
 namespace CalioPdf.App.Linux;
@@ -93,22 +94,41 @@ internal static partial class LinuxServices
 
     private static List<string> Lines((int Code, string Said, string Complaint) answer) => answer.Code != 0 ? [] : [.. answer.Said.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
-    /// <summary>El papel que tiene puesto la impresora, en puntos y en vertical, y su nombre para pedírselo.</summary>
-    internal static (string? Name, Size Size) Paper(string options)
+    /// <summary>Los papeles, las bandejas y las caras que dice la impresora: una línea por opción, con un asterisco en lo que tiene puesto.</summary>
+    public static PrinterFacts Facts(string printer) => Read(Ask(Find("lpoptions"), ["-p", printer, "-l"]).Said);
+
+    internal static PrinterFacts Read(string options)
     {
-        if (options.Split('\n').FirstOrDefault(l => l.StartsWith("PageSize/", StringComparison.Ordinal) || l.StartsWith("media/", StringComparison.Ordinal)) is { } line
-            && line[(line.IndexOf(':') + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(w => w.StartsWith('*')) is { } chosen)
+        (List<string> All, string? Put) Of(params string[] names)
         {
-            string name = chosen[1..], bare = name.Split('.')[0];
-            if (Sizes.FirstOrDefault(s => s.Name.Equals(bare, StringComparison.OrdinalIgnoreCase)) is { Name: not null } known) return (name, new Size(known.W, known.H));
-            if (Measured().Match(name) is { Success: true } m)
-            {
-                double unit = m.Groups[3].Value == "in" ? 72 : 72 / 25.4;
-                return (name, new Size(double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * unit, double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) * unit));
-            }
+            string? line = options.Split('\n').FirstOrDefault(l => names.Any(n => l.StartsWith(n + "/", StringComparison.Ordinal)));
+            if (line is null) return ([], null);
+            string[] words = line[(line.IndexOf(':') + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return ([.. words.Select(w => w.TrimStart('*'))], words.FirstOrDefault(w => w.StartsWith('*'))?[1..]);
         }
+        var (sizes, put) = Of("PageSize", "media");
+        List<PrintPaper> papers = [.. sizes.Select(PaperOf).OfType<PrintPaper>().DistinctBy(p => p.Id)];
         // Sin saberlo, el de su país.
-        return (null, RegionInfo.CurrentRegion.TwoLetterISORegionName is "US" or "CA" or "MX" or "CO" or "CL" or "VE" or "PH" ? new Size(612, 792) : new Size(595.28, 841.89));
+        PrintPaper usual = (put is null ? null : papers.FirstOrDefault(p => p.Id == put)) ?? PrinterFacts.OfCountry with { Id = "" };
+        var (trays, _) = Of("InputSlot", "media-source");
+        var (sides, side) = Of("Duplex", "sides", "EFDuplex", "KD03Duplex");
+        var (inks, ink) = Of("ColorModel", "print-color-mode");
+        return new PrinterFacts(papers.Count > 0 ? papers : [usual], usual)
+        {
+            Trays = [.. trays.Select(t => (t, t))], Duplex = sides.Count != 1, Color = inks.Count != 1,
+            Sides = side is "DuplexNoTumble" or "two-sided-long-edge" ? PrintSides.LongEdge : side is "DuplexTumble" or "two-sided-short-edge" ? PrintSides.ShortEdge : PrintSides.One, Gray = inks.Count > 1 && ink is "Gray" or "monochrome"
+        };
+    }
+
+    /// <summary>Un papel por su nombre de CUPS: «A3», «A4.Borderless», «iso_a3_297x420mm».</summary>
+    private static PrintPaper? PaperOf(string name)
+    {
+        string bare = name.Split('.')[0];
+        if (Sizes.FirstOrDefault(s => s.Name.Equals(bare, StringComparison.OrdinalIgnoreCase)) is { Name: not null } known) return new(name, name.Replace('.', ' '), known.W, known.H);
+        if (Measured().Match(name) is not { Success: true } m) return null;
+        double unit = m.Groups[3].Value == "in" ? 72 : 72 / 25.4;
+        string short_ = name[..m.Index].Split('_')[^1];
+        return new(name, short_.Length > 0 ? short_.ToUpperInvariant() : name, double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * unit, double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) * unit);
     }
 
     private static readonly (string Name, double W, double H)[] Sizes =
@@ -120,39 +140,38 @@ internal static partial class LinuxServices
     [GeneratedRegex(@"_(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)(mm|in)")]
     private static partial Regex Measured();
 
-    /// <summary>Como en Windows: cada página va como imagen, ya colocada en su hoja. Así sale igual que en pantalla con cualquier impresora.</summary>
+    /// <summary>Cada hoja va ya compuesta, con las páginas como imagen: sale igual que en pantalla con cualquier impresora. Las de otro papel, en otro trabajo, porque a CUPS se le pide uno por trabajo.</summary>
     public static void Print(PdfiumDocument document, PrintJob job, string name, Action<int> progress)
     {
         string lp = Find("lp") ?? throw new NotSupportedException(T("falta el programa que imprime. Instala «cups-client» (en Fedora y Arch, «cups»)."));
-        var (media, paper) = Paper(Ask(Find("lpoptions"), ["-p", job.Printer, "-l"]).Said);
         string folder = Brand.NewTempFolder(), file = Path.Combine(folder, "imprimir.pdf");
         try
         {
-            using (var sheets = new SheetFile(file, paper))
-                for (int n = 0; n < job.Pages.Count; n++)
-                {
-                    int page = job.Pages[n];
-                    progress(n + 1);
-                    var (w, h) = document.GetGeometry(page).Displayed;
-                    Size shown = job.Area(document, page), sheet = shown.Width > shown.Height ? new Size(paper.Height, paper.Width) : paper;
-                    // Casi ninguna impresora llega al borde: 4,2 mm.
-                    Rect to = Printing.Layout(sheet, new Rect(sheet).Deflate(12), shown, job, 1);
-                    double scale = Math.Min(job.Dpi / 72.0 * (to.Width / shown.Width), Math.Sqrt(80e6 / (w * h)));
-                    sheets.Add(job.Paint(document, page, scale), to, sheet, job.Gray);
-                }
-            List<string> args = ["-d", job.Printer, "-n", $"{job.Copies}", "-t", name, "-o", "print-scaling=none", "-o", "collate=true",
-                "-o", "sides=" + job.Sides switch { PrintSides.LongEdge => "two-sided-long-edge", PrintSides.ShortEdge => "two-sided-short-edge", _ => "one-sided" }];
-            if (media is not null) args.AddRange(["-o", "media=" + media]);
-            if (job.Gray) args.AddRange(["-o", "print-color-mode=monochrome"]);
-            var (code, _, complaint) = Ask(lp, [.. args, "--", file], 120);
-            if (code == 0) return;
-            CrashLog.Write(new InvalidOperationException($"lp {code}: {complaint.Trim()}"));
-            throw new NotSupportedException(T($"la impresora «{job.Printer}» no responde."));
+            for (int first = 0, next; first < job.Sheets.Count; first = next)
+            {
+                PrintPaper paper = job.Sheets[first].Paper;
+                next = first;
+                using (var sheets = new SheetFile(file, new Size(paper.Width, paper.Height)))
+                    for (; next < job.Sheets.Count && job.Sheets[next].Paper.Id == paper.Id; next++)
+                    {
+                        progress(next + 1);
+                        sheets.Add(job.Sheets[next], piece => job.Paint(document, piece, job.Dpi), job.Gray);
+                    }
+                List<string> args = ["-d", job.Printer, "-n", $"{job.Copies}", "-t", name, "-o", "print-scaling=none", "-o", "collate=" + (job.Collate ? "true" : "false"),
+                    "-o", "sides=" + job.Sides switch { PrintSides.LongEdge => "two-sided-long-edge", PrintSides.ShortEdge => "two-sided-short-edge", _ => "one-sided" }];
+                if (paper.Id.Length > 0) args.AddRange(["-o", "media=" + paper.Id]);
+                if (job.Tray.Length > 0) args.AddRange(["-o", "InputSlot=" + job.Tray]);
+                if (job.Gray) args.AddRange(["-o", "print-color-mode=monochrome"]);
+                var (code, _, complaint) = Ask(lp, [.. args, "--", file], 120);
+                if (code == 0) continue;
+                CrashLog.Write(new InvalidOperationException($"lp {code}: {complaint.Trim()}"));
+                throw new NotSupportedException(T($"la impresora «{job.Printer}» no responde."));
+            }
         }
         finally { try { Directory.Delete(folder, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     }
 
-    /// <summary>Un PDF con una imagen por hoja, escrito según se pinta: con cien páginas a 600 ppp no cabrían todas en memoria. Las hojas van siempre en vertical, y lo apaisado, girado dentro: si no, cada
+    /// <summary>Un PDF con las hojas ya compuestas, escrito según se pinta: con cien páginas a 600 ppp no cabrían todas en memoria. Las hojas van siempre en vertical, y lo apaisado, girado dentro: si no, cada
     /// impresora lo gira a su manera.</summary>
     internal sealed class SheetFile : IDisposable
     {
@@ -165,10 +184,10 @@ internal static partial class LinuxServices
 
         private void Write(string text) => _to.Write(Encoding.Latin1.GetBytes(text));
         private int Begin() { _at.Add(_to.Position); Write($"{_at.Count} 0 obj\n"); return _at.Count; }
+        private static string N(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
-        public void Add(PageBitmap bitmap, Rect to, Size sheet, bool gray)
+        private int Picture(PageBitmap bitmap, bool gray)
         {
-            static string N(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
             int image = Begin();
             Write($"<</Type/XObject/Subtype/Image/Width {bitmap.Width}/Height {bitmap.Height}/BitsPerComponent 8/ColorSpace/{(gray ? "DeviceGray" : "DeviceRGB")}/Filter/FlateDecode/Length {image + 1} 0 R>>stream\n");
             long start = _to.Position;
@@ -188,13 +207,24 @@ internal static partial class LinuxServices
             Write("\nendstream\nendobj\n");
             Begin();
             Write($"{length}\nendobj\n");
-            // La y del PDF va hacia arriba.
-            double x0 = to.X, y0 = sheet.Height - to.Bottom;
-            string place = sheet.Width > sheet.Height ? $"0 {N(to.Width)} {N(-to.Height)} 0 {N(_paper.Width - y0)} {N(x0)}" : $"{N(to.Width)} 0 0 {N(to.Height)} {N(x0)} {N(y0)}", draw = $"q {place} cm /I Do Q";
+            return image;
+        }
+
+        public void Add(PrintSheet sheet, Func<PrintPiece, PageBitmap> paint, bool gray)
+        {
+            List<int> images = [.. sheet.Pieces.Select(p => Picture(paint(p), gray))];
+            // Se dibuja con la hoja como se ve, y si va apaisada se gira entera. La y del PDF va hacia arriba.
+            var draw = new StringBuilder(sheet.Landscape ? $"0 1 -1 0 {N(_paper.Width)} 0 cm\n" : "");
+            for (int i = 0; i < images.Count; i++)
+                if (sheet.Pieces[i].To is var to) draw.Append($"q {N(to.Width)} 0 0 {N(to.Height)} {N(to.X)} {N(sheet.Height - to.Bottom)} cm /I{i} Do Q\n");
+            if (sheet.Lines.Count > 0) draw.Append("0.5 w\n");
+            foreach (var (x1, y1, x2, y2) in sheet.Lines) draw.Append($"{N(x1)} {N(sheet.Height - y1)} m {N(x2)} {N(sheet.Height - y2)} l S\n");
+            if (sheet.Label is { } label)
+                draw.Append($"BT /F {N(Printing.LabelSize)} Tf {N(sheet.Printable.X + Printing.LabelAt)} {N(sheet.Height - sheet.Printable.Bottom + 3)} Td ({label.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)")}) Tj ET\n");
             int content = Begin();
-            Write($"<</Length {draw.Length}>>stream\n{draw}\nendstream\nendobj\n");
+            Write($"<</Length {draw.Length}>>stream\n{draw}endstream\nendobj\n");
             _pages.Add(Begin());
-            Write($"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {N(_paper.Width)} {N(_paper.Height)}]/Resources<</XObject<</I {image} 0 R>>>>/Contents {content} 0 R>>\nendobj\n");
+            Write($"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {N(_paper.Width)} {N(_paper.Height)}]/Resources<</XObject<<{string.Concat(images.Select((n, i) => $"/I{i} {n} 0 R"))}>>/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>>>>>/Contents {content} 0 R>>\nendobj\n");
         }
 
         public void Dispose()

@@ -1,5 +1,6 @@
 // Cajas: compara dónde pone el motor (KillerPdf.Engine) cada línea de texto con dónde la dibuja PDFium.
 // Uso: Cajas <pdf-o-carpeta> [salida.json] [máx-páginas-por-pdf]
+// CAJAS_VACIOS=1 dice qué recuadros de «Editar» no tienen nada pintado dentro (textos, imágenes y trazos).
 // CAJAS_FILAS=1 lista también los recuadros. Una línea está «bien» si las letras que PDFium dibuja dentro de su caja son las de la línea. Si no, busca dónde
 // dibuja PDFium ese texto y apunta el desfase. Sale con código 1 si alguna línea queda fuera de sitio.
 using System.Text;
@@ -41,6 +42,54 @@ foreach (string file in files)
         IReadOnlyList<EditableBlock> blocks;
         try { blocks = TextEditService.GetBlocks(doc, page); }
         catch (Exception e) { details.Add(new { page, error = e.GetType().Name + ": " + e.Message }); continue; }
+        if (Environment.GetEnvironmentVariable("CAJAS_VACIOS") == "1")
+        {
+            const double k = 3;
+            PageGeometry pg = render.GetGeometry(page);
+            if (pg.Width * pg.Height > 4e6) continue;
+            PageBitmap ink = render.Render(page, k, annotations: false);
+            // Los trazos que la app esconde por no verse: se borran, y la página tiene que quedar igual.
+            var kept = CalioPdf.Core.Pdf.PageSurgeon.FindPaths(render, page).Select(o => o.Order).ToHashSet();
+            var hidden = render.GetPaths(page).Select((o, n) => (o.Object, o.Fill, o.Stroke, Order: n)).Where(o => !kept.Contains(o.Order) && (o.Fill ?? o.Stroke) is not null && o.Object.Shown(pg) is { } b && Math.Max(b.Width, b.Height) >= 3)
+                .Select(o => new CalioPdf.Core.Pdf.Moved(null, new CalioPdf.Core.Pdf.PageObject(page, CalioPdf.Core.Pdf.PageObjectKind.Path, o.Object.Shown(pg)!.Value, o.Order), o.Object.Shown(pg)!.Value)).ToList();
+            if (hidden.Count > 0)
+                try
+                {
+                    using PdfiumDocument without = PdfiumDocument.Open(CalioPdf.Core.Pdf.PageSurgeon.DeleteAll(bytes, page, hidden));
+                    byte[] now = without.Render(page, k, annotations: false).Bgra;
+                    // Un blanco que pisa medio punto de una raya vecina la recorta un poco: eso no es verse. Una mancha de 5×5 píxeles (punto y medio), sí.
+                    var tall = new int[ink.Width];
+                    int changed = 0, spots = 0, sx = 0, sy = 0;
+                    for (int y = 0; y < ink.Height; y++)
+                        for (int x = 0, wide = 0; x < ink.Width; x++)
+                        {
+                            int i = y * ink.Stride + x * 4;
+                            bool other = Math.Abs(now[i] - ink.Bgra[i]) + Math.Abs(now[i + 1] - ink.Bgra[i + 1]) + Math.Abs(now[i + 2] - ink.Bgra[i + 2]) > 24;
+                            if (other) changed++;
+                            tall[x] = other ? tall[x] + 1 : 0;
+                            wide = tall[x] >= 5 ? wide + 1 : 0;
+                            if (wide >= 5) { spots++; (sx, sy) = (x, y); }
+                        }
+                    Console.WriteLine($"{(spots == 0 ? "ESCONDE" : "SEVEIA")} {Path.GetFileName(file)} p{page + 1} {hidden.Count} trazos, {kept.Count} quedan, {changed} píxeles cambian{(spots > 0 ? $", con mancha en {sx / k:0},{sy / k:0}" : "")}");
+                }
+                catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"ESCONDE? {Path.GetFileName(file)} p{page + 1} {hidden.Count} trazos: {Cut(e.Message)}"); }
+            foreach (var (kind, box, text) in blocks.Select(x => ("TEXTO", x.Bounds, $"{x.FontName} {x.FontSize:0.#} «{Cut(x.Text)}» " + string.Join(' ', x.Text.Take(12).Select(c => $"{(int)c:X4}"))))
+                .Concat(CalioPdf.Core.Pdf.PageSurgeon.FindImages(render, page).Select(o => ("IMAGEN", o.Bounds, o.Kind.ToString())))
+                .Concat(CalioPdf.Core.Pdf.PageSurgeon.FindPaths(render, page).Select(o => ("TRAZO", o.Bounds, $"{o.Look}"))))
+            {
+                var (ax, ay) = pg.ToDevice(box.Left + pg.CropLeft, box.Top + pg.CropBottom, k);
+                var (bx, by) = pg.ToDevice(box.Right + pg.CropLeft, box.Bottom + pg.CropBottom, k);
+                int x0 = Math.Max(0, (int)Math.Min(ax, bx) - 3), x1 = Math.Min(ink.Width - 1, (int)Math.Max(ax, bx) + 3), y0 = Math.Max(0, (int)Math.Min(ay, by) - 3), y1 = Math.Min(ink.Height - 1, (int)Math.Max(ay, by) + 3);
+                int first = -1; bool painted = false;
+                for (int y = y0; y <= y1 && !painted; y++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        int at = y * ink.Stride + x * 4, color = ink.Bgra[at] | ink.Bgra[at + 1] << 8 | ink.Bgra[at + 2] << 16;
+                        if (first < 0) first = color; else if (color != first) { painted = true; break; }
+                    }
+                if (!painted) Console.WriteLine($"VACIO {Path.GetFileName(file)} p{page + 1} {kind} ({Box(box)}) {text}");
+            }
+        }
         // CAJAS_FILAS=1 escribe cada recuadro con sus líneas: sirve para comparar dos versiones del agrupado con diff.
         if (rowsToo) foreach (EditableBlock block in blocks)
             Console.WriteLine($"FILA {Path.GetFileName(file)} p{page + 1} {(block.Paragraph is null ? "línea" : "párrafo")} «{block.Text.Replace("\n", " / ")}»");

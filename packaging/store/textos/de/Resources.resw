@@ -7,6 +7,7 @@
   <data name="Editor" xml:space="preserve"><value>PDF-Editor</value></data>
   <data name="Documento" xml:space="preserve"><value>PDF-Dokument</value></data>
   <data name="Juntar" xml:space="preserve"><value>Ausgewählte zusammenführen</value></data>
+  <data name="Imprimir" xml:space="preserve"><value>Drucken …</value></data>
   <data name="Comprimir" xml:space="preserve"><value>Komprimieren …</value></data>
   <data name="Word" xml:space="preserve"><value>In Word umwandeln …</value></data>
   <data name="Proteger" xml:space="preserve"><value>Mit Passwort schützen …</value></data>

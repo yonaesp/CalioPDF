@@ -9,6 +9,7 @@ using SkiaSharp;
 // Uso: Herramientas <carpeta o pdf> <salida> [herramienta,…] [clave=valor…]. Los PDF que salen quedan en <salida> para pasarles qpdf --check.
 if (args[0] == "ver") { Sheet(args[1], args[2], args.Length > 3 ? args[3] : ""); return 0; }
 if (args[0] == "crear") return Create(args[1], args[2], args.Length > 3 ? args[3] : "a4");
+if (args[0] == "imprimir") return PrintTest.Run(args.Length > 1 ? args[1] : null);
 if (args[0] == "juntar") return Join(args[1], args[2]);
 if (args[0] == "pdfa") return Archive(args[1], args[2]);
 if (args[0] == "leer") return ReadCodes(args[1..]);

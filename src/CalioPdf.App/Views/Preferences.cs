@@ -30,6 +30,8 @@ public sealed class Preferences
     /// <summary>Lo que hace solo: guardar lo impreso y atender una carpeta.</summary>
     public PrintSaving Printed { get; set; } = new();
     public Watching Watched { get; set; } = new();
+    /// <summary>Lo último elegido al imprimir. Ni las páginas ni las copias: eso es de cada vez.</summary>
+    public PrintChoices Printing { get; set; } = new();
     public string? LastCertificateFile { get; set; }
     public List<string> FavoriteFonts { get; set; } = [];
     public List<string> RecentFonts { get; set; } = [];
@@ -147,4 +149,17 @@ public sealed class Preferences
         if (Recent.Count > 12) Recent.RemoveRange(12, Recent.Count - 12);
         Save();
     }
+}
+
+/// <summary>Lo que se recuerda del diálogo de imprimir. <see cref="Paper"/>: vacío, según la página; si no, el nombre del papel.</summary>
+public sealed record PrintChoices
+{
+    public string Paper { get; init; } = "";
+    /// <summary>De fábrica, un plano A3 en papel A3 sale a su tamaño: ajustado a los márgenes perdería la escala.</summary>
+    public CalioPdf.Core.Printing.PrintSetup Setup { get; init; } = new() { Size = CalioPdf.Core.Printing.PrintSize.Shrink };
+    public CalioPdf.Core.Printing.PrintSides? Sides { get; init; }
+    public CalioPdf.Core.Printing.PrintInk Ink { get; init; }
+    public bool Gray { get; init; }
+    public int Dpi { get; init; } = 300;
+    public bool AsImage { get; init; }
 }

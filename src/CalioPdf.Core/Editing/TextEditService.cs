@@ -141,7 +141,7 @@ public sealed class TextEditService(FontResolver fonts)
         if (drawn.Count > 20_000) drawn.RemoveRange(20_000, drawn.Count - 20_000);
         List<WordBox> words = Boxes(content.Words);
         var lines = content.Lines
-            .Where(l => l.WritingDirection == PdfWritingDirection.LeftToRight && l.Text.Any(c => !char.IsWhiteSpace(c) && c is not ('\uFEFF' or '\u200B' or '\u00AD')))
+            .Where(l => l.WritingDirection == PdfWritingDirection.LeftToRight && l.Text.Any(Shows))
             .Select(l => (Line: l, Row: MakeRow(l, words))).Where(l => l.Row.Words.Count < 5000)
             .SelectMany(l => SplitLayers(l.Row).SelectMany(r => SplitColumns(r, l.Line, drawn)))
             .ToList();
@@ -179,6 +179,9 @@ public sealed class TextEditService(FontResolver fonts)
         }
         return blocks.OrderByDescending(b => Math.Round(b.Bounds.Top)).ThenBy(b => b.Bounds.Left).ToList();
     }
+
+    /// <summary>Si ese signo se ve. Word deja líneas con solo un espacio, un signo de control o el espacio de Symbol (U+F020).</summary>
+    private static bool Shows(char c) => !char.IsWhiteSpace(c) && !char.IsControl(c) && c is not ('\uFEFF' or '\u00AD' or '\uF020' or '\u2060' or >= '\u200B' and <= '\u200F');
 
     /// <summary>Dos líneas con alguna palabra impresa encima de otra, no solo rozándose.</summary>
     private static bool Covers(TextRow a, TextRow b) => a.Words.Any(x => b.Words.Any(y => Stacked(x, y) && Overlap(x.Bounds, y.Bounds) > 0.3));

@@ -364,7 +364,7 @@ public sealed partial class MainWindow
             {
                 // dialogpress <botón>: pulsa ese botón del diálogo abierto. Si abre una dirección, la dice.
                 if (Dialogs.Current is not { } asked) { log("  FALLO no hay diálogo"); return true; }
-                Button? wanted = asked.Window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => (string?)b.Content == arg);
+                Button? wanted = asked.Window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Content as string == arg || b.Content is TextBlock t && t.Text?.EndsWith(arg, StringComparison.Ordinal) == true);
                 if (wanted is null) { log($"  FALLO el diálogo no tiene «{arg}»"); return true; }
                 _launched = "";
                 wanted.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -375,7 +375,7 @@ public sealed partial class MainWindow
             case "updatebar":
             {
                 // updatebar <botón>: pulsa un botón de la franja de versión nueva y dice qué pone después.
-                Button? button = (_updateBar.Child as DockPanel)?.Children.OfType<StackPanel>().First().Children.OfType<Button>().FirstOrDefault(b => (string?)b.Content == arg);
+                Button? button = (_updateBar.Child as DockPanel)?.Children.OfType<StackPanel>().First().Children.OfType<Button>().FirstOrDefault(b => b.Content as string == arg || b.Content is TextBlock t && t.Text?.EndsWith(arg, StringComparison.Ordinal) == true);
                 if (button is null || !_updateBar.IsVisible) { log($"  FALLO la franja no tiene «{arg}»: {UpdateBarText()}"); return true; }
                 button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await Settle(1500);
@@ -395,9 +395,9 @@ public sealed partial class MainWindow
                 _ = arg switch
                 {
                     "signature" => AskSignatureAsync(), "cert" => SignWithCertificateAsync(), "signatures" => CheckSignaturesAsync(), "stamp" => AddStampAsync(), "report" => ShowReportAsync(), "props" => ShowPropertiesAsync(),
-                    "print" => AskPrintAsync(_session!, ["Impresora de prueba", "Otra impresora"], "Impresora de prueba"),
-                    "printpage" => AskPrintAsync(_session!, ["Impresora de prueba"], "Impresora de prueba", CurrentPage()),
-                    "printview" => AskPrintAsync(_session!, ["Impresora de prueba"], "Impresora de prueba", CurrentPage(), VisiblePart(_pages[CurrentPage()])),
+                    "print" => AskTestPrint(),
+                    "printpage" => AskTestPrint(CurrentPage()),
+                    "printview" => AskTestPrint(CurrentPage(), VisiblePart(_pages[CurrentPage()])),
                     _ => (Task)Task.CompletedTask
                 };
                 for (int i = 0; i < 40 && (i < 4 || Dialogs.Current is null); i++) await Settle(225);
@@ -754,10 +754,13 @@ public sealed partial class MainWindow
             {
                 // paint <página> <fichero.png> [vista]: lo que saldría por la impresora con el trabajo de esa página.
                 int page = int.Parse(words[0]) - 1;
-                var job = new PrintJob("", 1, [page], PrintSize.Fit, 1, 150, PrintSides.One, false, true, words.Length > 2 ? VisiblePart(_pages[page]) : null);
-                var painted = job.Paint(_session!.Render, page, 150 / 72.0);
+                Rect? view = words.Length > 2 ? VisiblePart(_pages[page]) : null;
+                var (pw, ph) = _session!.Render.GetGeometry(page).Displayed;
+                var area = view is { } seen ? new Core.Printing.PrintBox(seen.X, seen.Y, seen.Width, seen.Height) : new Core.Printing.PrintBox(0, 0, pw, ph);
+                using var copy = Core.Rendering.PdfiumDocument.Open(PrintableCopy(_session!));
+                var painted = copy.RenderForPrint(page, area, 150 / 72.0);
                 File.WriteAllBytes(words[1], Pictures.Encode(painted, false, 90, 150));
-                log(string.Create(CultureInfo.InvariantCulture, $"  {painted.Width}×{painted.Height} px, zona {(job.View is { } v ? $"{v.X:0},{v.Y:0} de {v.Width:0}×{v.Height:0} pt" : "entera")}"));
+                log(string.Create(CultureInfo.InvariantCulture, $"  {painted.Width}×{painted.Height} px, zona {(view is { } v ? $"{v.X:0},{v.Y:0} de {v.Width:0}×{v.Height:0} pt" : "entera")}"));
                 return true;
             }
             case "tab": if (_signatureDialog is { } sd) sd.Tabs.SelectedIndex = int.Parse(arg); await Settle(400); return true;
