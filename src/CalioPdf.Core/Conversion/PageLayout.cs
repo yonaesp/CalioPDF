@@ -530,6 +530,9 @@ public static partial class PageLayout
     {
         var found = new List<FlowImage>();
         var loose = new List<PdfContentBounds>();
+        // Las giradas se recortan de la página: mil en el mismo sitio son un solo recorte, y entre todas no pasan de treinta páginas.
+        var cuts = new Dictionary<PdfContentBounds, byte[]>();
+        double room = 30 * g.Width * g.Height;
         PdfContentBounds Own(double l, double b, double r, double t) => new(Math.Max(0, l - g.CropLeft), Math.Max(0, b - g.CropBottom), Math.Min(g.Width, r - g.CropLeft), Math.Min(g.Height, t - g.CropBottom));
         bool Used(PdfContentBounds box) => box.Width >= 4 && box.Height >= 4 && g.Rotation == 0 && !(box.Width * box.Height > 0.7 * g.Width * g.Height && texts.Any(t => Covered(t.Box, box) > 0.5));
         // De la que no se va a usar, o se va a recortar de la página pintada, no se leen los puntos.
@@ -538,7 +541,12 @@ public static partial class PageLayout
             PdfContentBounds box = Own(i.Left, i.Bottom, i.Right, i.Top);
             if (!Used(box)) continue;
             bool turned = !i.Upright || i.Cut;
-            byte[]? data = turned ? Png(picture().Crop(box.Left / g.Width, 1 - box.Top / g.Height, box.Right / g.Width, 1 - box.Bottom / g.Height)) : i.Jpeg ?? (i.Pixels is { } p ? Png(p) : null);
+            if (turned && !cuts.ContainsKey(box))
+            {
+                if ((room -= box.Width * box.Height) < 0) continue;
+                cuts[box] = Png(picture().Crop(box.Left / g.Width, 1 - box.Top / g.Height, box.Right / g.Width, 1 - box.Bottom / g.Height));
+            }
+            byte[]? data = turned ? cuts[box] : i.Jpeg ?? (i.Pixels is { } p ? Png(p) : null);
             if (data is not null) found.Add(new FlowImage(box, data, i.Jpeg is not null && !turned));
         }
         // Un logotipo o una gráfica dibujados con trazos se llevan como imagen, recortados de la página.

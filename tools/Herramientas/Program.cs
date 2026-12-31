@@ -86,6 +86,7 @@ if (args[0] == "trazos") return CalioPdf.Tools.PathTest.Run(args[1], args[2]);
 if (args[0] == "anotaciones") return BadNotes(args[1], args[2]);
 if (args[0] == "correos") return CalioPdf.Tools.MailTest.Run(args[1], args[2], args.Length > 3 ? int.Parse(args[3]) : 12);
 if (args[0] == "seguridad") return CalioPdf.Tools.SafetyTest.Run(args[1..]);
+if (args[0] == "medidas") return CalioPdf.Tools.Sizes.Run(args[1]);
 string input = args[0], output = args[1];
 string[] only = args.Length > 2 && !args[2].Contains('=') && args[2] != "todas" ? args[2].Split(',') : [];
 var set = args.Skip(2).Where(a => a.Contains('=')).Select(a => a.Split('=', 2)).ToDictionary(p => p[0], p => p[1]);

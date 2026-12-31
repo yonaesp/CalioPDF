@@ -157,6 +157,7 @@ public static class ConvertTools
         double least = i.Number("mínimo", 32);
         var files = new List<(string, byte[])>();
         var seen = new HashSet<string>();
+        long room = 1_500_000_000;
         foreach (int p in i.Pages(render.PageCount))
         {
             i.Cancel.ThrowIfCancellationRequested();
@@ -168,6 +169,7 @@ public static class ConvertTools
                 byte[] data = image.Jpeg ?? PageLayout.Png(image.Pixels!);
                 // El mismo logotipo en cada página se guarda una vez.
                 if (!seen.Add(System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)))) continue;
+                if ((room -= data.Length) < 0) throw new ToolError(T("las imágenes ocupan demasiado para sacarlas de una vez: hazlo por grupos de páginas."));
                 files.Add((T($"{Stem(i)}-pág{p + 1}-{++n}.{(image.Jpeg is null ? "png" : "jpg")}"), data));
             }
         }

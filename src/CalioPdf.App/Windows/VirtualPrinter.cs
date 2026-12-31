@@ -61,8 +61,16 @@ internal static class VirtualPrinter
           New-Item -ItemType Directory -Force -Path $folder | Out-Null
           if ((Get-Item -Force $folder).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$folder es un enlace a otra carpeta" }
           & $icacls $folder /setowner '*S-1-5-32-544' | Out-Null
-          & $icacls $folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*{{user}}:(OI)(CI)M' | Out-Null
-          if ($LASTEXITCODE -ne 0) { throw "icacls $LASTEXITCODE" }
+          # Los permisos se ponen nuevos y enteros: si una versión de antes, u otra cuenta, había dejado alguno, se va.
+          $acl = New-Object Security.AccessControl.DirectorySecurity
+          $acl.SetAccessRuleProtection($true, $false)
+          foreach ($one in 'S-1-5-18=FullControl', 'S-1-5-32-544=FullControl', '{{user}}=Modify') {
+            $who, $what = $one.Split('=')
+            $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier($who)), $what, 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+          }
+          [IO.Directory]::SetAccessControl($folder, $acl)
+          # Y lo que ya hubiera dentro, con esos mismos.
+          & $icacls "$folder\*" /reset /T /C /Q 2>&1 | Out-Null
           if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) {
             Enable-WindowsOptionalFeature -Online -FeatureName Printing-PrintToPDFServices-Features -NoRestart | Out-Null
             if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $driver }
@@ -107,10 +115,14 @@ internal static class VirtualPrinter
         try
         {
             string shell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-            using Process run = Process.Start(new ProcessStartInfo(shell, "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"& ([ScriptBlock]::Create([Console]::In.ReadToEnd()))\"")
+            var start = new ProcessStartInfo(shell, "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"& ([ScriptBlock]::Create([Console]::In.ReadToEnd()))\"")
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true
-            })!;
+            };
+            // Con permiso de administrador, nada de lo que el usuario (o un programa suyo) haya dejado en sus variables: con COR_PROFILER, por ejemplo, PowerShell cargaría una biblioteca cualquiera.
+            foreach (string name in start.Environment.Keys.Where(k => k.StartsWith("COR", StringComparison.OrdinalIgnoreCase) || k.StartsWith("COMPLUS", StringComparison.OrdinalIgnoreCase) || k.StartsWith("DOTNET", StringComparison.OrdinalIgnoreCase) || k.StartsWith("PS", StringComparison.OrdinalIgnoreCase)).ToList()) start.Environment.Remove(name);
+            start.Environment["PATH"] = $"{Environment.SystemDirectory};{Environment.GetFolderPath(Environment.SpecialFolder.Windows)};{Path.Combine(Environment.SystemDirectory, "Wbem")}";
+            using Process run = Process.Start(start)!;
             run.StandardInput.Write(install ? InstallScript(user!) : RemoveScript);
             run.StandardInput.Close();
             run.StandardError.ReadToEnd();
@@ -140,6 +152,8 @@ internal static class VirtualPrinter
         bool busy = jobs.Any(j => j.Busy);
         _more = busy || mine.Count > 0;
         if (busy) return null;
+        // La bandeja puede tener lo que ha impreso otra cuenta del equipo: eso no se enseña.
+        if (mine.Count == 0 && jobs.Any(j => (j.Done || j.Stuck) && !string.Equals(j.Owner, Environment.UserName, StringComparison.OrdinalIgnoreCase))) return null;
         if (mine.Count == 0) return Take() is { } loose ? new(loose, "", () => { }) : null;
 
         PrintJob job = mine[0];

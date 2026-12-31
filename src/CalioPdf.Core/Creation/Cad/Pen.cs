@@ -38,6 +38,8 @@ internal sealed class Pen(PdfContentStreamBuilder? content)
     public void Save() { content?.SaveState(); _saved.Push((_stroke, _fill, _width, _dash)); }
     public void Restore() { content?.RestoreState(); (_stroke, _fill, _width, _dash) = _saved.Pop(); }
 
+    private long _steps;
+
     private bool Path(Trace trace, Place place)
     {
         if (trace.Steps.Any(s => s.Op != 'h' && (!s.A.Finite || !s.B.Finite || !s.C.Finite))) return false;
@@ -55,6 +57,8 @@ internal sealed class Pen(PdfContentStreamBuilder? content)
             else content.LineTo(a.X, a.Y);
         }
         Drawn++;
+        // Todo va en memoria hasta acabar la hoja.
+        if (content is not null && (_steps += trace.Steps.Count) > 15_000_000) throw new NotSupportedException(T("el plano tiene demasiadas líneas para un solo PDF. Purga el dibujo o guarda cada presentación en un fichero."));
         return !trace.Empty;
     }
 

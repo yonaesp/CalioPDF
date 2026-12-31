@@ -28,7 +28,7 @@ public sealed partial class MainWindow
             PageGeometry g = page.Geometry;
             _lines = known = (session, index, session.Version, Task.Run(() =>
             {
-                try { return new LineMap(session.View.GetLines(index), g.Width, g.Height); }
+                try { return new LineMap(session.View.GetLines(index), g.Width, g.Height, g.CropLeft, g.CropBottom); }
                 catch (Exception e) when (e is InvalidDataException or ObjectDisposedException) { return null; }
             }));
         }

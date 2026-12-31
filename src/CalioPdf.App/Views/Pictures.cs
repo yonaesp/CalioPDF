@@ -12,6 +12,13 @@ public static class Pictures
     /// <summary>Hasta dónde se abre una imagen entera en memoria: 100 millones de píxeles son 400 MB.</summary>
     public const long MaxPixels = 100_000_000;
 
+    /// <summary>Una imagen del portapapeles, si no es más grande de lo que se puede tener en memoria.</summary>
+    public static SKBitmap? Decode(byte[] data)
+    {
+        using SKCodec? codec = SKCodec.Create(new MemoryStream(data));
+        return codec is not null && (long)codec.Info.Width * codec.Info.Height <= MaxPixels ? SKBitmap.Decode(codec) : null;
+    }
+
     /// <summary>Abre una imagen ya derecha (los móviles guardan el giro aparte) y sin pasar de <paramref name="maxSide"/> px.</summary>
     public static SKBitmap Load(string path, int maxSide = 4000)
     {

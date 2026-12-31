@@ -582,13 +582,22 @@ public sealed partial class MainWindow
     /// <summary>Guardar un PDF que tenía contraseña lo deja sin ella: se avisa una vez.</summary>
     private async Task<bool> ConfirmUnprotectAsync()
     {
+        if (_session is { Limited: true } limited) return await KeepLimitsAsync(limited);
         if (_session is not { LosesPassword: true } || _unprotectAccepted || _testing) return true;
         if (await Dialogs.AskAsync(this, T("Guardar sin contraseña"), T("Este PDF tenía contraseña. Al guardarlo quedará sin ella y cualquiera podrá abrirlo."), T("Guardar sin contraseña"), T("Cancelar")) != T("Guardar sin contraseña")) return false;
         return _unprotectAccepted = true;
     }
 
+    /// <summary>Su autor le puso límites y no se ha dado su contraseña: lo que se guarde los lleva también. Se dice una vez.</summary>
+    private async Task<bool> KeepLimitsAsync(DocumentSession session)
+    {
+        if (!_testing && !await YesAsync(T("Se guarda con sus límites"), T("El autor de este PDF limitó lo que se puede hacer con él, y lo que guardes llevará los mismos límites. Su contraseña de permisos dejará de valer en el fichero nuevo: si la sabes, quítaselos antes en Herramientas › Quitar la contraseña."), T("Guardar con sus límites"), T("Cancelar"))) return false;
+        session.KeepLimits();
+        return true;
+    }
+
     /// <summary>Lo mismo para lo que se saca del documento: páginas sueltas, una copia, el correo o el firmado.</summary>
-    private async Task<bool> UnprotectedOutAsync(DocumentSession session, string what) => !session.LosesPassword || _unprotectAccepted || _testing
+    private async Task<bool> UnprotectedOutAsync(DocumentSession session, string what) => session.Limited ? await KeepLimitsAsync(session) : !session.LosesPassword || _unprotectAccepted || _testing
         || await YesAsync(T("Irá sin contraseña"), T($"Este PDF tenía contraseña, y {what} no la llevará: cualquiera podrá abrirlo. Para que la lleve, ponle una antes en Herramientas › Proteger."), T("Seguir sin contraseña"), T("Cancelar"));
 
     /// <summary>Si no se ha podido rehacer limpio, lo borrado sigue dentro: quien lo recibe podría recuperarlo.</summary>
@@ -644,13 +653,13 @@ public sealed partial class MainWindow
             for (int page = 0; page < Math.Min(session.PageCount, 200); page++)
                 lock (session.EngineLock)
                     foreach (var (name, inside) in CalioPdf.Core.Documents.PageInfo.Fonts(session.Engine, page)) fonts[name] = inside && fonts.GetValueOrDefault(name, true);
-            if (fonts.Count > 0) rows.Add((T("Letras"), string.Join("\n", fonts.Take(30).Select(f => f.Value ? f.Key : T($"{f.Key} (no va dentro)"))) + (fonts.Count > 30 ? T($"\n… y {fonts.Count - 30} más") : "")));
+            if (fonts.Count > 0) rows.Add((T("Letras"), string.Join("\n", fonts.Take(30).Select(f => (Name: f.Key.Length > 100 ? f.Key[..100] + "…" : f.Key, f.Value)).Select(f => f.Value ? f.Name : T($"{f.Name} (no va dentro)"))) + (fonts.Count > 30 ? T($"\n… y {fonts.Count - 30} más") : "")));
             lock (session.EngineLock)
             {
                 PdfDocument document = session.Engine;
                 if (PdfAccess.Get(document, document.Trailer, "Info") is PdfDictionary info)
                     foreach (var (key, name) in new[] { ("Title", T("Título")), ("Author", T("Autor")), ("Subject", T("Asunto")), ("Keywords", T("Palabras clave")), ("Creator", T("Creado con")), ("Producer", T("Generado por")), ("CreationDate", T("Creado")), ("ModDate", T("Modificado")) })
-                        if (PdfAccess.ReadText(PdfAccess.Get(document, info, key)) is { Length: > 0 } value)
+                        if (PdfAccess.ReadText(PdfAccess.Get(document, info, key)) is { Length: > 0 } whole && (whole.Length > 2000 ? whole[..2000] + "…" : whole) is var value)
                             rows.Add((name, key.EndsWith("Date") ? OverlayService.ReadDate(value) is { } at ? DayAndTime(at) : value : value));
             }
         }

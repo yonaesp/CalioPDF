@@ -18,6 +18,7 @@ internal static partial class Native
     [DllImport(Lib)] public static extern void FPDF_CloseDocument(IntPtr document);
     [DllImport(Lib)] public static extern int FPDF_GetPageBoundingBox(IntPtr page, out RectF box);
     [DllImport(Lib)] public static extern uint FPDF_GetDocPermissions(IntPtr document);
+    [DllImport(Lib)] public static extern int FPDF_GetSecurityHandlerRevision(IntPtr document);
     [DllImport(Lib)] public static extern int FPDF_GetPageCount(IntPtr document);
     [DllImport(Lib)] public static extern int FPDF_GetFormType(IntPtr document);
     [DllImport(Lib)] public static extern IntPtr FPDFDOC_InitFormFillEnvironment(IntPtr document, IntPtr info);
@@ -272,6 +273,22 @@ public sealed partial class PdfiumDocument : IDisposable
     public int SignatureFields { get { lock (Native.Lock) return _signatureFields ??= Math.Max(0, Native.FPDF_GetSignatureCount(Check())); } }
     private int? _signatureFields;
 
+    /// <summary>Las medidas ya leídas por otro lado. Pedírselas a PDFium una a una le hace leer el dibujo entero de cada página, y con miles se nota. Solo valen las que casan con lo que mide él.</summary>
+    public void Measure(IReadOnlyList<PageGeometry?> known)
+    {
+        Measured = true;
+        if (known.Count != _geometry.Length) return;
+        lock (Native.Lock)
+        {
+            IntPtr document = Check();
+            for (int i = 0; i < known.Count; i++)
+                if (_geometry[i] is null && known[i] is { } g && Native.FPDF_GetPageSizeByIndexF(document, i, out Native.SizeF size) != 0
+                    && Math.Abs(size.Width - g.Displayed.Width) < 0.01 && Math.Abs(size.Height - g.Displayed.Height) < 0.01) _geometry[i] = g;
+        }
+    }
+
+    public bool Measured { get; private set; }
+
     public PageGeometry GetGeometry(int index)
     {
         if (_geometry[index] is { } known) return known;
@@ -439,6 +456,20 @@ public sealed partial class PdfiumDocument : IDisposable
     /// <summary>Los permisos con los que se ha abierto (tabla 22 de la norma): todo a 1 si no hay cifrado o se abrió con la
     /// contraseña de permisos.</summary>
     public uint Permissions { get { lock (Native.Lock) return Native.FPDF_GetDocPermissions(Check()); } }
+
+    /// <summary>Sin ningún límite: no está protegido, o se ha abierto con la contraseña de permisos. Son imprimir, modificar, copiar y comentar;
+    /// y, salvo en los más antiguos, que no los tenían, también rellenar, montar páginas e imprimir en buena calidad.</summary>
+    public bool AllAllowed
+    {
+        get
+        {
+            lock (Native.Lock)
+            {
+                uint all = Native.FPDF_GetSecurityHandlerRevision(Check()) == 2 ? 60u : 3388u;
+                return (Native.FPDF_GetDocPermissions(Check()) & all) == all;
+            }
+        }
+    }
 
     /// <summary>Trae todas las páginas de otro documento a la posición <paramref name="at"/>. Solo cambia lo que está en memoria: después, <see cref="SaveCopy"/>.</summary>
     public bool Import(PdfiumDocument other, int at)
@@ -637,7 +668,9 @@ public sealed partial class PdfiumDocument : IDisposable
     public IReadOnlyList<VectorShape> GetShapes(int index, bool images = true, Action? other = null)
     {
         var shapes = new List<VectorShape>();
-        long room = ImageRoom;
+        long room = ImageRoom, clipRoom = 4_000_000;
+        // El mismo recorte se repite en cada objeto: se recorre y se guarda una vez. PDFium lo comparte entre ellos, y se conoce por dónde está su primer punto.
+        var known = new Dictionary<(IntPtr First, int Count, (double, double, double, double, double, double) Outer), string>();
         bool shaded = false;
         lock (Native.Lock)
         {
@@ -655,12 +688,20 @@ public sealed partial class PdfiumDocument : IDisposable
                 int type = Native.FPDFPageObj_GetType(o);
                 if (type == 1 || o == IntPtr.Zero || depth > 8) return;
                 var own = new List<string>(clips);
-                if (Native.FPDFPageObj_GetClipPath(o) is var clip && clip != IntPtr.Zero)
+                if (images && Native.FPDFPageObj_GetClipPath(o) is var clip && clip != IntPtr.Zero)
                     for (int c = 0, n = Native.FPDFClipPath_CountPaths(clip); c < n && c < 6; c++)
                     {
-                        int at = c;
-                        string d = Trace(Native.FPDFClipPath_CountPathSegments(clip, c), k => Native.FPDFClipPath_GetPathSegment(clip, at, k), outer);
-                        if (d.Length > 0 && !own.Contains(d)) own.Add(d);
+                        int at = c, segments = Native.FPDFClipPath_CountPathSegments(clip, c);
+                        if (segments <= 0) continue;
+                        var key = (Native.FPDFClipPath_GetPathSegment(clip, at, 0), segments, outer);
+                        if (!known.TryGetValue(key, out string? d))
+                        {
+                            // Un recorte distinto de miles de trazos en cada objeto no acabaría. Sin él, se vería lo que no se ve: esa pieza se deja fuera y se cuenta.
+                            if (segments > 20_000 || (clipRoom -= segments + 4) < 0) { ImagesLeftOut++; return; }
+                            known[key] = d = Trace(segments, k => Native.FPDFClipPath_GetPathSegment(clip, at, k), outer);
+                        }
+                        if (d.Length == 0) continue;
+                        if (!own.Contains(d)) own.Add(d);
                     }
                 Native.FPDFPageObj_GetMatrix(o, out Native.MatrixF m);
                 var all = Times((m.A, m.B, m.C, m.D, m.E, m.F), outer);
@@ -706,12 +747,17 @@ public sealed partial class PdfiumDocument : IDisposable
                 try { Native.FPDFBitmap_FillRect(bitmap, 0, 0, w, h, 0xFFFFFFFF); Native.FPDF_RenderPageBitmap(bitmap, page, 0, 0, w, h, 0, 0); }
                 finally { Native.FPDFBitmap_Destroy(bitmap); handle.Free(); }
                 var picture = new PageBitmap(w, h, pixels);
+                var cut = new Dictionary<(double, double, double, double), PageBitmap>();
                 for (int i = shapes.Count - 1; i >= 0; i--)
                 {
                     if (shapes[i].Shade is not { } b) continue;
                     double l = Math.Max(b.Left, g.CropLeft), r = Math.Min(b.Right, g.CropLeft + g.Width), low = Math.Max(b.Bottom, g.CropBottom), t = Math.Min(b.Top, g.CropBottom + g.Height);
                     if (r - l < 0.5 || t - low < 0.5) { shapes.RemoveAt(i); continue; }
-                    PageBitmap part = picture.Crop((l - g.CropLeft) / g.Width, 1 - (t - g.CropBottom) / g.Height, (r - g.CropLeft) / g.Width, 1 - (low - g.CropBottom) / g.Height);
+                    if (!cut.TryGetValue((l, low, r, t), out PageBitmap? part))
+                    {
+                        if ((room -= (long)((r - l) * scale + 1) * (long)((t - low) * scale + 1) * 4) < 0) { ImagesLeftOut++; shapes.RemoveAt(i); continue; }
+                        cut[(l, low, r, t)] = part = picture.Crop((l - g.CropLeft) / g.Width, 1 - (t - g.CropBottom) / g.Height, (r - g.CropLeft) / g.Width, 1 - (low - g.CropBottom) / g.Height);
+                    }
                     shapes[i] = new VectorShape(FormattableString.Invariant($"{r - l:0.###} 0 0 {t - low:0.###} {l:0.###} {low:0.###}")) { Clips = shapes[i].Clips, Image = new PdfiumImage(0, l, low, r, t, part, null) };
                 }
             }
@@ -833,7 +879,8 @@ public sealed partial class PdfiumDocument : IDisposable
             var letters = new List<PageLetter>();
             try
             {
-                int count = text == IntPtr.Zero ? 0 : Native.FPDFText_CountChars(text);
+                // Ninguna página de verdad pasa de unas decenas de miles.
+                int count = text == IntPtr.Zero ? 0 : Math.Min(2_000_000, Native.FPDFText_CountChars(text));
                 for (int i = 0; i < count; i++)
                 {
                     uint code = Native.FPDFText_GetUnicode(text, i);

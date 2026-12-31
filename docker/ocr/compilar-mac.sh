@@ -5,6 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."; RAIZ=$PWD; T=$(mktemp -d); export MACOSX_DEPLOYMENT_TARGET=14.0
 git clone -q --depth 1 -b 5.5.6 https://github.com/tesseract-ocr/tesseract "$T/tesseract"
 git clone -q --depth 1 -b 1.87.0 https://github.com/DanBloomberg/leptonica "$T/leptonica"
+# Una etiqueta se puede mover: se comprueba que sigue siendo el mismo código.
+[ "$(git -C "$T/tesseract" rev-parse HEAD) $(git -C "$T/leptonica" rev-parse HEAD)" = "fd17c671c51d6f752f5497345b8cd789297042a6 13275a278eb55b5746e33f95fbf5a2c8f604b3ab" ] || { echo "Tesseract o Leptonica no son los de siempre"; exit 1; }
 cat docker/ocr/puente.cpp >> "$T/tesseract/src/api/capi.cpp"
 # Las mismas funciones que en Windows, con la raya que les pone el Mac delante.
 sed -n 's/^  \([A-Za-z0-9]*\)\r*$/_\1/p' docker/ocr/funciones.def > "$T/funciones.txt"; [ "$(wc -l < "$T/funciones.txt")" -gt 20 ]

@@ -17,6 +17,7 @@ internal static class SingleInstance
     /// <summary>Entrega los argumentos a la ventana abierta. False: no la hay, y esta es la primera.</summary>
     public static bool HandOver(string[] args)
     {
+        Brand.CloseDataFolder();
         // En Mac no hay más que una, y los ficheros le llegan por un aviso del sistema (App.cs).
         if (OperatingSystem.IsMacOS()) return false;
         bool first;
@@ -36,7 +37,7 @@ internal static class SingleInstance
             pipe.Connect(6000);
             // Sin este permiso, Windows deja la ventana detrás de las demás y solo parpadea en la barra.
             if (OperatingSystem.IsWindows()) AllowSetForegroundWindow(-1);
-            pipe.Write(Encoding.UTF8.GetBytes(string.Join('\n', args.Select(a => a.StartsWith("--") || !File.Exists(a) ? a : Path.GetFullPath(a)))));
+            pipe.Write(Encoding.UTF8.GetBytes(string.Join('\0', args.Select(a => a.StartsWith("--") || !File.Exists(a) ? a : Path.GetFullPath(a)))));
             return true;
         }
         catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException) { return false; }
@@ -59,7 +60,7 @@ internal static class SingleInstance
                     // El siguiente se abre antes de leer este: al elegir varios ficheros en el Explorador llegan todos a la vez, y sin nadie escuchando se pierde alguno.
                     next = Open();
                     using var reader = new StreamReader(pipe, Encoding.UTF8);
-                    received(reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries));
+                    received(reader.ReadToEnd().Split('\0', StringSplitOptions.RemoveEmptyEntries));
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Sleep(500); }
             }

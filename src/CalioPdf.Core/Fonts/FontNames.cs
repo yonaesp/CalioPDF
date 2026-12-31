@@ -45,6 +45,8 @@ public static partial class FontNames
 
     public static ParsedFontName Parse(string pdfName)
     {
+        // El nombre lo pone el PDF. Quitarle los estilos cuesta el cuadrado de lo que mide.
+        if (pdfName.Length > 300) pdfName = pdfName[..300];
         bool subset = SubsetPrefix().IsMatch(pdfName);
         string bare = SubsetPrefix().Replace(pdfName, "");
         string family = bare, style = "";

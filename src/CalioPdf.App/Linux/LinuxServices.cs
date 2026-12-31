@@ -59,7 +59,7 @@ internal static partial class LinuxServices
     {
         string handler = Ask(Find("xdg-mime"), ["query", "default", "x-scheme-handler/mailto"], 5).Said.Trim();
         if (!Attaches(handler)) return false;
-        return Ask(Find("xdg-email"), ["--utf8", "--subject", subject, "--attach", path], 15).Code == 0;
+        return Ask(Find("xdg-email"), ["--utf8", "--subject", string.Concat(subject.Where(c => !char.IsControl(c))), "--attach", path], 15).Code == 0;
     }
 
     /// <summary>Un navegador (Gmail) pierde el adjunto. Uno de Snap o de Flatpak no puede leer fuera de su caja.</summary>

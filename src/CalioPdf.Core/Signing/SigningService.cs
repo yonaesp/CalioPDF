@@ -107,16 +107,25 @@ public sealed record SignatureReport(string Name, string Issuer, DateTimeOffset?
 
     public bool Good => Intact && !Revoked;
     /// <summary>Vale, y además lo que se ve es lo que se firmó: solo esto se enseña en verde.</summary>
-    public bool Clean => Good && !RevocationUnknown && (CoversAll || Compared && LaterPages.Count == 0);
+    public bool Clean => Good && !RevocationUnknown && !BreaksCertification && (CoversAll || Compared && LaterPages.Count == 0 && !LaterUnseen);
+
+    /// <summary>Después de firmar se cambió algo que no se ve en las páginas: adónde va un enlace, un adjunto, una acción o lo que solo sale al imprimir.</summary>
+    public bool LaterUnseen { get; init; }
+    /// <summary>Después hay otra firma con certificado (un sello de tiempo no cuenta: no cambia nada de lo que se dice).</summary>
+    public bool LaterSigned { get; init; }
+    /// <summary>Su autor cerró el documento y aun así se le ha añadido algo.</summary>
+    public bool BreaksCertification => Certifies == AfterSigning.Nothing && !CoversAll && (LaterSigned || LaterUnseen || LaterPages.Count > 0);
 
     private string After => CoversAll ? T("Íntegra: nada ha cambiado desde que se firmó.")
         : LaterPages.Count > 0 ? T($"Íntegra, pero después {(LaterSigners.Count > 0 ? T($"se añadió la firma de {string.Join(T(" y la de "), LaterSigners)} y ") : "")}se cambió algo en {(LaterPages.Count == 1 ? T($"la página {LaterPages[0] + 1}") : T($"las páginas {string.Join(", ", LaterPages.Take(8).Select(p => p + 1))}{(LaterPages.Count > 8 ? "…" : "")}"))}.")
         : !Compared ? T("La firma es buena, pero después se añadió algo al documento y no se ha podido comparar todo. Mira «Ver el documento tal como se firmó».")
+        : LaterUnseen ? T("Íntegra, y las páginas se ven como se firmaron, pero después se cambió algo que no se ve en ellas: un enlace, un adjunto, una acción o algo que solo sale al imprimir.")
         : LaterSigners.Count > 0 ? T($"Íntegra: después solo se añadió la firma de {string.Join(T(" y la de "), LaterSigners)}.") : T("Íntegra: lo que se ve es lo que se firmó.");
 
     public string Summary => !Intact ? T("NO VÁLIDA: el documento ha cambiado después de firmarse o la firma está dañada.")
         : Revoked ? T("NO VÁLIDA: quien emitió el certificado lo ha anulado.")
         : After
+          + (BreaksCertification ? T(" Su autor no permitía ningún cambio, y se ha hecho después.") : "")
           + (Trusted ? T(" El certificado es de confianza en este equipo.") : T(" Este equipo no reconoce a quien emitió el certificado, así que la identidad está sin comprobar."))
           + (RevocationUnknown ? T(" No se ha podido preguntar si lo han anulado.") : "")
           + (Expired ? T(" El certificado está caducado hoy.") : "");
@@ -195,7 +204,12 @@ public sealed class SigningService(OverlayService overlays)
             RequestTimestamp = request.TimeServer.Length > 0,
                         TimestampTransport = request.TimeServer.Length == 0 ? null : request.TimeTransport ?? TimeServers.Transport(request.TimeServer)
         });
-        return request.LongTerm ? ValidationData.Embed(signed, field, request.Fetch) : (signed, null);
+        (byte[] made, string? warning) = request.LongTerm ? ValidationData.Embed(signed, field, request.Fetch) : (signed, null);
+        // La hora llega sin cifrar: si no la avala una autoridad que este equipo conozca, puede ser de cualquiera.
+        if (request.TimeServer.Length > 0 && Check(made).LastOrDefault(s => s.Field == field) is { TimeTrusted: false }) warning = string.Join(' ', new[] { warning, T("La hora oficial la ha dado una autoridad que este equipo no conoce.") }.Where(w => !string.IsNullOrEmpty(w)));
+        // Con una firma de antes no se puede fijar el dibujo de las casillas sin estropearla: al menos, que se sepa.
+        if (FormService.AsksToDraw(source)) warning = string.Join(' ', new[] { warning, T("El documento pide a cada programa que dibuje sus casillas a su manera: en otro podrían verse distintas de como las has firmado.") }.Where(w => w is { Length: > 0 }));
+        return (made, warning);
     }
 
     /// <summary>Deja en la página un campo de firma vacío con nuestro dibujo dentro. El motor lo firma después sin tocar el
@@ -268,10 +282,10 @@ public sealed class SigningService(OverlayService overlays)
             var trust = new PdfSignatureTrustOptions { UrlRetrievalTimeout = TimeSpan.FromSeconds(5), UseTrustedSignatureTimestamp = !s.IsDocumentTimestamp, DisableCertificateDownloads = true };
             // Primero sin salir a internet: las direcciones de un certificado las pone quien lo hizo. Solo se pregunta por la anulación si ya es de confianza.
             PdfSignatureVerificationResult r = PdfSignatureVerifier.VerifyTrust(document, s, trust);
-            bool trusted = r.IsCertificateTrusted;
+            bool trusted = r.IsCertificateTrusted && MadeForSigning(s);
             PdfCertificateRevocationStatus? state = !online || !trusted ? null : PdfSignatureVerifier.VerifyTrust(document, s, trust with { RevocationMode = X509RevocationMode.Online, DisableCertificateDownloads = false }).RevocationStatus;
             (DateTimeOffset? official, string authority, bool known) = OfficialTime(s);
-            reports.Add(new SignatureReport(CommonName(r.SignerSubject) ?? s.SignerName ?? s.FieldName, CommonName(r.SignerIssuer) ?? "", s.SigningTime, s.Reason ?? "",
+            reports.Add(new SignatureReport(CommonName(r.SignerSubject) ?? T("Sin nombre en el certificado"), CommonName(r.SignerIssuer) ?? "", s.SigningTime, s.Reason ?? "",
                 r.IsStructurallyValid && r.IsCryptographicallyValid, s.CoversWholeDocument, trusted, r.CertificateNotAfter < DateTimeOffset.Now, r.Error ?? "")
             {
                 Field = s.FieldName, Location = s.Location ?? "", Revoked = state == PdfCertificateRevocationStatus.Revoked, RevocationUnknown = state is not null and not PdfCertificateRevocationStatus.Good and not PdfCertificateRevocationStatus.Revoked,
@@ -281,15 +295,16 @@ public sealed class SigningService(OverlayService overlays)
             });
         }
         int budget = ComparedPages;
-        for (int n = 0; n < reports.Count; n++)
+        // De la última a la primera: el sello de una firma posterior solo se da por bueno si ella misma sigue intacta.
+        foreach (int n in Enumerable.Range(0, reports.Count).OrderByDescending(n => reports[n].SignedLength))
         {
             SignatureReport r = reports[n];
             if (!r.Intact || r.CoversAll || r.SignedLength <= 0 || r.SignedLength >= source.Length) continue;
             SignatureReport[] later = [.. reports.Where(o => o.SignedLength > r.SignedLength)];
-            (List<int> pages, bool all) = Changed(source, (int)r.SignedLength,
+            (List<int> pages, bool unseen, bool all) = Changed(source, (int)r.SignedLength,
                 // Un sello de tiempo lo consigue cualquiera, gratis y sin decir quién es: lo que dibuje cuenta como un cambio.
-                [.. later.Where(o => o is { Good: true, Trusted: true, IsTimeOnly: false }).Select(o => o.Field)], ref budget);
-            reports[n] = r with { LaterSigners = [.. later.Select(o => o.Name).Distinct()], LaterPages = pages, Compared = all };
+                [.. later.Where(o => o is { Clean: true, Trusted: true, IsTimeOnly: false }).Select(o => o.Field)], ref budget);
+            reports[n] = r with { LaterSigners = [.. later.Select(o => o.Name).Distinct()], LaterPages = pages, LaterUnseen = unseen, LaterSigned = later.Any(o => !o.IsTimeOnly), Compared = all };
         }
         return reports;
     }
@@ -326,20 +341,83 @@ public sealed class SigningService(OverlayService overlays)
         PageGeometry g = signed.GetGeometry(page);
         if (seals.Sum(s => s.Width * s.Height) > 0.25 * g.Width * g.Height) return true;
         var under = signed.GetText(page).Letters.Where(l => l.HasBox && seals.Any(s => (l.Left + l.Right) / 2 is var x && (l.Bottom + l.Top) / 2 is var y && x > s.Left && x < s.Right && y > s.Bottom && y < s.Top)).ToList();
-        return under.Count(l => !string.IsNullOrWhiteSpace(l.Text)) > 30 || under.Any(l => l.Text.Any(char.IsDigit));
+        return under.Count(l => !string.IsNullOrWhiteSpace(l.Text)) > 30 || under.Any(l => l.Text.Any(char.IsDigit)) || Ink(signed, page, g, seals);
+    }
+
+    /// <summary>Si debajo de esos sellos hay algo pintado que no es texto que se pueda leer: un importe escaneado, un dibujo, otra firma. Las rayas («Firma: ____», el marco de una casilla) no cuentan.</summary>
+    private static bool Ink(PdfiumDocument signed, int page, PageGeometry g, IReadOnlyList<PdfContentBounds> seals)
+    {
+        var (w, h) = g.Displayed;
+        double scale = Math.Min(2, 3000 / Math.Max(w, h));
+        PageBitmap map = signed.Render(page, scale);
+        (int L, int T, int R, int B) Place(double left, double bottom, double right, double top)
+        {
+            var (ax, ay) = Compare.DocumentComparer.Shown(g, left, bottom);
+            var (bx, by) = Compare.DocumentComparer.Shown(g, right, top);
+            return (Math.Max(0, (int)(Math.Min(ax, bx) * scale) - 1), Math.Max(0, (int)(Math.Min(ay, by) * scale) - 1), Math.Min(map.Width, (int)(Math.Max(ax, bx) * scale) + 2), Math.Min(map.Height, (int)(Math.Max(ay, by) * scale) + 2));
+        }
+        var read = signed.GetText(page).Letters.Where(l => l.HasBox && !string.IsNullOrWhiteSpace(l.Text)).Select(l => Place(l.Left, l.Bottom, l.Right, l.Top)).ToList();
+        foreach (PdfContentBounds s in seals)
+        {
+            var (l, t, r, b) = Place(s.Left, s.Bottom, s.Right, s.Top);
+            int wide = r - l, tall = b - t;
+            if (wide < 3 || tall < 3) continue;
+            var light = new int[wide * tall];
+            var count = new int[256];
+            for (int y = 0; y < tall; y++)
+                for (int x = 0; x < wide; x++)
+                {
+                    int at = (y + t) * map.Stride + (x + l) * 4;
+                    count[light[y * wide + x] = (map.Bgra[at] + map.Bgra[at + 1] * 2 + map.Bgra[at + 2]) / 4]++;
+                }
+            int paper = Array.IndexOf(count, count.Max());
+            var ink = new bool[wide * tall];
+            for (int i = 0; i < ink.Length; i++) ink[i] = Math.Abs(light[i] - paper) > 70;
+            foreach (var (ll, lt, lr, lb) in read.Where(c => c.L < r && c.R > l && c.T < b && c.B > t))
+                for (int y = Math.Max(lt, t); y < Math.Min(lb, b); y++) Array.Fill(ink, false, (y - t) * wide + Math.Max(ll, l) - l, Math.Min(lr, r) - Math.Max(ll, l));
+            bool[] rows = [.. Enumerable.Range(0, tall).Select(y => ink.AsSpan(y * wide, wide).Count(true) > wide * 0.5)], cols = [.. Enumerable.Range(0, wide).Select(x => Enumerable.Range(0, tall).Count(y => ink[y * wide + x]) > tall * 0.6)];
+            int left = 0;
+            for (int y = 0; y < tall; y++) if (!rows[y]) for (int x = 0; x < wide; x++) if (!cols[x] && ink[y * wide + x]) left++;
+            // Una cifra de letra pequeña son unos 25 puntos a esta escala.
+            if (left > 20 * scale * scale / 4) return true;
+        }
+        return false;
+    }
+
+    // Para firmar documentos o correo, o para cualquier cosa. Los mismos usos que admite Acrobat.
+    private static readonly string[] SigningUses = ["2.5.29.37.0", "1.3.6.1.5.5.7.3.4", "1.3.6.1.5.5.7.3.3", "1.3.6.1.5.5.7.3.36", "1.3.6.1.4.1.311.10.3.12", "1.2.840.113583.1.1.5"];
+
+    /// <summary>El certificado es para firmar, y no el de una página web, que se consigue gratis y no dice quién es nadie.</summary>
+    private static bool MadeForSigning(PdfSignatureInfo s)
+    {
+        try
+        {
+            var cms = new SignedCms();
+            cms.Decode(s.Cms.Span);
+            if (cms.SignerInfos is not [{ Certificate: { } own }, ..]) return false;
+            if (own.Extensions.OfType<X509KeyUsageExtension>().FirstOrDefault() is { } key && (key.KeyUsages & (X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation)) == 0) return false;
+            if (own.Extensions.OfType<X509EnhancedKeyUsageExtension>().FirstOrDefault() is not { } ext) return true;
+            string?[] uses = [.. ext.EnhancedKeyUsages.Cast<Oid>().Select(o => o.Value)];
+            if (s.IsDocumentTimestamp) return uses.Contains("1.3.6.1.5.5.7.3.8");
+            // Algunos de persona solo llevan «identificarse»; los de web llevan además «servidor».
+            return uses.Any(u => SigningUses.Contains(u)) || uses.Contains("1.3.6.1.5.5.7.3.2") && !uses.Contains("1.3.6.1.5.5.7.3.1");
+        }
+        catch (CryptographicException) { return false; }
     }
 
     /// <summary>Las páginas que hoy se ven distintas de como se firmaron, sin contar los sellos de las firmas posteriores que valen.</summary>
-    private static (List<int> Pages, bool All) Changed(byte[] source, int signedLength, HashSet<string> laterFields, ref int budget)
+    private static (List<int> Pages, bool Unseen, bool All) Changed(byte[] source, int signedLength, HashSet<string> laterFields, ref int budget)
     {
         var changed = new List<int>();
-        bool all = false;
+        bool all = false, unseen = false;
         try
         {
             // Un campo que ya estaba con ese nombre y no era una firma no es el sello de nadie: lo que cambie en él se tiene que ver.
             laterFields.ExceptWith(FormService.Read(source[..signedLength]).Where(f => f.Kind != FormKind.Signature).Select(f => f.Name));
             (byte[] today, ILookup<int, PdfContentBounds> seals) = WithoutSeals(source, laterFields);
             using PdfiumDocument then = PdfiumDocument.Open(WithoutSeals(source[..signedLength], laterFields).Bytes), now = PdfiumDocument.Open(today);
+            HashSet<string>? before = UnseenParts.Read(TextEditService.OpenDocument(source[..signedLength]), laterFields), after = UnseenParts.Read(TextEditService.OpenDocument(source), laterFields);
+            unseen = before is not null && after is not null && !before.SetEquals(after);
             int pages = Math.Max(then.PageCount, now.PageCount), most = Math.Min(pages, budget);
             budget -= most;
             for (int p = 0; p < most; p++)
@@ -348,21 +426,14 @@ public sealed class SigningService(OverlayService overlays)
                 var a = then.Render(p, 0.6);
                 var b = now.Render(p, 0.6);
                 if (a.Width != b.Width || a.Height != b.Height) { changed.Add(p); continue; }
-                int far = 0;
-                for (int y = 0; y < a.Height; y++)
-                    for (int x = 0; x < a.Width; x++)
-                    {
-                        int at = (y * a.Width + x) * 4;
-                        if (Math.Abs(a.Bgra[at] - b.Bgra[at]) + Math.Abs(a.Bgra[at + 1] - b.Bgra[at + 1]) + Math.Abs(a.Bgra[at + 2] - b.Bgra[at + 2]) < 30) continue;
-                        far++;
-                    }
-                if (far > 3) changed.Add(p);
+                // Las dos salen del mismo programa: si no ha cambiado nada, son iguales punto por punto. Una coma de letra pequeña son dos o tres puntos grises.
+                if (!a.Bgra.AsSpan().SequenceEqual(b.Bgra)) changed.Add(p);
             }
-            all = most == pages;
+            all = most == pages && before is not null && after is not null;
         }
         // Si no se puede mirar, se dice: callarlo sería dar por bueno lo que no se ha visto.
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is InvalidDataException) { }
-        return (changed, all);
+        return (changed, unseen, all);
     }
 
     private static bool HasEvidence(PdfDocument document, PdfSignatureInfo signature)

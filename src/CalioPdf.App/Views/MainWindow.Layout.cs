@@ -280,6 +280,9 @@ public sealed partial class MainWindow
         // Con contraseña o dañado, no se ha abierto: el aviso ya está en la barra de estado, y la herramienta iría a parar a otro documento.
         if (!await OpenFileAsync(path)) return;
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        while (Busy) await Task.Delay(100);
+        // Entretanto ha podido llegar otro del Explorador y ponerse delante: se firmaría el que no es.
+        if (_session is not { } now || !IsAt(now, path)) return;
         await next();
     }
 

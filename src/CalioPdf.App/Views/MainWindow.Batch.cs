@@ -38,6 +38,7 @@ public sealed partial class MainWindow
                 _arriving.Clear();
                 if (all.Length > 1 && all.All(f => Path.GetExtension(f).Equals(".pdf", StringComparison.OrdinalIgnoreCase))) _ = CombinePathsAsync(all);
                 else if (all.Length == 1) _ = OpenArrivedAsync(all);
+                else if (all.Select(ToolForm.OddName).FirstOrDefault(o => o is not null) is { } odd) SetStatus(odd, Paleta.Bad);
                 else if (all.Length > 1 && ToolCatalog.Find("crear-desde-ficheros") is { } create) _ = OpenToolAsync(create, new Dictionary<string, string> { ["ficheros"] = string.Join('\n', all) });
             });
             _arrival.Stop();
@@ -157,10 +158,14 @@ public sealed partial class MainWindow
     private async Task<IReadOnlyList<BatchOutcome>> DoBatchAsync(IReadOnlyList<string> files, IReadOnlyList<BatchStep> steps, string folder)
     {
         var fonts = (await _editorReady).Fonts;
-        SetStatus(T("Trabajando…"));
+        SetStatus(T("Trabajando… Esc para parar."));
         IReadOnlyList<BatchOutcome> results;
-        try { results = await Task.Run(() => Batch.Run(files, steps, folder, fonts, text => Dispatcher.UIThread.Post(() => SetStatus(text)))); }
+        using var stop = new CancellationTokenSource();
+        _job = stop;
+        try { results = await Task.Run(() => Batch.Run(files, steps, folder, fonts, text => Dispatcher.UIThread.Post(() => SetStatus(text)), stop.Token)); }
+        catch (OperationCanceledException) { SetStatus(T($"Parado. Lo que ya estaba hecho, en {folder}.")); return []; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus(T($"No se ha podido: {Reason.Of(e)}"), Paleta.Bad); return []; }
+        finally { _job = null; }
         int good = results.Count(r => r.Ok), look = results.Count(r => r is { Ok: true, Look: true });
         SetStatus((good == results.Count ? T($"Hechos {Plural(good, T("fichero"), T("ficheros"))}, en {folder}.") : T($"{Plural(good, T("bien"), T("bien"))} y {results.Count - good} sin hacer. Lo hecho está en {folder}."))
             + (look > 0 ? T($" En {Plural(look, T("fichero"), T("ficheros"))} no había nada que tachar: míralo antes de enviarlo.") : ""), good == results.Count && look == 0 ? Paleta.Good : Paleta.Warn);

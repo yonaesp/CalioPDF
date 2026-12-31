@@ -158,6 +158,16 @@ public static partial class TextReaders
         }
     }
 
+    /// <summary>Fuera de la carpeta del documento y de la de encima, que es donde suelen estar sus imágenes: un texto ajeno podría meter en el PDF una foto tuya de otro sitio.</summary>
+    private static bool Away(string path, string folder)
+    {
+        string own = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)), home = Path.TrimEndingDirectorySeparator(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        string? above = Path.GetDirectoryName(own);
+        // La de encima no vale si es la del usuario o la raíz: ahí está todo.
+        if (above is null || Path.GetDirectoryName(above) is null || home.Length > 0 && (home.Equals(above, StringComparison.OrdinalIgnoreCase) || home.StartsWith(Path.TrimEndingDirectorySeparator(above) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) above = own;
+        return !path.StartsWith(Path.TrimEndingDirectorySeparator(above) + Path.DirectorySeparatorChar, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+    }
+
     private static Picture? Load(LinkInline link, string? folder, double width)
     {
         if (folder is null || link.Url is not { Length: > 0 } url || url.Contains("://") || url.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return null;
@@ -165,7 +175,7 @@ public static partial class TextReaders
         {
             string path = Path.GetFullPath(Path.Combine(folder, Uri.UnescapeDataString(url).Replace('/', Path.DirectorySeparatorChar)));
             // Una dirección a otro equipo (\\servidor\…) haría que Windows se identificase allí con la cuenta del usuario.
-            if (!string.Equals(Path.GetPathRoot(path), Path.GetPathRoot(Path.GetFullPath(folder)), StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) return null;
+            if (!string.Equals(Path.GetPathRoot(path), Path.GetPathRoot(Path.GetFullPath(folder)), StringComparison.OrdinalIgnoreCase) || !File.Exists(path) || Away(path, folder) || new FileInfo(path).Length is 0 or > 400_000_000) return null;
             PageImage image = PictureReader.Read(File.ReadAllBytes(path))[0];
             double k = 72 / (image.Dpi > 0 ? image.Dpi : 96), w = Math.Min(width, image.Width * k);
             return new Picture(image.Image, w, w * image.Height / image.Width) { After = 8, Alt = link.FirstChild?.ToString() is { Length: > 0 } alt ? alt : T("Imagen") };

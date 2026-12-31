@@ -172,11 +172,13 @@ public sealed partial class MainWindow
             if (tool.Id == "proteger")
             {
                 session!.Protect(ProtectTools.Options(new ToolInput([], "", clean, fonts)));
+                // La copia de rescate va sin contraseña: se borra ya.
+                _ = SaveRescueAsync();
                 SetStatus(T("Listo: la contraseña se pone al guardar el documento."), Paleta.Good);
                 return null;
             }
             // Con lo que deja hacer el autor no basta: quitar sus límites pide su contraseña.
-            bool limited = tool.Id == "desproteger" && session!.CanModify && !(session.CanPrint && session.CanCopy);
+            bool limited = tool.Id == "desproteger" && session!.CanModify && !session.AllAllowed;
             if (tool.Id == "desproteger" && session!.CanModify && !limited)
             {
                 session.Protect(null);
@@ -198,6 +200,7 @@ public sealed partial class MainWindow
             if (result.Document is { } made && (result.OpensNew || tool.Creates))
             {
                 fresh = DocumentSession.Unsaved(made, result.Title is { } title ? title + ".pdf" : tool.Creates ? $"{tool.Name}.pdf" : $"{Path.GetFileNameWithoutExtension(name)} ({tool.Name.ToLowerInvariant()}).pdf");
+                if (!tool.Creates) fresh.From(session);
             }
             else if (result.Document is { } changed)
                 session!.Push(changed, new OtherChange(bytes => ToolCatalog.Run(tool, Input(bytes, CancellationToken.None, null)).Document ?? bytes) { MovesPages = tool.MovesPages });
@@ -229,7 +232,16 @@ public sealed partial class MainWindow
         if (session is not null && files.Any(f => IsPdf(f.Name)))
         {
             if (!await UnprotectedOutAsync(session, files.Count == 1 ? T("lo que se guarda") : T("cada parte"))) { SetStatus(T("Sin guardar.")); return; }
-            files = await Task.Run(() => files.Select(f => IsPdf(f.Name) ? (f.Name, session.Locked(f.Data)) : f).ToList());
+            // Una parte sale con todo lo que llevaba el documento, también lo borrado: se rehace antes de darla.
+            string? left = null;
+            files = await Task.Run(() => files.Select(f =>
+            {
+                if (!IsPdf(f.Name)) return f;
+                var (bytes, why) = DocumentSession.Cleaned(f.Data);
+                left ??= why;
+                return (f.Name, session.Locked(bytes));
+            }).ToList());
+            if (left is not null && !_testing && !await YesAsync(T("Lo borrado sigue dentro"), T($"No se ha podido rehacer el fichero limpio ({left}), así que lo que has borrado o cambiado sigue dentro, aunque no se vea."), T("Guardar de todos modos"), T("Cancelar"))) { SetStatus(T("Sin guardar.")); return; }
         }
         await SaveFilesAsync(files, message);
     }

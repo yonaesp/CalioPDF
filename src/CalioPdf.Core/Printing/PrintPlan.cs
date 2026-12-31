@@ -78,9 +78,21 @@ public static class PrintPlan
     {
         PrintLayout.Several => Several(pages, setup, paper ?? usual),
         PrintLayout.Booklet => Booklet(pages, setup, paper ?? usual),
-        PrintLayout.Poster => [.. pages.SelectMany(p => Poster(p, setup, paper ?? usual))],
+        PrintLayout.Poster => Posters(pages, setup, paper ?? usual),
         _ => [.. pages.Select(p => Single(p, setup, paper ?? For(p, papers, usual)))]
     };
+
+    private static List<PrintSheet> Posters(IReadOnlyList<PrintPage> pages, PrintSetup setup, PrintPaper paper)
+    {
+        var all = new List<PrintSheet>();
+        foreach (PrintPage page in pages)
+        {
+            all.AddRange(Poster(page, setup, paper));
+            // Cada página tiene su tope; entre todas, también.
+            if (all.Count > 10 * MostTiles) throw new NotSupportedException(T($"el póster saldría en {all.Count} hojas. Baja la escala."));
+        }
+        return all;
+    }
 
     private static readonly (double W, double H)[] Known = [(595.28, 841.89), (612, 792), (612, 1008), (841.89, 1190.55), (792, 1224), (1190.55, 1683.78), (1683.78, 2383.94), (2383.94, 3370.39)];
 

@@ -20,7 +20,9 @@ public static class HiddenText
         var nodes = Pages(document);
         PdfIncrementalUpdateBuilder? update = null;
         // El OCR suele dejar su texto en un grupo aparte, no en la propia página.
-        var forms = new Dictionary<int, bool>();
+        // El mismo grupo se puede dibujar unas veces a la vista y otras no: se mira con cada modo, y al final se deja la versión que conserva lo que se ve.
+        var versions = new Dictionary<int, List<(int Kept, PdfStream? Made, int Page)>>();
+        var forms = new Dictionary<(int Number, int Mode), bool>();
         int changed = 0, now = 0;
         var unread = new SortedSet<int>();
         foreach (int page in pages)
@@ -37,6 +39,12 @@ public static class HiddenText
                 update.ReplaceObject(nodes[page].Reference.ObjectNumber, With(nodes[page].Dictionary, ("Contents", update.AddObject(Deflate(PdfContentStreamWriter.Write(kept))))));
             }
             if (own || inside) changed++;
+        }
+        foreach (var (number, all) in versions)
+        {
+            (int most, PdfStream? made, _) = all.MaxBy(v => v.Kept);
+            foreach (int page in all.Where(v => v.Kept < most).Select(v => v.Page)) unread.Add(page);
+            if (made is not null) (update ??= new PdfIncrementalUpdateBuilder(document)).ReplaceObject(number, made);
         }
         return (update?.Build() ?? source, changed, [.. unread]);
 
@@ -81,20 +89,18 @@ public static class HiddenText
 
         bool Form(PdfIndirectReference reference, PdfDictionary around, int mode, int depth)
         {
-            if (forms.TryGetValue(reference.ObjectNumber, out bool known)) return known;
-            forms[reference.ObjectNumber] = false;
+            var key = (reference.ObjectNumber, mode);
+            if (forms.TryGetValue(key, out bool known)) return known;
+            forms[key] = false;
             if (depth > 8) { unread.Add(now); return false; }
             if (Resolve(document, reference) is not PdfStream form || Get(document, form.Dictionary, "Subtype") is not PdfName type || type.ValueAsLatin1() != "Form") return false;
             IReadOnlyList<PdfContentInstruction> all;
             try { all = [.. PdfContentStreamReader.Read(KillerPdf.Engine.Filters.PdfStreamDecoder.Decode(form))]; }
             catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { unread.Add(now); return false; }
             (List<PdfContentInstruction> kept, bool own, bool inside) = Filter(all, Get(document, form.Dictionary, "Resources") as PdfDictionary ?? around, mode, depth + 1);
-            if (own)
-            {
-                update ??= new PdfIncrementalUpdateBuilder(document);
-                update.ReplaceObject(reference.ObjectNumber, new PdfStream(With(form.Dictionary, ("Filter", N("FlateDecode")), ("DecodeParms", null), ("DL", null), ("Length", null)), Deflate(PdfContentStreamWriter.Write(kept)).EncodedData.Span));
-            }
-            return forms[reference.ObjectNumber] = own || inside;
+            if (!versions.TryGetValue(reference.ObjectNumber, out var said)) versions[reference.ObjectNumber] = said = [];
+            said.Add((kept.Count, !own ? null : new PdfStream(With(form.Dictionary, ("Filter", N("FlateDecode")), ("DecodeParms", null), ("DL", null), ("Length", null)), Deflate(PdfContentStreamWriter.Write(kept)).EncodedData.Span), now));
+            return forms[key] = own || inside;
         }
     }
 }

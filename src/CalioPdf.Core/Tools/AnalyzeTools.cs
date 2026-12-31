@@ -97,6 +97,7 @@ public static class AnalyzeTools
         var pictures = new List<(long Bytes, int Width, int Height)>();
         var seen = new HashSet<int>();
         bool code = false;
+        int broken = 0;
         var waiting = new Stack<(PdfObject Item, string Kind)>();
         waiting.Push((document.Trailer, ""));
         while (waiting.TryPop(out var next))
@@ -107,7 +108,7 @@ public static class AnalyzeTools
             {
                 if (!seen.Add(reference.ObjectNumber)) continue;
                 try { item = Resolve(document, reference); }
-                catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { continue; }
+                catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { broken++; continue; }
             }
             if (item is PdfArray list) { foreach (PdfObject child in list) waiting.Push((child, next.Kind)); continue; }
             PdfDictionary? facts = item is PdfStream s ? s.Dictionary : item as PdfDictionary;
@@ -160,6 +161,7 @@ public static class AnalyzeTools
         if (code || sizes.ContainsKey("Código") || Get(document, root, "Names") is PdfDictionary names && Get(document, names, "JavaScript") is not null) extras.Add(T("código (JavaScript)"));
         if (i.Bytes.AsSpan().IndexOf("/ByteRange"u8) >= 0) extras.Add(T("firma con certificado"));
         if (extras.Count > 0) rows.Add((T("Lleva"), string.Join(", ", extras)));
+        if (broken > 0) rows.Add((T("Sin mirar"), T($"{broken} {(broken == 1 ? T("parte mal escrita") : T("partes mal escritas"))}: puede llevar algo que aquí no sale.")));
         string version = Get(document, root, "Version") is PdfName newer ? newer.ValueAsLatin1() : System.Text.Encoding.Latin1.GetString(i.Bytes, 0, Math.Min(12, i.Bytes.Length)).Split('-').ElementAtOrDefault(1)?.Trim() ?? "";
         if (version.Length >= 3) rows.Add((T("Versión de PDF"), version[..3]));
         string advice = sizes.GetValueOrDefault("Imágenes") > total / 2 && total > 1_000_000 ? T(" Casi todo son imágenes: «Comprimir» puede dejarlo en mucho menos.") : "";

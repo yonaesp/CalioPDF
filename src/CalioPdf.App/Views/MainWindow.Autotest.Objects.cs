@@ -165,13 +165,15 @@ public sealed partial class MainWindow
                 if (arg is "on" or "off") { _prefs.Reopen = arg == "on"; RememberOpen(); }
                 else if (arg.StartsWith("add ")) _prefs.LeftOpen.Add(new(arg[4..], 0, false));
                 else if (arg == "close") { RememberOpen(); CloseAllTabs(); }
+                else if (arg == "crash") _prefs.Reopening = true;
                 else { await ReopenAsync(); await Settle(900); log($"  {_tabs.Count} pestañas · delante {_session?.DisplayName}, página {CurrentPage() + 1} · {_status.Text}"); }
                 log($"  apuntados: {string.Join(" | ", _prefs.LeftOpen.Select(o => $"{Path.GetFileName(o.Path)}→{o.Page + 1}{(o.Front ? " (delante)" : "")}"))}");
                 return true;
             case "asks":
             {
-                // asks <texto>: lo dice el diálogo que está abierto
+                // asks <texto>: lo dice el diálogo que está abierto. asks no: <texto>: no lo dice.
                 string said = Dialogs.Current is { } shown ? string.Join(" ", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(shown.Window).OfType<TextBlock>().Select(t => t.Text)) : "(ninguno)";
+                if (arg.StartsWith("no: ")) { log(Dialogs.Current is not null && !said.Contains(arg[4..], StringComparison.OrdinalIgnoreCase) ? $"  bien, el diálogo no dice «{arg[4..]}»" : $"  FALLO el diálogo dice: {said}"); return true; }
                 log(said.Contains(arg, StringComparison.OrdinalIgnoreCase) ? $"  bien, el diálogo dice «{arg}»" : $"  FALLO el diálogo dice: {said}");
                 return true;
             }

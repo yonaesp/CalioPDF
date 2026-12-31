@@ -22,6 +22,8 @@ public sealed class Preferences
     public List<string> Pinned { get; set; } = [];
     /// <summary>Al abrir el programa, los documentos que se quedaron abiertos (<see cref="LeftOpen"/>).</summary>
     public bool Reopen { get; set; }
+    /// <summary>Se está abriendo lo de la última vez. Si al arrancar sigue puesto, es que aquello cerró o colgó el programa.</summary>
+    public bool Reopening { get; set; }
     public List<LeftOpen> LeftOpen { get; set; } = [];
     /// <summary>El último tamaño de cada cosa que se añade, en puntos. El de un sello, respecto a lo que pide su texto.</summary>
     public Dictionary<OverlayKind, double[]> Sizes { get; set; } = [];

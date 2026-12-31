@@ -14,6 +14,8 @@ internal sealed class Painter(CadDocument drawing, Writing writing, string? fold
     private sealed record Heir(Layer? Layer, CadColor Color, LineWeightType Weight, LineType? Line);
 
     private const int MostDepth = 24, MostHatchLines = 6000;
+    // Un plano de verdad, con todas sus ventanas, no llega ni a la décima parte. Un bloque que se repite dentro de otro, y ese dentro de otro, no acabaría nunca.
+    private const long Most = 10_000_000;
     private readonly Dictionary<string, PdfOptionalContentGroup> _groups = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Spline, List<P3>> _curves = [];
     private HashSet<string> _frozen = new(StringComparer.OrdinalIgnoreCase);
@@ -21,6 +23,8 @@ internal sealed class Painter(CadDocument drawing, Writing writing, string? fold
     private long _seen;
 
     public Dictionary<string, int> Missing { get; } = [];
+    /// <summary>Las imágenes de la carpeta del plano que se han metido en el PDF. Se dicen: el plano lo ha podido hacer otro, y la imagen es de quien lo convierte.</summary>
+    public SortedSet<string> Taken { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Pen Pen { get; set; } = new(null);
     /// <summary>Puntos de papel por cada unidad de línea discontinua.</summary>
     public double DashUnit { get; set; } = 1;
@@ -35,6 +39,12 @@ internal sealed class Painter(CadDocument drawing, Writing writing, string? fold
 
     public void Frozen(IEnumerable<Layer> layers) => _frozen = new(layers.Where(l => l is not null).Select(l => l.Name), StringComparer.OrdinalIgnoreCase);
 
+    private void Step()
+    {
+        if ((++_seen & 1023) == 0) cancel.ThrowIfCancellationRequested();
+        if (_seen > Most) throw new NotSupportedException(T("el plano tiene demasiadas piezas repetidas unas dentro de otras."));
+    }
+
     public void Draw(Entity e, Place place) => Draw(e, place, new Heir(null, new CadColor(7), LineWeightType.Default, null), 0);
 
     /// <summary>Se ve: ni la capa está apagada, inutilizada o sin imprimir, ni el objeto está escondido.</summary>
@@ -43,7 +53,7 @@ internal sealed class Painter(CadDocument drawing, Writing writing, string? fold
 
     private void Draw(Entity e, Place place, Heir heir, int depth)
     {
-        if ((++_seen & 1023) == 0) cancel.ThrowIfCancellationRequested();
+        Step();
         if (depth > MostDepth) return;
         Layer? layer = e.Layer is { } own && (own.Name != "0" || heir.Layer is null) ? own : heir.Layer;
         // La capa de un bloque apagada solo esconde lo que toma su capa; congelada, lo esconde entero.
@@ -184,6 +194,8 @@ internal sealed class Painter(CadDocument drawing, Writing writing, string? fold
     private void Poly(List<(P3 At, double Bulge, double From, double To)> v, bool closed, Place place, Ink ink)
     {
         if (v.Count < 2) return;
+        // Un ancho que no es un número no es un ancho.
+        if (v.Exists(x => !double.IsFinite(x.From) || !double.IsFinite(x.To))) v = [.. v.Select(x => (x.At, x.Bulge, double.IsFinite(x.From) ? x.From : 0, double.IsFinite(x.To) ? x.To : 0))];
         int count = closed ? v.Count : v.Count - 1;
         double scale = place.Scale;
         if (v.Take(count).All(x => x.From <= 0 && x.To <= 0))
@@ -199,7 +211,8 @@ internal sealed class Painter(CadDocument drawing, Writing writing, string? fold
         {
             var (at, bulge, from, to) = v[i];
             P3 next = v[(i + 1) % v.Count].At;
-            if (Math.Abs(from - to) > 1e-9)
+            // Lo contrario justo de lo que mira el bucle de abajo: si no, con una diferencia de 1e-9 no avanzaría.
+            if (!(Math.Abs(from - to) < 1e-9))
             {
                 P3 side = new P3(-(next.Y - at.Y), next.X - at.X).Unit * 0.5;
                 if ((next - at).Length > 1e-12) Pen.Fill(new Trace().Poly([at + side * from, next + side * to, next - side * to, at - side * from], true), place, ink.Rgb);
@@ -232,10 +245,12 @@ internal sealed class Painter(CadDocument drawing, Writing writing, string? fold
         if (insert.SpatialFilter is not null) Miss(T("recortes de bloque"), insert);
         Place axes = place.Of(Place.Plane(V(insert.Normal)));
         Place inside = Place.Turn(insert.Rotation).Of(Place.Size(insert.XScale, insert.YScale, insert.ZScale)).Of(Place.Move(V(block.BlockEntity?.BasePoint ?? XYZ.Zero) * -1));
-        List<Entity> parts = [.. block.GetSortedEntities()];
+        // Ordenarlas cuesta, y un bloque se repite cientos de veces.
+        if (!_sorted.TryGetValue(block, out Entity[]? parts)) _sorted[block] = parts = [.. block.GetSortedEntities()];
         for (int row = 0; row < Math.Clamp((int)insert.RowCount, 1, 1000); row++)
             for (int column = 0; column < Math.Clamp((int)insert.ColumnCount, 1, 1000); column++)
             {
+                Step();
                 Place at = axes.Of(Place.Move(V(insert.InsertPoint))).Of(Place.Turn(insert.Rotation)).Of(Place.Move(new(column * insert.ColumnSpacing, row * insert.RowSpacing))).Of(Place.Turn(-insert.Rotation)).Of(inside);
                 foreach (Entity part in parts) Draw(part, at, heir, depth + 1);
             }
@@ -327,7 +342,10 @@ internal sealed class Painter(CadDocument drawing, Writing writing, string? fold
     {
         // En el sentido de las agujas, los ángulos vienen cambiados de signo.
         if (!counter) (from, to) = (-to, -from);
-        while (to <= from + 1e-9) to += Math.Tau;
+        // De una vez, y no sumando vueltas: con un ángulo de 1e17 no se acabaría.
+        double turn = (to - from) % Math.Tau;
+        if (!double.IsFinite(turn)) return [];
+        to = from + (turn <= 1e-9 ? turn + Math.Tau : turn);
         P3 v = new P3(-u.Y, u.X) * ratio;
         int parts = Math.Clamp((int)Math.Ceiling((to - from) / 0.06), 4, 400);
         return [.. Enumerable.Range(0, parts + 1).Select(i => from + (to - from) * i / parts).Select(t => center + u * Math.Cos(t) + v * Math.Sin(t))];
@@ -340,6 +358,7 @@ internal sealed class Painter(CadDocument drawing, Writing writing, string? fold
         return made.Count > 1 ? made : control;
     }
 
+    private readonly Dictionary<BlockRecord, Entity[]> _sorted = [];
     private readonly Dictionary<string, PageImage?> _pictures = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>La imagen a la que apunta el plano (una ortofoto, un logotipo), si está en su misma carpeta: la ruta que trae es la del ordenador donde se dibujó.</summary>
@@ -353,6 +372,7 @@ internal sealed class Painter(CadDocument drawing, Writing writing, string? fold
         {
             string? path = Directory.EnumerateFiles(folder).FirstOrDefault(f => Path.GetFileName(f).Equals(file, StringComparison.OrdinalIgnoreCase));
             if (path is not null && new FileInfo(path).Length < 400_000_000) read = PictureReader.Read(File.ReadAllBytes(path)).FirstOrDefault();
+            if (read is not null) Taken.Add(file);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or InvalidDataException or ArgumentException) { }
         return _pictures[file] = read;

@@ -441,7 +441,7 @@ public sealed partial class MainWindow
                 if (r is { Intact: true, CoversAll: false, SignedLength: > 0 } && r.SignedLength < session.Bytes.Length)
                 {
                     var see = new Button { Content = T("Ver el documento tal como se firmó"), Padding = new Thickness(12, 5), Margin = new Thickness(0, 4, 0, 0) };
-                    see.Click += (_, _) => { Dialogs.Current?.Window.Close(); _ = ShowNewAsync(DocumentSession.Unsaved(session.Bytes[..(int)r.SignedLength], Path.GetFileNameWithoutExtension(session.DisplayName) + T(" (como se firmó).pdf"))); };
+                    see.Click += (_, _) => { Dialogs.Current?.Window.Close(); _ = ShowNewAsync(DocumentSession.Unsaved(session.Bytes[..(int)r.SignedLength], Path.GetFileNameWithoutExtension(session.DisplayName) + T(" (como se firmó).pdf"), asIs: true)); };
                     block.Children.Add(see);
                 }
                 list.Children.Add(block);

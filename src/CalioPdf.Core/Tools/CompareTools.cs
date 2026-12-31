@@ -48,11 +48,14 @@ public static class CompareTools
         c = DocumentComparer.Compare(old, now, i.On("mayúsculas"), i.On("aspecto"), i.Cancel, i.Progress);
         string scanned = c.OldHasText && c.NewHasText ? "" : T(" No hay texto en ") + (c.OldHasText ? T("este documento") : c.NewHasText ? T("la versión anterior") : T("ninguno de los dos")) + T(": pasa antes «Reconocer texto (OCR)» para compararlo.");
         int added = c.Pages.Count(p => p.Old is null), removed = c.Pages.Count(p => p.New is null);
-        if (c.Changes.Count == 0 && added + removed == 0) return new ToolResult(null, (oldFlat && newFlat ? T("Los dos documentos son iguales.") : T("No hay diferencias en las páginas.")) + unseen + scanned);
+        if (c.NotLooked.Count > 0) unseen += T($" Ojo: {(c.NotLooked.Count == 1 ? T($"la página {c.NotLooked[0] + 1} ha cambiado de medidas y su aspecto no se ha comparado") : T($"{c.NotLooked.Count} páginas han cambiado de medidas y su aspecto no se ha comparado"))}: solo su texto.");
+        bool same = true;
+        if (c.Changes.Count == 0 && added + removed == 0 && !(same = SameUnseen(i.Pdf("otro"), i.Bytes))) unseen += T(" Pero cambia algo que no se ve en ellas: lo que dice una nota, adónde va un enlace, un adjunto o una acción.");
+        if (c.Changes.Count == 0 && added + removed == 0) return new ToolResult(null, (oldFlat && newFlat && same ? T("Los dos documentos son iguales.") : T("No hay diferencias en las páginas.")) + unseen + scanned);
         string message = $"{Count(c.Changes.Count, T("cambio"), T("cambios"))}{(added > 0 ? $", {Count(added, T("página nueva"), T("páginas nuevas"))}" : "")}{(removed > 0 ? $", {Count(removed, T("página quitada"), T("páginas quitadas"))}" : "")}.{scanned}" + unseen;
         if (i.Text("resultado") == "marcar") return Mark(i, c, name, message);
         i.Progress?.Invoke(T("Haciendo el informe"));
-        byte[] sheets = SideBySide(c, old, now, previous, current, i.Fonts, name, i.Name);
+        byte[] sheets = SideBySide(c, old, now, previous, current, i.Fonts, name, i.Name, i.Cancel);
         byte[] summary = Summary(c, name, i.Name, i.Fonts, message, i.Cancel);
         byte[] all = PageOperations.Combine([summary, sheets]);
         int first;
@@ -82,6 +85,13 @@ public static class CompareTools
             return flat;
         }
         catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or FormatException) { done = false; return bytes; }
+    }
+
+    private static bool SameUnseen(byte[] before, byte[] after)
+    {
+        var nobody = new HashSet<string>();
+        try { return UnseenParts.Read(TextEditService.OpenDocument(before), nobody, notes: true) is { } a && UnseenParts.Read(TextEditService.OpenDocument(after), nobody, notes: true) is { } b && a.SetEquals(b); }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return false; }
     }
 
     private static bool On(Change c, PagePair p) => c.New.Any(b => b.Page == p.New) || c.Old.Any(b => b.Page == p.Old);
@@ -123,7 +133,7 @@ public static class CompareTools
 
     private const double Head = 26, Gap = 14;
 
-    private static byte[] SideBySide(Comparison c, PdfiumDocument old, PdfiumDocument now, byte[] previous, byte[] current, FontResolver fonts, string oldName, string newName)
+    private static byte[] SideBySide(Comparison c, PdfiumDocument old, PdfiumDocument now, byte[] previous, byte[] current, FontResolver fonts, string oldName, string newName, CancellationToken cancel)
     {
         TrueTypeFont letter = (fonts.Resolve(new FontRequest("Arial", true, false, "Antes Ahora 0123456789"), null) ?? throw new ToolError(T("no hay ninguna fuente instalada."))).Font;
         var paper = new PdfDocumentBuilder();
@@ -154,13 +164,14 @@ public static class CompareTools
             k => Affine.Translate(sizes[k].A + Gap, sizes[k].H - now.GetGeometry(c.Pages[k].New!.Value).Displayed.Height));
 
         var marks = new List<PageMarks.Drawing>();
-        for (int k = 0; k < c.Pages.Count; k++)
+        ILookup<int, int> olds = c.Changes.SelectMany((x, n) => x.Old.Select(b => (b.Page, n))).Distinct().ToLookup(b => b.Page, b => b.n), news = c.Changes.SelectMany((x, n) => x.New.Select(b => (b.Page, n))).Distinct().ToLookup(b => b.Page, b => b.n);
+        for (int k = 0; k < c.Pages.Count; cancel.ThrowIfCancellationRequested(), k++)
         {
             var (wa, wb, h) = sizes[k];
             var draw = new PdfContentStreamBuilder();
             bool any = false;
             var taken = new List<(double Side, double Y, double End)>();
-            for (int n = 0; n < c.Changes.Count; n++)
+            foreach (int n in (c.Pages[k].Old is { } was ? olds[was] : []).Union(c.Pages[k].New is { } then ? news[then] : []).Order().Take(3000))
             {
                 Change x = c.Changes[n];
                 Side(x.Old.Where(b => b.Page == c.Pages[k].Old), old, 0, x.Kind == ChangeKind.Replaced ? Amber : x.Kind == ChangeKind.Look ? Blue : Red);

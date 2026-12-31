@@ -23,7 +23,7 @@ public static class Batch
     /// <summary>Las que valen para un lote: las que cambian el documento o lo convierten en ficheros.</summary>
     public static IEnumerable<DocumentTool> Steps => ToolCatalog.All.Where(t => !t.Creates && t.Id is not ("propiedades" or "reemplazar" or "comparar" or "accesibilidad" or "analizar" or "imprenta"));
 
-    public static IReadOnlyList<BatchOutcome> Run(IReadOnlyList<string> files, IReadOnlyList<BatchStep> steps, string folder, FontResolver fonts, Action<string>? progress = null, CancellationToken cancel = default)
+    public static IReadOnlyList<BatchOutcome> Run(IReadOnlyList<string> files, IReadOnlyList<BatchStep> steps, string folder, FontResolver fonts, Action<string>? progress = null, CancellationToken cancel = default, bool alone = false)
     {
         Directory.CreateDirectory(folder);
         var done = new List<BatchOutcome>();
@@ -36,29 +36,51 @@ public static class Batch
             try
             {
                 Tell(T("abriendo"));
-                byte[] bytes = Importer.Knows(file) ? Importer.ToPdf(file, fonts, new ImportOptions(), cancel).Pdf : DocumentSession.Readable(File.ReadAllBytes(file));
+                // Con límites de su autor y sin su contraseña, un lote no puede devolverlo sin ellos.
+                bool limited = false, copies = true;
+                byte[] raw = Importer.Knows(file) ? [] : File.ReadAllBytes(file);
+                if (raw.Length > 0 && DocumentSession.IsProtected(raw))
+                    using (var closed = Rendering.PdfiumDocument.Open(raw)) (limited, copies) = (!closed.AllAllowed, (closed.Permissions & 16) != 0);
+                byte[] bytes = Importer.Knows(file) ? Importer.ToPdf(file, fonts, new ImportOptions { Alone = alone }, cancel).Pdf : DocumentSession.Readable(raw);
                 bool changed = Importer.Knows(file);
                 var said = new List<string>();
                 bool look = false;
+                void Clean()
+                {
+                    (bytes, string? why) = DocumentSession.Cleaned(bytes);
+                    if (why is null) return;
+                    look = true;
+                    said.Add(T($"No se ha podido rehacer el fichero limpio ({why}): lo que se ha borrado o cambiado sigue dentro, aunque no se vea."));
+                }
                 foreach (BatchStep step in steps)
                 {
                     DocumentTool tool = ToolCatalog.Find(step.Tool) ?? throw new ToolError(T($"no existe la herramienta «{step.Tool}»."));
                     Tell(Inside(tool.Name));
+                    if (tool.Id == "desproteger") limited = false;
+                    else if (limited && !(copies && tool.Group == T("Convertir"))) throw new ToolError(T("su autor le puso límites, y aquí se perderían. Quítaselos antes con «Quitar la contraseña»."));
+                    // La contraseña se pone a lo ya limpio: después no se podría.
+                    if (tool.Id == "proteger" && changed) Clean();
                     var values = tool.Defaults();
                     foreach (var (key, value) in step.Values) values[key] = value;
                     ToolResult result = ToolCatalog.Run(tool, new ToolInput(bytes, stem + ".pdf", values, fonts) { Cancel = cancel, Progress = Tell });
-                    foreach (var (fileName, data) in result.Files) made.Add(Write(folder, fileName, data, file));
+                    foreach (var (fileName, data) in result.Files)
+                    {
+                        bool pdf = Path.GetExtension(fileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
+                        (byte[] part, string? why) = pdf ? DocumentSession.Cleaned(data) : (data, null);
+                        if (why is not null) { look = true; said.Add($"{fileName}: {T($"No se ha podido rehacer el fichero limpio ({why}): lo que se ha borrado o cambiado sigue dentro, aunque no se vea.")}"); }
+                        made.Add(Write(folder, fileName, part, file));
+                    }
                     if (result.Document is { } next) (bytes, changed) = (next, true);
                     if (result.Message.Length > 0) said.Add(steps.Count > 1 ? $"{tool.Name}: {result.Message}" : result.Message);
                     look |= result.NothingDone;
                 }
-                if (changed) made.Add(Write(folder, stem + ".pdf", bytes, file));
+                if (changed) { Clean(); made.Add(Write(folder, stem + ".pdf", bytes, file)); }
                 done.Add(new(file, made, string.Join("\n", said), true) { Look = look });
             }
             catch (OperationCanceledException) { throw; }
             catch (UnauthorizedAccessException e) when (Documents.Reason.IsOurs(e)) { done.Add(new(file, made, T("Tiene contraseña para abrirlo. Quítasela antes."), false)); }
             // Uno mal hecho no puede parar a los demás.
-            catch (Exception e) when (e is not OutOfMemoryException) { done.Add(new(file, made, Reason.Sentence(e), false)); }
+            catch (Exception e) { done.Add(new(file, made, Reason.Sentence(e), false)); }
         }
         return done;
     }

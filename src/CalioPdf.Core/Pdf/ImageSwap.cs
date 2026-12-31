@@ -55,6 +55,7 @@ public static class ImageSwap
             // La vieja se va también de los recursos: si no, seguiría entera dentro del fichero.
             ("Resources", With(page.Resources, ("XObject", With((Without(document, page.Resources, NoLongerDrawn(content, changed)) is { } fewer ? Get(document, fewer, "XObject") as PdfDictionary : named) ?? Dict(),
                 (name, Add(update, picture, jpeg))))))));
+        HandDown(document, update, page);
         byte[] result = update.Build();
 
         using PdfiumDocument after = PdfiumDocument.Open(result);

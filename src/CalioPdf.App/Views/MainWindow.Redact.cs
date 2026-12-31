@@ -35,10 +35,12 @@ public sealed partial class MainWindow
         return StrikeAsync([.. chosen.Select(c => new Strike(TextIn(c.Item1, c.Item2), [c], false))], null);
     }
 
-    private string TextIn(int page, PdfContentBounds area)
+    private string TextIn(int page, PdfContentBounds area) => string.Join(' ', LinesIn(page, area).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private string LinesIn(int page, PdfContentBounds area)
     {
         if (_session is not { } session) return "";
-        try { return string.Join(' ', session.Render.GetText(page).Copy(area).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)); }
+        try { return session.Render.GetText(page).Copy(area); }
         catch (Exception e) when (e is InvalidDataException or ObjectDisposedException) { return ""; }
     }
 
@@ -82,10 +84,12 @@ public sealed partial class MainWindow
                 if (_session is not { } session || !await SignedChangeAcceptedAsync()) return false;
                 string note = "", label = _strikeLabel, message = "";
                 var own = zones.Where(z => z.Page < _pages.Count).Select(z => (z.Page, InEngine(_pages[z.Page], z.Area))).ToList();
+                // Lo marcado a mano también se tapa donde se repita fuera de las páginas.
+                string[] byHand = [.. strikes.Where(s => s is { Found: false, On: true }).SelectMany(s => s.Areas).Where(z => z.Page < _pages.Count).Select(z => LinesIn(z.Page, z.Area)).Where(t => t.Length > 0)];
                 SetStatus(T("Tachando…"));
                 if (asked is null)
                 {
-                    if (!await RunEditAsync(b => ProtectTools.Redact(b, own, label, CancellationToken.None, out note), T("Tachado.", "datos"))) return false;
+                    if (!await RunEditAsync(b => ProtectTools.RedactZones(b, own, byHand, label, CancellationToken.None, out note), T("Tachado.", "datos"))) return false;
                     message = $"{(own.Count == 1 ? T("1 zona tachada") : T($"{own.Count} zonas tachadas"))}.";
                 }
                 else
@@ -96,7 +100,7 @@ public sealed partial class MainWindow
                     string[] spared = [.. strikes.Where(s => s is { Found: true, On: false }).Select(s => s.Text).Except(strikes.Where(s => s is { Found: true, On: true }).Select(s => s.Text), StringComparer.OrdinalIgnoreCase)];
                     if (!await RunEditAsync(b =>
                     {
-                        ToolResult made = ProtectTools.RedactChosen(new ToolInput(b, "", values, fonts), own, spared);
+                        ToolResult made = ProtectTools.RedactChosen(new ToolInput(b, "", values, fonts), own, spared, byHand);
                         message = made.Message;
                         return made.Document ?? throw new NotSupportedException(made.Message);
                     }, T("Tachado.", "datos"))) return false;

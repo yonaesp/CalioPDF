@@ -59,6 +59,8 @@ public sealed record FormField
     public bool Bare { get; init; }
 
     public bool On => Kind is FormKind.Check or FormKind.Radio && OnValue.Length > 0 && Value == OnValue;
+    /// <summary>Se ve en la pantalla: ni está escondida ni mide tan poco que nadie sabría que está.</summary>
+    public bool Visible { get; init; } = true;
     public bool Fillable => !ReadOnly && !Computed && Kind is not (FormKind.Button or FormKind.Signature);
     /// <summary>Lo que se enseña de ella: la ayuda que escribió su autor o, si no, su nombre.</summary>
     public string Label => Tooltip.Length > 0 ? Tooltip : Name;
@@ -96,7 +98,7 @@ public static partial class FormService
                     _ => null
                 };
                 if (kind is not { } k) continue;
-                Match size = FontSizeOf().Match(w.DefaultAppearance);
+                Match size = FontSizeOf().Match(Short(w.DefaultAppearance, 500));
                 double letter = size.Success && double.TryParse(size.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double said) && double.IsFinite(said) ? said : 0;
                 fields.Add(new FormField
                 {
@@ -104,6 +106,7 @@ public static partial class FormService
                     Bounds = new PdfContentBounds(Math.Min(w.Left, w.Right), Math.Min(w.Bottom, w.Top), Math.Max(w.Left, w.Right), Math.Max(w.Bottom, w.Top)),
                     Value = k == FormKind.Signature ? HasSignature(document, w.ObjectNumber, w.Generation) ? "firmada" : "" : w.Value.TrimStart('/'), Values = w.Values, OnValue = w.OnValue.TrimStart('/'), Tooltip = w.Tooltip, Default = w.DefaultValue.TrimStart('/'),
                     Options = [.. w.Options.Select(o => (o.ExportValue, o.DisplayValue))],
+                    Visible = (w.AnnotationFlags & 32) == 0 && Math.Abs(w.Right - w.Left) > 3 && Math.Abs(w.Top - w.Bottom) > 3,
                     ReadOnly = (w.Flags & ReadOnlyFlag) != 0, Required = (w.Flags & RequiredFlag) != 0,
                     Multiline = k == FormKind.Text && (w.Flags & MultilineFlag) != 0, Password = k == FormKind.Text && (w.Flags & PasswordFlag) != 0,
                     Comb = k == FormKind.Text && (w.Flags & CombFlag) != 0 && w.MaximumLength > 0, MaxLength = Math.Max(0, w.MaximumLength),
@@ -127,7 +130,8 @@ public static partial class FormService
         catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return false; }
         for (int up = 0; node is not null && up < 32; up++)
         {
-            if (PdfAccess.Get(document, node, "V") is PdfDictionary { Count: > 0 }) return true;
+            // Un diccionario cualquiera no es una firma: con uno falso, el formulario se firmaba sin fijar el dibujo de las casillas.
+            if (PdfAccess.Get(document, node, "V") is PdfDictionary v && PdfAccess.Get(document, v, "ByteRange") is PdfArray && PdfAccess.Get(document, v, "Contents") is PdfString) return true;
             node = PdfAccess.Get(document, node, "Parent") as PdfDictionary;
         }
         return false;
@@ -142,14 +146,16 @@ public static partial class FormService
         // Una firma de antes no se toca: rehacer las casillas la dejaría como «cambiado después de firmar».
         List<FormField> fields = [.. Read(document)];
         if (fields.Any(f => f is { Kind: FormKind.Signature, Value.Length: > 0 })) return source;
-        foreach (FormField field in fields.Where(f => f.Kind is FormKind.Text or FormKind.Combo or FormKind.List && (f.Value.Length > 0 || f.Values.Count > 0)).DistinctBy(f => f.Name))
+        // Un mismo campo puede tener varias casillas: con que a una le falte el dibujo, se rehacen todas.
+        FormField[] bare = [.. fields.Where(f => f.Kind is FormKind.Text or FormKind.Combo or FormKind.List && (f.Value.Length > 0 || f.Values.Count > 0)).GroupBy(f => f.Name).Where(g => !g.All(Has)).Select(g => g.First())];
+        if (bare.Length > 0)
         {
-            if (PdfAccess.Resolve(document, new PdfIndirectReference(field.ObjectNumber, field.Generation)) is PdfDictionary widget
-                && PdfAccess.Get(document, widget, "AP") is PdfDictionary look && PdfAccess.Get(document, look, "N") is PdfStream) continue;
             var editor = new PdfIncrementalPageEditor(OpenUpright(ref source));
-            Set(editor, field, field.Kind == FormKind.List && field.Values.Count > 0 ? field.Values : [field.Value]);
+            foreach (FormField field in bare) Set(editor, field, field.Kind == FormKind.List && field.Values.Count > 0 ? field.Values : [field.Value]);
             source = editor.Build();
         }
+        bool Has(FormField field) => PdfAccess.Resolve(document, new PdfIndirectReference(field.ObjectNumber, field.Generation)) is PdfDictionary widget
+            && PdfAccess.Get(document, widget, "AP") is PdfDictionary look && PdfAccess.Get(document, look, "N") is PdfStream;
         document = OpenUpright(ref source);
         if (!Asks(document, out PdfDictionary form)) return source;
         var update = new PdfIncrementalUpdateBuilder(document);
@@ -183,6 +189,9 @@ public static partial class FormService
         source = update.Build();
         return TextEditService.OpenDocument(source);
     }
+
+    /// <summary>El documento pide a quien lo abra que dibuje él las casillas.</summary>
+    public static bool AsksToDraw(byte[] source) => Asks(TextEditService.OpenDocument(source), out _);
 
     private static bool Asks(PdfDocument document, out PdfDictionary form)
     {
@@ -231,6 +240,9 @@ public static partial class FormService
     private static string Shown(FormField field, string value) => field.Options.FirstOrDefault(o => o.Value == value).Text ?? value;
 
     /// <summary>La letra de fábrica no tiene ni «€»: para lo que se sale del alfabeto occidental se mete una que lo tenga.</summary>
+    /// <summary>Lo que viene del PDF, con un largo razonable: las búsquedas cuestan el cuadrado, y se hacen en cada casilla.</summary>
+    private static string Short(string? text, int most) => text is null ? "" : text.Length <= most ? text : text[..most];
+
     private static TrueTypeFont? FontFor(string text) =>
         text.All(c => c is < (char)0x80 or >= (char)0xA0 and <= (char)0xFF) ? null : SystemFontIndex.BundledLiberation("Sans", false, false);
 
@@ -259,7 +271,7 @@ public static partial class FormService
             bool changed = computed.Contains(entry.FieldName) && entry.Value != stored.GetValueOrDefault(entry.FieldName, "");
             if (!changed && !(touched.Contains(entry.FieldName) && formatted.Contains(entry.FieldName))) continue;
             string value = formats.ContainsKey(entry.FieldName) || changed ? entry.Value : stored[entry.FieldName];
-            if (formats.TryGetValue(entry.FieldName, out string? script) && NumberScript().IsMatch(script) && ParseNumber(value) is { } number) value = number.ToString("0.##########", CultureInfo.InvariantCulture);
+            if (formats.TryGetValue(entry.FieldName, out string? script) && script.Length < 2000 && NumberScript().IsMatch(script) && ParseNumber(value) is { } number) value = number.ToString("0.##########", CultureInfo.InvariantCulture);
             string display = script is not null ? Display(script, value) ?? entry.DisplayValue : value;
             editor.SetTextFieldValue(entry.FieldName, display, FontFor(display));
             any = true;
@@ -279,6 +291,7 @@ public static partial class FormService
     /// <summary>Un número escrito como sea: «1234.5», «1.234,50», «259,25 €». «1.234» son mil doscientos treinta y cuatro.</summary>
     public static double? ParseNumber(string text)
     {
+        if (text.Length > 64) return null;
         string t = text.Replace("€", "").Replace("%", "").Replace("\u00a0", "").Replace(" ", "");
         if (Grouped().IsMatch(t)) t = t.Replace(".", "").Replace(',', '.');
         else if (t.Contains(',') && !t.Contains('.')) t = t.Replace(',', '.');
@@ -288,7 +301,7 @@ public static partial class FormService
     /// <summary>El motor lee «1234.5» como 12.345 si el formato es el español: los números se escriben aquí. Null: no es de estos formatos.</summary>
     private static string? Display(string script, string value)
     {
-        Match m = NumberScript().Match(script);
+        Match m = NumberScript().Match(script.Length < 2000 ? script : "");
         if (!m.Success) return null;
         if (value.Length == 0) return "";
         if (ParseNumber(value) is not { } number) return value;

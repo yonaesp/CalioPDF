@@ -119,7 +119,7 @@ public sealed partial class MainWindow
                 log($"  escrito: {_filling?.Box.Text ?? "(cerrada)"} · se proponen {_offer?.List.ItemCount ?? 0}");
                 return true;
             case "pageis": Say(CurrentPage() + 1 == int.Parse(arg), $"está en la página {CurrentPage() + 1}, al {_zoom:P0}"); return true;
-            case "sideis": Say(_leftPanel.IsVisible && _side.ToString() == arg, $"panel: {(_leftPanel.IsVisible ? _side : "cerrado")}"); return true;
+            case "sideis": Say(arg == "cerrado" ? !_leftPanel.IsVisible : _leftPanel.IsVisible && _side.ToString() == arg, $"panel: {(_leftPanel.IsVisible ? _side : "cerrado")}"); return true;
             case "extracteach":
             {
                 // extracteach <carpeta>|1,3: cada página en su PDF
@@ -202,6 +202,8 @@ public sealed partial class MainWindow
             case "clipexact":
             {
                 // clipexact <texto>: todo lo copiado, tal cual. «¦» es un tabulador y «|» un salto de línea.
+                // Con la máquina cargada, leer la tabla puede tardar más que la pausa de después del ratón.
+                for (int i = 0; i < 100 && _status.Text?.EndsWith('…') == true; i++) await Settle(200);
                 string copied = (await Clipboard!.TryGetTextAsync() ?? "").Replace("\r\n", "|").Replace('\n', '|').Replace('\t', '¦');
                 Say(copied == arg, $"copiado «{copied}»");
                 return true;

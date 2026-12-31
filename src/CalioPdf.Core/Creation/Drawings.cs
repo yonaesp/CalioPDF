@@ -50,6 +50,7 @@ public static class Drawings
             if (pages.Count > 1) builder.AddBookmark(pages[i].Name, i, 0, new PdfBookmarkOptions { Destination = PdfDestination.At(top: pages[i].Height) });
         }
         if (painter.Missing.Count > 0) notes.Add(T($"No se han podido dibujar: {string.Join(", ", painter.Missing.OrderByDescending(m => m.Value).Select(m => $"{m.Key} ({m.Value})"))}."));
+        if (painter.Taken.Count > 0) notes.Add(T($"Lleva dentro imágenes que estaban en la carpeta del plano: {string.Join(", ", painter.Taken.Take(8).Select(Documents.ForeignFile.SafeName))}{(painter.Taken.Count > 8 ? "…" : "")}."));
         return (Measured(builder.Build(), pages), notes.Count == 0 ? null : string.Join(' ', notes));
     }
 

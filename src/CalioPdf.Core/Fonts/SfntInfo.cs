@@ -167,6 +167,9 @@ public sealed record SfntInfo(
                 (int)BinaryPrimitives.ReadUInt32BigEndian(r[8..]), (int)BinaryPrimitives.ReadUInt32BigEndian(r[12..])));
         }
         int headerLength = 12 + numTables * 16;
+        // Con lo que dice el fichero de sí mismo se podía pedir más memoria de la que admite .NET.
+        long size = data.Length;
+        if (records.Any(r => r.Offset < 0 || r.Length < 0 || (long)r.Offset + r.Length > size) || records.Sum(r => (long)r.Length + 3) > 4 * size + 1024) throw new ArgumentOutOfRangeException(nameof(data));
         int total = headerLength + records.Sum(r => (r.Length + 3) & ~3);
         byte[] output = new byte[total];
         data.Slice(offset, 12).CopyTo(output);
@@ -222,7 +225,7 @@ public sealed record SfntInfo(
         int storage = BinaryPrimitives.ReadUInt16BigEndian(table[4..]);
         // Prioridad: Windows inglés (EE. UU.), otro Windows, Mac Roman.
         var best = new Dictionary<int, (int Rank, string Value)>();
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < Math.Min(count, 4000); i++)
         {
             ReadOnlySpan<byte> r = table[(6 + i * 12)..];
             int platform = BinaryPrimitives.ReadUInt16BigEndian(r);
@@ -232,21 +235,20 @@ public sealed record SfntInfo(
             int length = BinaryPrimitives.ReadUInt16BigEndian(r[8..]);
             int at = storage + BinaryPrimitives.ReadUInt16BigEndian(r[10..]);
             if (nameId is not (1 or 2 or 4 or 6 or 16 or 17) || at + length > table.Length) continue;
-            int rank;
+            // Se mira antes de leerlo: miles de nombres pueden apuntar al mismo trozo de 64 KB.
+            int rank = platform == 3 && encoding is 1 or 0 or 10 ? language == 0x409 ? 0 : 1 : platform == 0 ? 2 : 3;
+            if (length > 2048 || best.TryGetValue(nameId, out var better) && rank >= better.Rank) continue;
             string value;
             if (platform == 3 && encoding is 1 or 0 or 10)
             {
-                rank = language == 0x409 ? 0 : 1;
                 value = Encoding.BigEndianUnicode.GetString(table.Slice(at, length));
             }
             else if (platform == 0)
             {
-                rank = 2;
                 value = Encoding.BigEndianUnicode.GetString(table.Slice(at, length));
             }
             else if (platform == 1 && encoding == 0)
             {
-                rank = 3;
                 value = Encoding.Latin1.GetString(table.Slice(at, length));
             }
             else continue;
