@@ -1,0 +1,18 @@
+# Lo escrito en una casilla se propone la vez siguiente; una cuenta, nunca
+open /workspace/bench-out/datos.pdf
+wait 800
+fill curso|Torno de los martes
+fill curso|Cerámica para niños
+fill cuenta|ES9121000418450200051333
+fill cuenta|ES9121000418450200051332
+fill curso|
+offers curso||2|Cerámica para niños
+screenshot /workspace/bench-out/app/136-ofrece.png
+offerkeys Down Down Enter
+offers curso|ceram|1|Cerámica para niños
+offers curso|xyz|0
+offers cuenta|ES91|0
+offers curso||2
+offerkeys Down Delete
+offers curso||1|Torno de los martes
+quit

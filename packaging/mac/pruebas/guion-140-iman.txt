@@ -1,0 +1,19 @@
+# El imán: extremos, cruces, mitades y la propia línea; lejos, nada. Y una medida que sale exacta aunque se marque a ojo
+open /workspace/bench-out/iman.pdf
+wait 700
+zoom 100
+wait 500
+magnet on
+place Distance
+wait 400
+lines
+near 138.33,252.00|133.33,256.00|End
+near 262.67,293.33|266.67,289.33|Cross
+near 469.67,258.00|466.67,256.00|Middle
+near 429.67,299.00|426.67,296.00|Line
+near 346.67,109.33|nada
+mouse 1 103,246 196,239
+wait 600
+screenshot /workspace/bench-out/app/140-iman.png
+exportmeasures /workspace/bench-out/app/140-medidas.csv
+quit

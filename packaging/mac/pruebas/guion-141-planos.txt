@@ -1,0 +1,19 @@
+# Un plano de AutoCAD, sin AutoCAD: sus hojas, sus capas y su escala. Y uno que no se puede leer, dicho en castellano
+import /workspace/bench-out/sample_AC1032.dwg
+wait 2500
+pages 3
+screenshot /workspace/bench-out/app/141-plano.png
+import /workspace/bench-out/export_sample.dwg
+wait 2500
+pages 8
+import /workspace/bench-out/parcela.dxf
+wait 1500
+place Distance
+wait 600
+scaleis 5 m
+key Escape
+screenshot /workspace/bench-out/app/141-parcela.png
+import /workspace/bench-out/roto.dwg
+wait 1200
+expect AutoCAD
+quit

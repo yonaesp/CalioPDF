@@ -1,0 +1,22 @@
+# Las medidas, a Excel y a CSV con sus totales; y un PDF se abre como él pide, salvo que ya se haya leído
+places on
+open /workspace/bench-out/vista-inicial.pdf
+wait 1500
+pageis 3
+sideis Bookmarks
+screenshot /workspace/bench-out/app/138-vista.png
+open /workspace/bench-out/plano-1a50.pdf
+wait 1500
+place Distance
+mouse 1 100,200 300,200
+wait 500
+place Distance
+mouse 1 100,300 200,300
+wait 500
+exportmeasures /workspace/bench-out/app/138-medidas.csv
+exportmeasures /workspace/bench-out/app/138-medidas.xlsx
+expect 2 medidas exportadas
+open /workspace/bench-out/programa-otono.pdf
+exportmeasures /workspace/bench-out/app/138-nada.csv
+expect no tiene medidas
+quit
