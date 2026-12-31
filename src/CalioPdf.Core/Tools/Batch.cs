@@ -31,19 +31,19 @@ public static class Batch
         {
             cancel.ThrowIfCancellationRequested();
             string file = files[n], name = Path.GetFileName(file), stem = Path.GetFileNameWithoutExtension(file);
-            void Tell(string what) => progress?.Invoke(files.Count > 1 ? $"{n + 1} de {files.Count} · {name}: {what}" : $"{name}: {what}");
+            void Tell(string what) => progress?.Invoke(files.Count > 1 ? T($"{n + 1} de {files.Count} · {name}: {what}") : $"{name}: {what}");
             var made = new List<string>();
             try
             {
-                Tell("abriendo");
+                Tell(T("abriendo"));
                 byte[] bytes = Importer.Knows(file) ? Importer.ToPdf(file, fonts, new ImportOptions(), cancel).Pdf : DocumentSession.Readable(File.ReadAllBytes(file));
                 bool changed = Importer.Knows(file);
                 var said = new List<string>();
                 bool look = false;
                 foreach (BatchStep step in steps)
                 {
-                    DocumentTool tool = ToolCatalog.Find(step.Tool) ?? throw new ToolError($"no existe la herramienta «{step.Tool}».");
-                    Tell(tool.Name.ToLowerInvariant());
+                    DocumentTool tool = ToolCatalog.Find(step.Tool) ?? throw new ToolError(T($"no existe la herramienta «{step.Tool}»."));
+                    Tell(Inside(tool.Name));
                     var values = tool.Defaults();
                     foreach (var (key, value) in step.Values) values[key] = value;
                     ToolResult result = ToolCatalog.Run(tool, new ToolInput(bytes, stem + ".pdf", values, fonts) { Cancel = cancel, Progress = Tell });
@@ -56,7 +56,7 @@ public static class Batch
                 done.Add(new(file, made, string.Join("\n", said), true) { Look = look });
             }
             catch (OperationCanceledException) { throw; }
-            catch (UnauthorizedAccessException e) when (e.Message.Contains("contraseña", StringComparison.Ordinal)) { done.Add(new(file, made, "Tiene contraseña para abrirlo. Quítasela antes.", false)); }
+            catch (UnauthorizedAccessException e) when (Documents.Reason.IsOurs(e)) { done.Add(new(file, made, T("Tiene contraseña para abrirlo. Quítasela antes."), false)); }
             // Uno mal hecho no puede parar a los demás.
             catch (Exception e) when (e is not OutOfMemoryException) { done.Add(new(file, made, Reason.Sentence(e), false)); }
         }

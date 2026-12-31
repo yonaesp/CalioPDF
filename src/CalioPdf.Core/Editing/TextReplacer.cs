@@ -27,7 +27,7 @@ public static class TextReplacer
         for (int page = only?.Page ?? 0; page < (only is null ? pages : only.Page + 1); page++)
         {
             cancel.ThrowIfCancellationRequested();
-            if (page % 10 == 9) progress?.Invoke($"Página {page + 1} de {pages}…");
+            if (page % 10 == 9) progress?.Invoke(T($"Página {page + 1} de {pages}…"));
             IReadOnlyList<EditableBlock> blocks;
             try
             {

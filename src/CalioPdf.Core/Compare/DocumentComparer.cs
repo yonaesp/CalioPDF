@@ -26,9 +26,9 @@ public static class DocumentComparer
 
     public static Comparison Compare(PdfiumDocument old, PdfiumDocument now, bool ignoreCase, bool look, CancellationToken cancel, Action<string>? progress = null)
     {
-        progress?.Invoke("Leyendo los dos documentos");
+        progress?.Invoke(T("Leyendo los dos documentos"));
         List<Token> a = Tokens(old, ignoreCase), b = Tokens(now, ignoreCase);
-        progress?.Invoke("Comparando el texto");
+        progress?.Invoke(T("Comparando el texto"));
         int[] match = Match(a, b, cancel);
         List<PagePair> pairs = Pair(a, b, match, old, now);
         List<Change> changes = Changes(a, b, match);
@@ -37,7 +37,7 @@ public static class DocumentComparer
             {
                 cancel.ThrowIfCancellationRequested();
                 if (pairs[i] is not { Old: { } p, New: { } q }) continue;
-                progress?.Invoke($"Mirando el aspecto: {i + 1} de {pairs.Count}");
+                progress?.Invoke(T($"Mirando el aspecto: {i + 1} de {pairs.Count}"));
                 changes.AddRange(Look(old, p, now, q));
             }
         return new Comparison(pairs, [.. changes.OrderBy(c => Order(c, pairs))], a.Count > 0, b.Count > 0);
@@ -193,7 +193,7 @@ public static class DocumentComparer
     private static List<PagePair> Pair(List<Token> a, List<Token> b, int[] match, PdfiumDocument old, PdfiumDocument now)
     {
         int oldPages = old.PageCount, newPages = now.PageCount;
-        if ((long)oldPages * newPages > 9_000_000) throw new NotSupportedException("son demasiadas páginas para compararlas todas a la vez. Divide antes los documentos en partes.");
+        if ((long)oldPages * newPages > 9_000_000) throw new NotSupportedException(T("son demasiadas páginas para compararlas todas a la vez. Divide antes los documentos en partes."));
         var shared = new double[oldPages, newPages];
         for (int i = 0; i < a.Count; i++) if (match[i] >= 0) shared[a[i].Page, b[match[i]].Page]++;
         // Sin texto que las relacione (escaneos, planos), por lo que se parecen a la vista.

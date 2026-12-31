@@ -46,7 +46,7 @@ public static class Raster
         for (int n = 0; n < only.Count; n++)
         {
             cancel.ThrowIfCancellationRequested();
-            progress?.Invoke($"Página {n + 1} de {only.Count}");
+            progress?.Invoke(T($"Página {n + 1} de {only.Count}"));
             var (w, h) = render.GetGeometry(only[n]).Displayed;
             double scale = Math.Min(dpi / 72, 8000 / Math.Max(w, h));
             using SKBitmap page = ToBitmap(render.Render(only[n], scale));

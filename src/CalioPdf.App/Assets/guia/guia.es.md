@@ -13,7 +13,7 @@ Pinchas en una palabra, escribes otra y sigue con la letra del original.
 # Elegir varias cosas a la vez
 @icono Pointer
 @prueba 1 editar
-@imagen varios | Cuatro elementos elegidos con el marco, y a la derecha los botones para alinearlos
+@imagen varios | Varios textos y recuadros elegidos con el marco, y a la derecha los botones para alinearlos
 Para mover, borrar o alinear un montón de cosas de una vez.
 1. En **Editar**, arrastra desde un hueco: coge los textos que toca el marco.
 2. Con [[Ctrl]], coge también los recuadros, las líneas y las imágenes.
@@ -82,7 +82,7 @@ Selecciona un texto con el ratón y sale una barra al lado con lo que se suele h
 # Páginas: ordenar, juntar y dividir
 @icono Pages
 @prueba 4 organizar
-@imagen paginas | Las páginas del documento en miniatura, con dos elegidas
+@imagen paginas | Las páginas del documento en miniatura, con la tercera elegida
 Las páginas, como cartas sobre la mesa.
 1. **Organizar páginas**: arrástralas para cambiar el orden.
 2. Gira, borra, duplica o extrae las que elijas.

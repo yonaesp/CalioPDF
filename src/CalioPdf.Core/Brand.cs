@@ -5,13 +5,14 @@ namespace CalioPdf.Core;
 /// de los PDF ya hechos dejan de poder editarse.</summary>
 public static class Brand
 {
-    public const string Name = "Calio PDF";
+    /// <remarks>No es const a propósito: el compilador juntaría T($"Acerca de {Brand.Name}") en un solo texto, que no está en las tablas.</remarks>
+    public static string Name => "Calio PDF";
     /// <summary>El nombre sin espacio: ejecutable, carpetas y registro.</summary>
     public const string Id = "CalioPDF";
     public const string Site = "https://caliopdf.com";
     public const string Source = "https://github.com/yonaesp/CalioPDF";
     /// <summary>Adonde llegan las sugerencias y los informes de fallo. Es un reenvío: no hay buzón.</summary>
-    public const string Mail = "soporte@caliopdf.com";
+    public static string Mail => "soporte@caliopdf.com";
     /// <summary>Su ficha en la Microsoft Store: apps.microsoft.com/detail/…</summary>
     public const string StoreId = "9PCQ2HDPR5WT";
 

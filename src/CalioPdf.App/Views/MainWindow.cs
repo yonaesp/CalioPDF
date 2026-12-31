@@ -139,10 +139,10 @@ public sealed partial class MainWindow : Window
             }
         };
 
-        _zoomBox = new ComboBox { Width = 138, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+        _zoomBox = new ComboBox { Width = Texts.Language == "es" ? 138 : 146, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
         foreach (double z in ZoomSteps) _zoomBox.Items.Add($"{z * 100:0} %");
-        _zoomBox.Items.Add("Ajustar ancho");
-        _zoomBox.Items.Add("Ajustar página");
+        _zoomBox.Items.Add(T("Ajustar ancho"));
+        _zoomBox.Items.Add(T("Ajustar página"));
         _zoomBox.SelectionChanged += (_, _) =>
         {
             if (_zoomBox.SelectedIndex < 0 || _syncingZoomBox) return;
@@ -175,7 +175,7 @@ public sealed partial class MainWindow : Window
         PageView.Outlines = _prefs.ShowOutlines;
         SetTool(Tool.Select);
         UpdateChrome();
-        SetStatus("Abre un PDF para empezar (Ctrl+O).");
+        SetStatus(T("Abre un PDF para empezar (Ctrl+O)."));
     }
 
     private static T Docked<T>(T control, Dock dock) where T : Control
@@ -201,7 +201,7 @@ public sealed partial class MainWindow : Window
         {
             item.InputGesture = Keyboard.Gesture(gesture);
             // Avalonia lo escribe en inglés («Shift», «Delete»).
-            string shown = gesture.Replace("Shift", "Mayús").Replace("Left", "←").Replace("Right", "→").Replace("Delete", "Supr");
+            string shown = Keyboard.Local(gesture).Replace("Left", "←").Replace("Right", "→");
             shown = Keyboard.Say(shown);
             item.TemplateApplied += (_, e) => { if (e.NameScope.Find<Label>("PART_InputGestureText") is { } keys) keys.Text = shown; };
         }
@@ -261,15 +261,15 @@ public sealed partial class MainWindow : Window
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Abrir",
+            Title = T("Abrir"),
             AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("Documentos PDF") { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] },
-                new FilePickerFileType("Todo lo que se puede pasar a PDF") { Patterns = ["*.pdf", .. Importer.Extensions.Select(e => "*" + e)] }]
+            FileTypeFilter = [new FilePickerFileType(T("Documentos PDF")) { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] },
+                new FilePickerFileType(T("Todo lo que se puede pasar a PDF")) { Patterns = ["*.pdf", .. Importer.Extensions.Select(e => "*" + e)] }]
         });
         foreach (var file in files)
         {
             if (file.TryGetLocalPath() is { } path) await OpenFileAsync(path);
-            else SetStatus("No se puede abrir un fichero que no está en el disco.", Paleta.Bad);
+            else SetStatus(T("No se puede abrir un fichero que no está en el disco."), Paleta.Bad);
         }
     }
 
@@ -286,7 +286,7 @@ public sealed partial class MainWindow : Window
         try { session = DocumentSession.Open(path, password); }
         catch (UnauthorizedAccessException e) when (Reason.IsOurs(e))
         {
-            SetStatus(password is null ? "Este PDF pide una contraseña para abrirse." : "Esa contraseña no es la de este PDF.", Paleta.Bad);
+            SetStatus(password is null ? T("Este PDF pide una contraseña para abrirse.") : T("Esa contraseña no es la de este PDF."), Paleta.Bad);
             if (!_testing) _ = AskPasswordAsync(path, password is not null);
             return;
         }
@@ -294,7 +294,7 @@ public sealed partial class MainWindow : Window
         {
             // Lo previsto (dañado, en uso, sin permiso) solo se dice; lo demás se apunta también.
             if (e is not (IOException or InvalidDataException or UnauthorizedAccessException)) CrashLog.Write(e);
-            SetStatus($"No se pudo abrir: {Reason.Of(e)}", Paleta.Bad);
+            SetStatus(T($"No se pudo abrir: {Reason.Of(e)}"), Paleta.Bad);
             return;
         }
         // El mismo fichero, abierto ahora con su contraseña de permisos: ocupa el sitio del que había.
@@ -304,8 +304,8 @@ public sealed partial class MainWindow : Window
         RefreshRecent();
         // Un documento se abre para leerlo: el texto se selecciona, y se edita al pulsar «Editar».
         if (_tool is Tool.EditText or Tool.Organize) SetTool(Tool.Select);
-        SetStatus($"Abierto: {session.DisplayName} · {Plural(session.PageCount, "página", "páginas")}" + (session.IsSigned ? " · lleva firma digital: editarlo la invalida" : "")
-            + (!session.CanModify ? " · protegido: su autor no permite modificarlo" : session.WasProtected ? " · si lo guardas, quedará sin contraseña" : ""));
+        SetStatus(T($"Abierto: {session.DisplayName} · {Plural(session.PageCount, T("página"), T("páginas"))}") + (session.IsSigned ? T(" · lleva firma digital: editarlo la invalida") : "")
+            + (!session.CanModify ? T(" · protegido: su autor no permite modificarlo") : session.WasProtected ? T(" · si lo guardas, quedará sin contraseña") : ""));
     }
 
     private void SetSession(DocumentSession? session, DocTab? tab = null)
@@ -430,11 +430,11 @@ public sealed partial class MainWindow : Window
     private async Task<bool> ConfirmDiscardAsync()
     {
         if (_session is not { Dirty: true } session) return true;
-        string answer = await Dialogs.AskAsync(this, "Cambios sin guardar",
-            $"«{session.DisplayName}» tiene cambios sin guardar. ¿Quieres guardarlos?", "Guardar", "No guardar", "Cancelar");
+        string answer = await Dialogs.AskAsync(this, T("Cambios sin guardar"),
+            T($"«{session.DisplayName}» tiene cambios sin guardar. ¿Quieres guardarlos?"), T("Guardar"), T("No guardar"), T("Cancelar"));
         if (session != _session) return false;
-        if (answer == "Guardar") return await SaveAsync(false);
-        return answer == "No guardar";
+        if (answer == T("Guardar")) return await SaveAsync(false);
+        return answer == T("No guardar");
     }
 
     private async Task CloseDocumentAsync()
@@ -463,7 +463,7 @@ public sealed partial class MainWindow : Window
         {
             // Lo que se está escribiendo aún no es un cambio del documento: primero entra, y luego se pregunta si se guarda.
             await SettledAsync();
-            if (!await CommitAllAsync() && !await YesAsync("Hay un texto sin aplicar", "Lo que estabas escribiendo no se ha podido poner en la página. Si cierras ahora, se pierde.", "Cerrar sin ese texto", "Seguir escribiendo")) { _installer = null; return; }
+            if (!await CommitAllAsync() && !await YesAsync(T("Hay un texto sin aplicar"), T("Lo que estabas escribiendo no se ha podido poner en la página. Si cierras ahora, se pierde."), T("Cerrar sin ese texto"), T("Seguir escribiendo"))) { _installer = null; return; }
             CloseEditor();
             CloseOverlayText();
             await _editGate.WaitAsync();
@@ -500,26 +500,26 @@ public sealed partial class MainWindow : Window
             try { clean = await Task.Run(() => session.Save(path)); await LoadOverlaysAsync(); }
             finally { _editGate.Release(); }
             SetStatus(clean
-                ? $"Guardado en {Path.GetFileName(path)} · reescrito limpio: el texto cambiado no queda dentro del fichero."
-                : session.NotCleanBecause is { } why && why != DocumentSession.KeepsSignature ? $"Guardado en {Path.GetFileName(path)}, pero lo que has borrado o cambiado sigue dentro del fichero: no se ha podido rehacer limpio ({why})"
-                : $"Guardado en {Path.GetFileName(path)}" + (session.IsSigned ? " · añadido al final para no romper la firma: lo de antes sigue dentro del fichero." : "."), clean || session.NotCleanBecause is null ? Paleta.Good : session.NotCleanBecause == DocumentSession.KeepsSignature ? Paleta.Warn : Paleta.Bad);
+                ? T($"Guardado en {Path.GetFileName(path)} · reescrito limpio: el texto cambiado no queda dentro del fichero.")
+                : session.NotCleanBecause is { } why && why != DocumentSession.KeepsSignature ? T($"Guardado en {Path.GetFileName(path)}, pero lo que has borrado o cambiado sigue dentro del fichero: no se ha podido rehacer limpio ({why})")
+                : T($"Guardado en {Path.GetFileName(path)}") + (session.IsSigned ? T(" · añadido al final para no romper la firma: lo de antes sigue dentro del fichero.") : "."), clean || session.NotCleanBecause is null ? Paleta.Good : session.NotCleanBecause == DocumentSession.KeepsSignature ? Paleta.Warn : Paleta.Bad);
             UpdateChrome();
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            SetStatus($"No se pudo guardar: {Reason.Of(e)}", Paleta.Bad);
+            SetStatus(T($"No se pudo guardar: {Reason.Of(e)}"), Paleta.Bad);
             return false;
         }
     }
 
     private FilePickerSaveOptions SaveOptions() => new()
     {
-        Title = "Guardar PDF",
-        SuggestedFileName = _session?.DisplayName ?? "documento.pdf",
+        Title = T("Guardar PDF"),
+        SuggestedFileName = _session?.DisplayName ?? T("documento.pdf"),
         DefaultExtension = "pdf",
         ShowOverwritePrompt = true,
-        FileTypeChoices = [new FilePickerFileType("Documento PDF") { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] }]
+        FileTypeChoices = [new FilePickerFileType(T("Documento PDF")) { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] }]
     };
 
     private void Undo()
@@ -527,13 +527,13 @@ public sealed partial class MainWindow : Window
         if (_editorBox is not null) { CloseEditor(); return; }
         if (_textEditor is not null) { CloseOverlayText(); ShowPicked(); return; }
         CancelDrag();
-        _ = StepHistoryAsync(s => s.Undo(), "Deshecho.");
+        _ = StepHistoryAsync(s => s.Undo(), T("Deshecho."));
     }
 
     private void Redo()
     {
         CancelDrag();
-        _ = StepHistoryAsync(s => s.Redo(), "Rehecho.");
+        _ = StepHistoryAsync(s => s.Redo(), T("Rehecho."));
     }
 
     /// <summary>Deshacer espera al cambio que esté en marcha: si se adelantara, ese cambio volvería a poner lo deshecho.</summary>
@@ -917,15 +917,15 @@ public sealed partial class MainWindow : Window
 
     private async Task ShowAboutAsync()
     {
-        string answer = await Dialogs.AskAsync(this, $"Acerca de {Brand.Name}",
+        string answer = await Dialogs.AskAsync(this, T($"Acerca de {Brand.Name}"),
             $"{Brand.Name} {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}\n\n" +
-            "Se lee «Calío-pe-de-efe»: dentro está Calíope, la musa griega de la poesía épica, a la que se representa con una tablilla y un punzón para escribir.\n\n" +
-            "© 2026 yonaesp. Es un programa libre, con licencia GPL-3.0: puedes usarlo, copiarlo y cambiarlo. Se ofrece sin ninguna garantía.\n\n" +
-            "Edita con KillerPdf.Engine (MPL-2.0), dibuja las páginas con PDFium (BSD-3 y Apache-2.0), reconoce el texto con Tesseract (Apache-2.0) y se maneja con Avalonia (MIT). " +
-            (OperatingSystem.IsMacOS() ? "Las licencias completas van dentro de la app." : "Las licencias completas están en la carpeta «licencias» del programa."), [.. OperatingSystem.IsMacOS() ? (string[])["Licencias"] : [], "Código fuente", "Web", "Cerrar"]);
-        if (answer == "Licencias" && OperatingSystem.IsMacOS()) Mac.MacServices.OpenFolder(Path.Combine(AppContext.BaseDirectory, "../Resources/licencias"));
-        string? to = answer switch { "Código fuente" => Brand.Source, "Web" => Brand.Site, _ => null };
-        if (to is not null && !await Launcher.LaunchUriAsync(new Uri(to))) SetStatus($"{Brand.System} no ha podido abrir el enlace.", Paleta.Bad);
+            T("Se lee «Calío-pe-de-efe»: dentro está Calíope, la musa griega de la poesía épica, a la que se representa con una tablilla y un punzón para escribir.\n\n") +
+            T("© 2026 yonaesp. Es un programa libre, con licencia GPL-3.0: puedes usarlo, copiarlo y cambiarlo. Se ofrece sin ninguna garantía.\n\n") +
+            T("Edita con KillerPdf.Engine (MPL-2.0), dibuja las páginas con PDFium (BSD-3 y Apache-2.0), reconoce el texto con Tesseract (Apache-2.0) y se maneja con Avalonia (MIT). ") +
+            (OperatingSystem.IsMacOS() ? T("Las licencias completas van dentro de la app.") : T("Las licencias completas están en la carpeta «licencias» del programa.")), [.. OperatingSystem.IsMacOS() ? (string[])[T("Licencias")] : [], T("Código fuente"), T("Web"), T("Cerrar")]);
+        if (answer == T("Licencias") && OperatingSystem.IsMacOS()) Mac.MacServices.OpenFolder(Path.Combine(AppContext.BaseDirectory, "../Resources/licencias"));
+        string? to = answer == T("Código fuente") ? Brand.Source : answer == T("Web") ? Brand.Site : null;
+        if (to is not null && !await Launcher.LaunchUriAsync(new Uri(to))) SetStatus(T($"{Brand.System} no ha podido abrir el enlace."), Paleta.Bad);
     }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
@@ -936,7 +936,7 @@ public sealed partial class MainWindow : Window
         if (SecondKey(e, ctrl)) { e.Handled = true; return; }
         if (_editorBox is not null && _editorBox.IsKeyboardFocusWithin)
         {
-            if (e.Key == Key.Escape) { CloseEditor(); SetStatus("Edición cancelada."); e.Handled = true; }
+            if (e.Key == Key.Escape) { CloseEditor(); SetStatus(T("Edición cancelada.")); e.Handled = true; }
             else if (ctrl && e.Key is Key.Enter or Key.Return) { _ = CommitEditAsync(); e.Handled = true; }
             else if (ctrl && e.Key == Key.S) { _ = SaveAsync(shift); e.Handled = true; }
             else if (ctrl && FormatKey(e.Key)) e.Handled = true;
@@ -944,7 +944,7 @@ public sealed partial class MainWindow : Window
         }
         if (_textEditor is { } writing && writing.Box.IsKeyboardFocusWithin)
         {
-            if (e.Key == Key.Escape) { CloseOverlayText(); ShowPicked(); SetStatus("Cancelado."); e.Handled = true; }
+            if (e.Key == Key.Escape) { CloseOverlayText(); ShowPicked(); SetStatus(T("Cancelado.")); e.Handled = true; }
             else if (ctrl && e.Key is Key.Enter or Key.Return) { _ = CommitOverlayTextAsync(); e.Handled = true; }
             else if (ctrl && e.Key == Key.S) { _ = SaveAsync(shift); e.Handled = true; }
             return;
@@ -964,7 +964,7 @@ public sealed partial class MainWindow : Window
         if (_beforeFullScreen is not null && !ctrl && FullScreenKey(e.Key)) { e.Handled = true; return; }
         if (_tool == Tool.Organize && _session is not null && OrganizeKey(e.Key, ctrl)) { e.Handled = true; return; }
         // Con el foco en un botón del panel, el cuadro de la página sigue abierto.
-        if (WritingOnPage && !ctrl && e.Key == Key.Escape) { Undo(); SetStatus("Cancelado."); e.Handled = true; return; }
+        if (WritingOnPage && !ctrl && e.Key == Key.Escape) { Undo(); SetStatus(T("Cancelado.")); e.Handled = true; return; }
         // Alt y las flechas vuelven a la vista de antes, aunque haya algo elegido.
         if (e.Held() == KeyModifiers.Alt && e.Key is Key.Left or Key.Right && _session is not null && _tool != Tool.Organize) { StepView(e.Key == Key.Left); e.Handled = true; return; }
         if (_tool != Tool.Organize && _session is not null && ObjectKey(e.Key, ctrl, shift)) { e.Handled = true; return; }

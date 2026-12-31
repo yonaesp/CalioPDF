@@ -17,7 +17,7 @@ public sealed partial class OverlayService
     public static byte[] Crop(byte[] source, OverlayItem item, PdfContentBounds keep) => Redraw(source, item, (box, matrix, b) =>
     {
         var part = new PdfContentBounds(Math.Max(b.Left, keep.Left), Math.Max(b.Bottom, keep.Bottom), Math.Min(b.Right, keep.Right), Math.Min(b.Top, keep.Top));
-        if (part.Width < 3 || part.Height < 3) throw new NotSupportedException("la zona marcada no cae sobre la imagen.");
+        if (part.Width < 3 || part.Height < 3) throw new NotSupportedException(T("la zona marcada no cae sobre la imagen."));
         // De la página al dibujo, para saber qué trozo suyo se queda.
         Affine back = matrix.Then(Affine.Fit(Around(matrix, box), b)).Inverse();
         return (Around(back, part), matrix, part);
@@ -52,7 +52,7 @@ public sealed partial class OverlayService
         item = Here(document, item);
         var annotation = (PdfDictionary)Resolve(document, document.Resolve(item.ObjectNumber));
         if (Get(document, annotation, "AP") is not PdfDictionary ap || Get(document, ap, "N") is not PdfStream form)
-            throw new NotSupportedException("este objeto no trae su dibujo.");
+            throw new NotSupportedException(T("este objeto no trae su dibujo."));
         double[] b = NumberArray(document, Get(document, form.Dictionary, "BBox")) is { Length: 4 } box ? box : [0, 0, item.Bounds.Width, item.Bounds.Height];
         double[] m = NumberArray(document, Get(document, form.Dictionary, "Matrix")) is { Length: 6 } own ? own : [1, 0, 0, 1, 0, 0];
         // Dónde está ahora, y no cuando se eligió: dos giros seguidos se encadenan.

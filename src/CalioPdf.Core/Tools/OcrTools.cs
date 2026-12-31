@@ -11,34 +11,34 @@ namespace CalioPdf.Core.Tools;
 /// <summary>Escaneos: reconocer el texto y mejorar la imagen.</summary>
 public static class OcrTools
 {
-    private const string Group = "Escaneos y OCR";
-    private static readonly ToolField PagesField = new("páginas", "Páginas", FieldKind.Pages);
+    private static string Group => T("Escaneos y OCR");
+    private static readonly ToolField PagesField = new("páginas", T("Páginas"), FieldKind.Pages);
 
     public static IEnumerable<DocumentTool> All() =>
     [
-        new("ocr", Group, "Reconocer texto (OCR)", "Ocr", "Convierte un escaneo o una foto en un PDF en el que se puede buscar, copiar o editar", Recognize)
+        new("ocr", Group, T("Reconocer texto (OCR)"), "Ocr", T("Convierte un escaneo o una foto en un PDF en el que se puede buscar, copiar o editar"), Recognize)
         {
-            Words = "ocr escaneo escaneado imagen buscar copiar texto reconocimiento buscable editable valenciano inglés idioma", Accept = "Reconocer",
+            Words = T("ocr escaneo escaneado imagen buscar copiar texto reconocimiento buscable editable valenciano inglés idioma"), Accept = T("Reconocer"),
             Fields =
             [
-                new("idioma", "Idioma del documento", FieldKind.Choice, "spa") { Choices = [.. OcrLanguages.All.Select(l => (l.Code, l.Name))] },
-                new("otro", "Y además", FieldKind.Choice, "") { Choices = [("", "Ninguno más"), .. OcrLanguages.All.Select(l => (l.Code, l.Name))] },
-                new("resultado", "Qué se consigue", FieldKind.Choice, "buscable") { Choices = [("buscable", "Buscar y copiar: la imagen no cambia"), ("editable", "Editar: las letras pasan a ser texto")] },
+                new("idioma", T("Idioma del documento"), FieldKind.Choice, OcrLanguages.Usual) { Choices = [.. OcrLanguages.All.Select(l => (l.Code, l.Name))] },
+                new("otro", T("Y además"), FieldKind.Choice, "") { Choices = [("", T("Ninguno más")), .. OcrLanguages.All.Select(l => (l.Code, l.Name))] },
+                new("resultado", T("Qué se consigue"), FieldKind.Choice, "buscable") { Choices = [("buscable", T("Buscar y copiar: la imagen no cambia")), ("editable", T("Editar: las letras pasan a ser texto"))] },
                 PagesField,
-                new("enderezar", "Poner derechas las páginas torcidas o giradas", FieldKind.Check, "sí"),
-                new("todas", "Repetir también las que ya tienen texto", FieldKind.Check, "no"),
-                new("suelto", "Es un plano, un cartel o una etiqueta (texto suelto)", FieldKind.Check, "no"),
+                new("enderezar", T("Poner derechas las páginas torcidas o giradas"), FieldKind.Check, "sí"),
+                new("todas", T("Repetir también las que ya tienen texto"), FieldKind.Check, "no"),
+                new("suelto", T("Es un plano, un cartel o una etiqueta (texto suelto)"), FieldKind.Check, "no"),
             ]
         },
-        new("mejorar-escaneo", Group, "Mejorar un escaneo", "Magic", "Endereza las páginas, deja blanco el papel y quita las motas", Improve)
+        new("mejorar-escaneo", Group, T("Mejorar un escaneo"), "Magic", T("Endereza las páginas, deja blanco el papel y quita las motas"), Improve)
         {
-            Words = "escaneo limpiar enderezar blanquear fondo sombra manchas motas amarillo contraste", Accept = "Mejorar", Preview = true,
+            Words = T("escaneo limpiar enderezar blanquear fondo sombra manchas motas amarillo contraste"), Accept = T("Mejorar"), Preview = true,
             Fields =
             [
-                new("enderezar", "Enderezar", FieldKind.Check, "sí"),
-                new("blanco", "Dejar blanco el papel", FieldKind.Check, "sí"),
-                new("motas", "Quitar motas", FieldKind.Check, "sí"),
-                new("gris", "En blanco y negro", FieldKind.Check, "no"),
+                new("enderezar", T("Enderezar"), FieldKind.Check, "sí"),
+                new("blanco", T("Dejar blanco el papel"), FieldKind.Check, "sí"),
+                new("motas", T("Quitar motas"), FieldKind.Check, "sí"),
+                new("gris", T("En blanco y negro"), FieldKind.Check, "no"),
                 PagesField,
             ]
         },
@@ -47,22 +47,22 @@ public static class OcrTools
     private static ToolResult Recognize(ToolInput i)
     {
         string[] languages = [.. new[] { i.Text("idioma"), i.Text("otro") }.Where(l => l.Length > 0).Distinct()];
-        if (languages.Length == 0) languages = ["spa"];
+        if (languages.Length == 0) languages = [OcrLanguages.Usual];
         int count;
         using (PdfiumDocument render = PdfiumDocument.Open(i.Bytes)) count = render.PageCount;
         OcrOutcome o = OcrService.Run(i.Bytes, i.Pages(count), new OcrSettings(languages)
         {
             All = i.On("todas"), Editable = i.Text("resultado") == "editable", Straighten = i.Text("enderezar") != "no", Sparse = i.On("suelto")
         }, i.Fonts, i.Cancel, i.Progress);
-        if (o.Pages == 0) return new ToolResult(null, "Las páginas ya tienen texto: no hay nada que reconocer.");
-        if (o.Words == 0) return new ToolResult(null, "No se ha encontrado texto en las imágenes.");
-        string message = $"Reconocidas {o.Words:N0} palabras en {(o.Pages == 1 ? "1 página" : $"{o.Pages} páginas")}.";
-        if (o.Editable > 0) message += $" {(o.Editable == o.Words ? "Todas se pueden editar." : $"{o.Editable:N0} se pueden editar; las demás, buscar y copiar.")}";
-        if (o.Turned + o.Straightened is > 0 and var moved) message += moved == 1 ? " 1 página puesta derecha." : $" {moved} páginas puestas derechas.";
+        if (o.Pages == 0) return new ToolResult(null, T("Las páginas ya tienen texto: no hay nada que reconocer."));
+        if (o.Words == 0) return new ToolResult(null, T("No se ha encontrado texto en las imágenes."));
+        string message = T($"Reconocidas {o.Words:N0} palabras en {(o.Pages == 1 ? T("1 página") : T($"{o.Pages} páginas"))}.");
+        if (o.Editable > 0) message += $" {(o.Editable == o.Words ? T("Todas se pueden editar.") : T($"{o.Editable:N0} se pueden editar; las demás, buscar y copiar."))}";
+        if (o.Turned + o.Straightened is > 0 and var moved) message += moved == 1 ? T(" 1 página puesta derecha.") : T($" {moved} páginas puestas derechas.");
         return ToolResult.Of(o.Document, message) with
         {
-            Report = o.Doubtful.Count == 0 ? [] : [("Seguridad media", $"{o.Confidence * 100:0} %"), ("Palabras dudosas", $"{o.Doubtful.Count}: conviene repasarlas"),
-                .. o.Doubtful.GroupBy(d => d.Page).Take(40).Select(g => ($"Página {g.Key + 1}", string.Join(" · ", g.Take(12).Select(d => d.Text)) + (g.Count() > 12 ? $" · y {g.Count() - 12} más" : "")))]
+            Report = o.Doubtful.Count == 0 ? [] : [(T("Seguridad media"), $"{o.Confidence * 100:0} %"), (T("Palabras dudosas"), T($"{o.Doubtful.Count}: conviene repasarlas")),
+                .. o.Doubtful.GroupBy(d => d.Page).Take(40).Select(g => (T($"Página {g.Key + 1}"), string.Join(" · ", g.Take(12).Select(d => d.Text)) + (g.Count() > 12 ? T($" · y {g.Count() - 12} más") : "")))]
         };
     }
 
@@ -72,7 +72,7 @@ public static class OcrTools
         using PdfiumDocument render = PdfiumDocument.Open(i.Bytes);
         IReadOnlyList<bool> scans = PdfScanTextAnalyzer.ReadScannedPages(document, i.Cancel);
         int[] pages = [.. i.Pages(render.PageCount).Where(p => scans[p])];
-        if (pages.Length == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, "No hay páginas escaneadas: las demás no se tocan.");
+        if (pages.Length == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, T("No hay páginas escaneadas: las demás no se tocan."));
         bool white = i.On("blanco"), specks = i.On("motas"), gray = i.On("gris");
         var straight = new Dictionary<int, PdfPageTransform>();
         var sheets = new List<PdfScanTextPage>();
@@ -81,7 +81,7 @@ public static class OcrTools
         foreach (int p in pages)
         {
             i.Cancel.ThrowIfCancellationRequested();
-            if (pages.Length > 1) i.Progress?.Invoke($"Página {++done} de {pages.Length}");
+            if (pages.Length > 1) i.Progress?.Invoke(T($"Página {++done} de {pages.Length}"));
             int dpi = i.Preview is null ? 300 : 150;
             using SKBitmap map = ScanImage.Page(render, p, dpi);
             double skew = i.On("enderezar") ? ScanImage.Skew(ScanImage.Gray(map), map.Width, map.Height) : 0;
@@ -94,9 +94,9 @@ public static class OcrTools
             byte[] image = gray || !PageTools.Colored(page) ? Raster.EncodeJpeg(ScanImage.Gray(clean), clean.Width, clean.Height, 1, 80) : Raster.Encode(clean, true, 82);
             sheets.Add(new PdfScanTextPage(p, new PdfScanTextPageAnalysis(clean.Width, clean.Height, false, []), PdfImage.FromJpeg(image), face));
         }
-        if (straight.Count == 0 && sheets.Count == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, "Las páginas ya están derechas.");
+        if (straight.Count == 0 && sheets.Count == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, T("Las páginas ya están derechas."));
         byte[] bytes = straight.Count > 0 ? PdfPageTransformer.Transform(document, straight) : PdfScanTextWriter.Write(document, sheets, _ => null).Document;
         int total = straight.Count + sheets.Count;
-        return ToolResult.Of(bytes, (total == 1 ? "1 página mejorada." : $"{total} páginas mejoradas.") + (sheets.Count > 0 ? " Pasa ahora «Reconocer texto (OCR)» para poder buscar en ellas." : ""));
+        return ToolResult.Of(bytes, (total == 1 ? T("1 página mejorada.") : T($"{total} páginas mejoradas.")) + (sheets.Count > 0 ? T(" Pasa ahora «Reconocer texto (OCR)» para poder buscar en ellas.") : ""));
     }
 }

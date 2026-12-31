@@ -16,20 +16,21 @@ namespace CalioPdf.Core.Tools;
 public static class AccessTools
 {
     private static readonly IReadOnlyList<(string, string)> Languages =
-        [("es-ES", "Español"), ("ca-ES", "Valenciano o catalán"), ("gl-ES", "Gallego"), ("eu-ES", "Euskera"), ("en-GB", "Inglés"), ("fr-FR", "Francés"), ("de-DE", "Alemán"), ("it-IT", "Italiano"), ("pt-PT", "Portugués")];
+        [.. (((string Value, string Text)[])
+        [("es-ES", T("Español")), ("ca-ES", T("Valenciano o catalán")), ("gl-ES", T("Gallego")), ("eu-ES", T("Euskera")), ("en-GB", T("Inglés")), ("fr-FR", T("Francés")), ("de-DE", T("Alemán")), ("it-IT", T("Italiano")), ("pt-PT", T("Portugués"))]).Select(l => l.Value[..2] == Texts.Language ? (Texts.DocumentLanguage, l.Text) : l)];
 
     public static IEnumerable<DocumentTool> All() =>
     [
-        new("accesibilidad", "Comprobar", "Comprobar la accesibilidad", "Access", "Mira si un lector de pantalla puede leer el documento y dice qué le falta", Check)
-            { Words = "accesible accesibilidad lector pantalla ciegos discapacidad etiquetas pdf/ua contraste", Accept = "Comprobar" },
-        new("hacer-accesible", "Comprobar", "Hacer accesible", "Access", "Etiqueta títulos, párrafos, listas, tablas, imágenes y enlaces, y pone el idioma y el título. La página se ve igual", Tag)
+        new("accesibilidad", T("Comprobar"), T("Comprobar la accesibilidad"), "Access", T("Mira si un lector de pantalla puede leer el documento y dice qué le falta"), Check)
+            { Words = T("accesible accesibilidad lector pantalla ciegos discapacidad etiquetas pdf/ua contraste"), Accept = T("Comprobar") },
+        new("hacer-accesible", T("Comprobar"), T("Hacer accesible"), "Access", T("Etiqueta títulos, párrafos, listas, tablas, imágenes y enlaces, y pone el idioma y el título. La página se ve igual"), Tag)
         {
-            Words = "accesible accesibilidad etiquetar etiquetas tags estructura idioma título pdf/ua",
+            Words = T("accesible accesibilidad etiquetar etiquetas tags estructura idioma título pdf/ua"),
             Fields =
             [
-                new("idioma", "Idioma del documento", FieldKind.Choice, "es-ES") { Choices = Languages },
-                new("título", "Título", FieldKind.Text, "") { Hint = "Vacío: el que tiene o el nombre del archivo" },
-                new("rehacer", "Si ya tiene etiquetas, hacerlas de nuevo", FieldKind.Check, "no"),
+                new("idioma", T("Idioma del documento"), FieldKind.Choice, Texts.DocumentLanguage) { Choices = Languages },
+                new("título", T("Título"), FieldKind.Text, "") { Hint = T("Vacío: el que tiene o el nombre del archivo") },
+                new("rehacer", T("Si ya tiene etiquetas, hacerlas de nuevo"), FieldKind.Check, "no"),
             ]
         },
     ];
@@ -43,18 +44,18 @@ public static class AccessTools
         bool tagged = Tagger.IsTagged(document);
         byte[] bytes = i.Bytes;
         string message;
-        if (tagged && !i.On("rehacer")) message = "Ya tenía etiquetas: se han puesto el idioma y el título.";
+        if (tagged && !i.On("rehacer")) message = T("Ya tenía etiquetas: se han puesto el idioma y el título.");
         else
         {
             TagOutcome made = Tagger.Tag(bytes, i.Text("idioma"), i.Cancel, i.Progress);
             bytes = made.Document;
-            string[] parts = [.. new (int N, string One, string Many)[] { (made.Headings, "título", "títulos"), (made.Paragraphs, "párrafo", "párrafos"), (made.Lists, "lista", "listas"), (made.Tables, "tabla", "tablas"),
-                (made.Figures, "imagen", "imágenes"), (made.Links, "enlace", "enlaces"), (made.Fields, "campo", "campos") }.Where(p => p.N > 0).Select(p => $"{p.N:N0} {(p.N == 1 ? p.One : p.Many)}")];
-            message = parts.Length == 0 ? "Etiquetado. No hay texto: pasa antes «Reconocer texto (OCR)»." : $"Etiquetado: {string.Join(", ", parts)}.";
+            string[] parts = [.. new (int N, string One, string Many)[] { (made.Headings, T("título"), T("títulos")), (made.Paragraphs, T("párrafo"), T("párrafos")), (made.Lists, T("lista"), T("listas")), (made.Tables, T("tabla"), T("tablas")),
+                (made.Figures, T("imagen"), T("imágenes")), (made.Links, T("enlace"), T("enlaces")), (made.Fields, T("campo"), T("campos")) }.Where(p => p.N > 0).Select(p => $"{p.N:N0} {(p.N == 1 ? p.One : p.Many)}")];
+            message = parts.Length == 0 ? T("Etiquetado. No hay texto: pasa antes «Reconocer texto (OCR)».") : T($"Etiquetado: {string.Join(", ", parts)}.");
         }
         bytes = Identify(bytes, title, i.Text("idioma"));
         int bare = PdfAccessibilityInspector.Inspect(TextEditService.OpenDocument(bytes)).Findings.Count(f => f.Code == PdfAccessibilityFindingCode.MissingFigureAlternateDescription);
-        if (bare > 0) message += bare == 1 ? " Falta describir una imagen: botón derecho sobre ella, «Describir imagen»." : $" Falta describir {bare} imágenes: botón derecho sobre cada una, «Describir imagen».";
+        if (bare > 0) message += bare == 1 ? T(" Falta describir una imagen: botón derecho sobre ella, «Describir imagen».") : T($" Falta describir {bare} imágenes: botón derecho sobre cada una, «Describir imagen».");
         return ToolResult.Of(bytes, message);
     }
 
@@ -91,37 +92,37 @@ public static class AccessTools
         string Where(PdfAccessibilityFindingCode code) => On(report.Findings.Where(f => f.Code == code && f.PageIndex is not null).Select(f => f.PageIndex!.Value));
 
         int[] scanned = [.. Enumerable.Range(0, render.PageCount).Where(p => !render.GetText(p).Letters.Any(l => l.HasBox) && Ocr.OcrService.ImageCover(render, p) > 0.5)];
-        Rate("Texto que se puede leer", scanned.Length == 0, $"{Plural(scanned.Length, "página es", "páginas son")} una foto sin texto{On(scanned)}. Pasa «Reconocer texto (OCR)».");
-        Rate("Etiquetas", tagged && Count(PdfAccessibilityFindingCode.InvalidStructureTree) == 0, tagged ? "Las que tiene están mal hechas. Pasa «Hacer accesible» y marca «hacerlas de nuevo»." : "No tiene: un lector de pantalla no sabe qué es un título o una tabla. Pasa «Hacer accesible».");
-        Rate("Idioma", Count(PdfAccessibilityFindingCode.MissingDocumentLanguage) + Count(PdfAccessibilityFindingCode.InvalidDocumentLanguage) == 0, "No dice en qué idioma está. Pasa «Hacer accesible».");
+        Rate(T("Texto que se puede leer"), scanned.Length == 0, T($"{Plural(scanned.Length, T("página es"), T("páginas son"))} una foto sin texto{On(scanned)}. Pasa «Reconocer texto (OCR)»."));
+        Rate(T("Etiquetas"), tagged && Count(PdfAccessibilityFindingCode.InvalidStructureTree) == 0, tagged ? T("Las que tiene están mal hechas. Pasa «Hacer accesible» y marca «hacerlas de nuevo».") : T("No tiene: un lector de pantalla no sabe qué es un título o una tabla. Pasa «Hacer accesible»."));
+        Rate(T("Idioma"), Count(PdfAccessibilityFindingCode.MissingDocumentLanguage) + Count(PdfAccessibilityFindingCode.InvalidDocumentLanguage) == 0, T("No dice en qué idioma está. Pasa «Hacer accesible»."));
         bool named = InfoTools.Current(document).GetValueOrDefault("título", "").Trim().Length > 0
             && root is not null && PdfAccess.Get(document, root, "ViewerPreferences") is PdfDictionary view && PdfAccess.Get(document, view, "DisplayDocTitle") is PdfBoolean { Value: true };
-        Rate("Título", named, "No tiene, o la ventana enseña el nombre del archivo en su lugar.");
+        Rate(T("Título"), named, T("No tiene, o la ventana enseña el nombre del archivo en su lugar."));
         if (tagged)
         {
             PdfUaReport rules = PdfUaValidator.Validate(document);
             PdfUaFailure[] Of(params string[] conditions) => [.. rules.Failures.Where(f => conditions.Any(f.Condition.StartsWith))];
             int bare = Count(PdfAccessibilityFindingCode.MissingFigureAlternateDescription);
-            Rate("Imágenes con descripción", bare == 0, $"{Plural(bare, "imagen", "imágenes")} sin describir. Botón derecho sobre la imagen, «Describir imagen».");
+            Rate(T("Imágenes con descripción"), bare == 0, T($"{Plural(bare, T("imagen"), T("imágenes"))} sin describir. Botón derecho sobre la imagen, «Describir imagen»."));
             int tables = Count(PdfAccessibilityFindingCode.MissingTableHeader);
-            Rate("Cabeceras de las tablas", tables == 0, $"{Plural(tables, "tabla", "tablas")} sin cabecera marcada.");
+            Rate(T("Cabeceras de las tablas"), tables == 0, T($"{Plural(tables, T("tabla"), T("tablas"))} sin cabecera marcada."));
             PdfUaFailure[] loose = Of("01-");
-            Rate("Todo está etiquetado", loose.Length == 0, $"Hay contenido sin etiquetar{On(loose.Where(f => f.PageIndex is not null).Select(f => f.PageIndex!.Value))}.");
-            Rate("Orden de los títulos", Of("14-").Length == 0, "Los títulos se saltan niveles (de uno de primero a uno de tercero).");
+            Rate(T("Todo está etiquetado"), loose.Length == 0, T($"Hay contenido sin etiquetar{On(loose.Where(f => f.PageIndex is not null).Select(f => f.PageIndex!.Value))}."));
+            Rate(T("Orden de los títulos"), Of("14-").Length == 0, T("Los títulos se saltan niveles (de uno de primero a uno de tercero)."));
             PdfUaFailure[] tabs = Of("28-009");
-            Rate("Orden al pulsar Tab", tabs.Length == 0, "No sigue el orden de lectura.");
+            Rate(T("Orden al pulsar Tab"), tabs.Length == 0, T("No sigue el orden de lectura."));
         }
         int links = Count(PdfAccessibilityFindingCode.MissingLinkDescription), fields = Count(PdfAccessibilityFindingCode.MissingFormFieldDescription);
-        Rate("Descripción de los enlaces", links == 0, $"{Plural(links, "enlace", "enlaces")} sin descripción{Where(PdfAccessibilityFindingCode.MissingLinkDescription)}.");
-        Rate("Descripción de los campos", fields == 0, $"{Plural(fields, "campo", "campos")} de formulario sin descripción{Where(PdfAccessibilityFindingCode.MissingFormFieldDescription)}.");
-        if (render.PageCount > 20) Rate("Marcadores", InfoTools.ReadBookmarks(document).Count > 0, "Con más de 20 páginas hacen falta para moverse. Pasa «Crear marcadores».");
+        Rate(T("Descripción de los enlaces"), links == 0, T($"{Plural(links, T("enlace"), T("enlaces"))} sin descripción{Where(PdfAccessibilityFindingCode.MissingLinkDescription)}."));
+        Rate(T("Descripción de los campos"), fields == 0, T($"{Plural(fields, T("campo"), T("campos"))} de formulario sin descripción{Where(PdfAccessibilityFindingCode.MissingFormFieldDescription)}."));
+        if (render.PageCount > 20) Rate(T("Marcadores"), InfoTools.ReadBookmarks(document).Count > 0, T("Con más de 20 páginas hacen falta para moverse. Pasa «Generar marcadores»."));
         var pale = Pale(document, render, i);
-        Rate("Contraste del texto", pale.Count == 0, $"{Plural(pale.Count, "texto", "textos")} con poco contraste{On(pale.Select(p => p.Page))}. Por ejemplo: «{(pale.Count > 0 ? pale[0].Text : "")}».");
+        Rate(T("Contraste del texto"), pale.Count == 0, T($"{Plural(pale.Count, T("texto"), T("textos"))} con poco contraste{On(pale.Select(p => p.Page))}. Por ejemplo: «{(pale.Count > 0 ? pale[0].Text : "")}»."));
 
         var rows = new List<(string, string)>(wrong);
-        if (right.Count > 0) rows.Add(("Bien", string.Join(", ", right.Select((r, n) => n == 0 ? r : char.ToLower(r[0], CultureInfo.CurrentCulture) + r[1..])) + "."));
-        rows.Add(("Para mirar a ojo", "Que el orden de lectura tenga sentido y que la información no dependa solo del color."));
-        return new ToolResult(null, wrong.Count == 0 ? "No se ha encontrado ningún problema de accesibilidad." : $"{Plural(wrong.Count, "problema", "problemas")} de accesibilidad.") { Report = rows };
+        if (right.Count > 0) rows.Add((T("Bien"), string.Join(", ", right.Select((r, n) => n == 0 ? r : Inside(r))) + "."));
+        rows.Add((T("Para mirar a ojo"), T("Que el orden de lectura tenga sentido y que la información no dependa solo del color.")));
+        return new ToolResult(null, wrong.Count == 0 ? T("No se ha encontrado ningún problema de accesibilidad.") : T($"{Plural(wrong.Count, T("problema"), T("problemas"))} de accesibilidad.")) { Report = rows };
     }
 
     private static string Plural(int n, string one, string many) => $"{n:N0} {(n == 1 ? one : many)}";
@@ -135,7 +136,7 @@ public static class AccessTools
         for (int p = 0; p < render.PageCount && found.Count < 500; p++)
         {
             i.Cancel.ThrowIfCancellationRequested();
-            i.Progress?.Invoke($"Mirando el contraste: página {p + 1} de {render.PageCount}");
+            i.Progress?.Invoke(T($"Mirando el contraste: página {p + 1} de {render.PageCount}"));
             PageGeometry g = render.GetGeometry(p);
             PageBitmap? picture = null;
             foreach (FlowText t in FlowStyles.Texts(PageLayout.Read(document, render, p, i.Cancel).Items))

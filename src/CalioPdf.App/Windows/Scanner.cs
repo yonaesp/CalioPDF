@@ -28,37 +28,37 @@ public sealed class WiaScanner : IScanner
     private const int PaperEmpty = unchecked((int)0x80210003);
 
     /// <summary>WIA es COM de un solo hilo: todo se hace en uno propio, para no parar la ventana.</summary>
-    private static T Apart<T>(Func<T> work)
+    private static TMade Apart<TMade>(Func<TMade> work)
     {
-        T result = default!;
+        TMade result = default!;
         Exception? failure = null;
-        var thread = new Thread(() => { try { result = work(); } catch (Exception e) { failure = e; } }) { IsBackground = true, Name = "Escáner" };
+        var thread = new Thread(() => { try { result = work(); } catch (Exception e) { failure = e; } }) { IsBackground = true, Name = T("Escáner") };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         thread.Join();
         if (failure is ScanException or OperationCanceledException) throw failure;
         if (failure is COMException com) throw new ScanException(Explain(com.HResult));
-        if (failure is not null) throw new ScanException("el escáner no responde como se esperaba: " + Reason.Of(failure));
+        if (failure is not null) throw new ScanException(T("el escáner no responde como se esperaba: ") + Reason.Of(failure));
         return result;
     }
 
     private static string Explain(int code) => unchecked((uint)code) switch
     {
-        0x80210002 => "hay un atasco de papel en el alimentador.",
-        0x80210003 => "no hay papel en el alimentador.",
-        0x80210004 => "hay un problema con el papel del alimentador.",
-        0x80210005 => "el escáner está apagado o desconectado.",
-        0x80210006 => "el escáner está ocupado. Prueba dentro de un momento.",
-        0x80210007 => "el escáner se está calentando. Prueba dentro de un momento.",
-        0x80210008 => "el escáner necesita que lo mires: puede tener la tapa abierta.",
-        0x8021000A => "se ha perdido la conexión con el escáner.",
-        0x8021000D => "el escáner está bloqueado: mira si tiene puesto el seguro de transporte.",
-        0x80210015 => "no se encuentra ningún escáner.",
-        0x80210016 => "la tapa del escáner está abierta.",
-        _ => $"el escáner ha dado el error {unchecked((uint)code):X8}."
+        0x80210002 => T("hay un atasco de papel en el alimentador."),
+        0x80210003 => T("no hay papel en el alimentador."),
+        0x80210004 => T("hay un problema con el papel del alimentador."),
+        0x80210005 => T("el escáner está apagado o desconectado."),
+        0x80210006 => T("el escáner está ocupado. Prueba dentro de un momento."),
+        0x80210007 => T("el escáner se está calentando. Prueba dentro de un momento."),
+        0x80210008 => T("el escáner necesita que lo mires: puede tener la tapa abierta."),
+        0x8021000A => T("se ha perdido la conexión con el escáner."),
+        0x8021000D => T("el escáner está bloqueado: mira si tiene puesto el seguro de transporte."),
+        0x80210015 => T("no se encuentra ningún escáner."),
+        0x80210016 => T("la tapa del escáner está abierta."),
+        _ => T($"el escáner ha dado el error {unchecked((uint)code):X8}.")
     };
 
-    private static Automation Manager() => Automation.Create("WIA.DeviceManager") ?? throw new ScanException("este Windows no tiene el servicio de escáneres (WIA).");
+    private static Automation Manager() => Automation.Create("WIA.DeviceManager") ?? throw new ScanException(T("este Windows no tiene el servicio de escáneres (WIA)."));
 
     private static object? Read(Automation properties, int id) { string key = id.ToString(); return properties.Call("Exists", key) is true ? properties.Child("Item", key).Get("Value") : null; }
     /// <summary>No todos los escáneres dejan cambiar todo: lo que no admiten se queda como está.</summary>
@@ -95,7 +95,7 @@ public sealed class WiaScanner : IScanner
         Automation infos = manager.Child("DeviceInfos");
         Automation? device = null;
         for (int n = 1; n <= (int)infos.Get("Count")!; n++) if (infos.Child("Item", n) is var info && (string)info.Get("DeviceID")! == request.Device.Id) device = info.Call("Connect") as Automation;
-        if (device is null) throw new ScanException("ese escáner ya no está conectado.");
+        if (device is null) throw new ScanException(T("ese escáner ya no está conectado."));
         bool feeds = request.Source != ScanSource.Glass;
         Automation settings = device.Child("Properties");
         Write(settings, 3088, request.Source switch { ScanSource.Glass => Glass, ScanSource.Feeder => Feeder, _ => Feeder | Duplex });

@@ -22,6 +22,8 @@ x-comun: &comun
     - /tmp:rw,exec,size=1g
   environment:
     HOME: /home/dev
+    # Las pruebas, en castellano aunque el contenedor esté en inglés; otro idioma, CALIOPDF_IDIOMA=de.
+    CALIOPDF_IDIOMA: "${CALIOPDF_IDIOMA:-es}"
   volumes:
     - ../:/workspace
     - ${CALIO_CACHE:-../cache}/nuget:/nuget

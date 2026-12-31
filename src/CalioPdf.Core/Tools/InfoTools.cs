@@ -13,40 +13,40 @@ namespace CalioPdf.Core.Tools;
 /// <summary>Marcadores, enlaces, ficheros adjuntos, propiedades y cómo se abre el documento.</summary>
 public static partial class InfoTools
 {
-    private const string Group = "Documento";
+    private static string Group => T("Documento");
     private static readonly (string Field, string Key)[] InfoKeys = [("título", "Title"), ("autor", "Author"), ("asunto", "Subject"), ("claves", "Keywords")];
 
     public static IEnumerable<DocumentTool> All() =>
     [
-        new("marcadores", Group, "Generar marcadores", "Bookmark", "Un índice con los títulos del documento", Bookmarks)
+        new("marcadores", Group, T("Generar marcadores"), "Bookmark", T("Un índice con los títulos del documento"), Bookmarks)
         {
-            Words = "índice esquema capítulos", Accept = "Generar",
+            Words = T("índice esquema capítulos"), Accept = T("Generar"),
             Fields =
             [
-                new("tamaño", "Letra mínima de un título", FieldKind.Number, "14") { Min = 8, Max = 60 },
-                new("niveles", "Niveles", FieldKind.Number, "3") { Min = 1, Max = 6 },
-                new("sustituir", "Quitar los que ya haya", FieldKind.Check, "sí")
+                new("tamaño", T("Letra mínima de un título"), FieldKind.Number, "14") { Min = 8, Max = 60 },
+                new("niveles", T("Niveles"), FieldKind.Number, "3") { Min = 1, Max = 6 },
+                new("sustituir", T("Quitar los que ya haya"), FieldKind.Check, "sí")
             ]
         },
-        new("enlaces", Group, "Enlaces de las direcciones web", "Link", "Que se pueda pulsar en las webs y correos escritos", Links)
+        new("enlaces", Group, T("Enlaces de las direcciones web"), "Link", T("Que se pueda pulsar en las webs y correos escritos"), Links)
         {
-            Words = "url hipervínculos quitar", Accept = "Aplicar",
-            Fields = [new("modo", "Qué se hace", FieldKind.Choice, "crear") { Choices = [("crear", "Crear los que falten"), ("quitar", "Quitar todos los enlaces")] }, new("páginas", "Páginas", FieldKind.Pages) { Hint = "Todas. O, por ejemplo: 1-3, 7, 10-" }]
+            Words = T("url hipervínculos quitar"), Accept = T("Aplicar"),
+            Fields = [new("modo", T("Qué se hace"), FieldKind.Choice, "crear") { Choices = [("crear", T("Crear los que falten")), ("quitar", T("Quitar todos los enlaces"))] }, new("páginas", T("Páginas"), FieldKind.Pages) { Hint = T("Todas. O, por ejemplo: 1-3, 7, 10-") }]
         },
-        new("adjuntar", Group, "Adjuntar un fichero", "Attach", "Mete otro fichero dentro del PDF", Attach)
+        new("adjuntar", Group, T("Adjuntar un fichero"), "Attach", T("Mete otro fichero dentro del PDF"), Attach)
         {
-            Words = "adjunto insertar clip", Accept = "Adjuntar",
-            Fields = [new("fichero", "Fichero", FieldKind.File), new("descripción", "Descripción", FieldKind.Text)]
+            Words = T("adjunto insertar clip"), Accept = T("Adjuntar"),
+            Fields = [new("fichero", T("Fichero"), FieldKind.File), new("descripción", T("Descripción"), FieldKind.Text)]
         },
-        new("propiedades", Group, "Título, autor y vista inicial", "Info", "Lo que dice de sí mismo y cómo se abre", Properties)
+        new("propiedades", Group, T("Título, autor y vista inicial"), "Info", T("Lo que dice de sí mismo y cómo se abre"), Properties)
         {
-            Words = "metadatos propiedades palabras clave", Accept = "Cambiar",
+            Words = T("metadatos propiedades palabras clave"), Accept = T("Cambiar"),
             Fields =
             [
-                new("título", "Título", FieldKind.Text), new("autor", "Autor", FieldKind.Text), new("asunto", "Asunto", FieldKind.Text), new("claves", "Palabras clave", FieldKind.Text),
-                new("panel", "Al abrirlo, enseñar", FieldKind.Choice, "igual") { Choices = [("igual", "Lo que ya tenga puesto"), ("nada", "Solo la página"), ("marcadores", "Los marcadores"), ("miniaturas", "Las miniaturas"), ("completa", "Pantalla completa")] },
-                new("disposición", "Páginas", FieldKind.Choice, "igual") { Choices = [("igual", "Lo que ya tenga puesto"), ("una", "De una en una"), ("seguidas", "Seguidas"), ("dos", "De dos en dos"), ("libro", "De dos en dos, con portada")] },
-                new("nombre", "Enseñar el título en vez del nombre del fichero", FieldKind.Check, "no")
+                new("título", T("Título"), FieldKind.Text), new("autor", T("Autor"), FieldKind.Text), new("asunto", T("Asunto"), FieldKind.Text), new("claves", T("Palabras clave"), FieldKind.Text),
+                new("panel", T("Al abrirlo, enseñar"), FieldKind.Choice, "igual") { Choices = [("igual", T("Lo que ya tenga puesto")), ("nada", T("Solo la página")), ("marcadores", T("Los marcadores")), ("miniaturas", T("Las miniaturas")), ("completa", T("Pantalla completa"))] },
+                new("disposición", T("Páginas"), FieldKind.Choice, "igual") { Choices = [("igual", T("Lo que ya tenga puesto")), ("una", T("De una en una")), ("seguidas", T("Seguidas")), ("dos", T("De dos en dos")), ("libro", T("De dos en dos, con portada"))] },
+                new("nombre", T("Enseñar el título en vez del nombre del fichero"), FieldKind.Check, "no")
             ]
         }
     ];
@@ -76,7 +76,7 @@ public static partial class InfoTools
         PdfDocument document = TextEditService.OpenDocument(i.Bytes);
         int depth = i.Integer("niveles", 3);
         var found = PdfBookmarkGeneration.DetectHeadings(document, new PdfBookmarkDetectionOptions { MinimumPointSize = i.Number("tamaño", 14), MaximumDepth = depth }, i.Cancel);
-        if (found.Count == 0) return new ToolResult(null, "No se han encontrado títulos. Prueba con una letra mínima más pequeña.");
+        if (found.Count == 0) return new ToolResult(null, T("No se han encontrado títulos. Prueba con una letra mínima más pequeña."));
         List<PdfBookmarkOutlineItem> items = i.On("sustituir") ? [] : [.. ReadBookmarks(document)];
         int before = items.Count;
         foreach (PdfBookmarkProposal p in found)
@@ -85,7 +85,7 @@ public static partial class InfoTools
             int level = Math.Clamp(p.Level, 0, items.Count == before ? 0 : items[^1].Level + 1);
             items.Add(new PdfBookmarkOutlineItem { Title = p.Title.Trim(), Level = level, PageIndex = p.PageIndex, Destination = PdfDestination.At(null, p.Bounds.Top + 8), IsOpen = level == 0 });
         }
-        return ToolResult.Of(new PdfBookmarkOutline(items).Apply(document), found.Count == 1 ? "1 marcador creado." : $"{found.Count} marcadores creados.");
+        return ToolResult.Of(new PdfBookmarkOutline(items).Apply(document), found.Count == 1 ? T("1 marcador creado.") : T($"{found.Count} marcadores creados."));
     }
 
     // ───────────────────────── Enlaces ─────────────────────────
@@ -102,7 +102,7 @@ public static partial class InfoTools
         if (i.Text("modo") == "quitar")
         {
             var gone = pages.SelectMany(p => reader.ReadLinkAnnotationIndexes(p).Select(n => (Page: p, Index: n))).ToList();
-            return gone.Count == 0 ? new ToolResult(null, "No hay enlaces.") : ToolResult.Of(RemoveLinks(document, gone), gone.Count == 1 ? "1 enlace quitado." : $"{gone.Count} enlaces quitados.");
+            return gone.Count == 0 ? new ToolResult(null, T("No hay enlaces.")) : ToolResult.Of(RemoveLinks(document, gone), gone.Count == 1 ? T("1 enlace quitado.") : T($"{gone.Count} enlaces quitados."));
         }
         var wanted = new HashSet<int>(pages);
         var text = Enumerable.Range(0, content.PageCount).Select(p => wanted.Contains(p) ? content.Read(p) : null).ToList();
@@ -122,14 +122,14 @@ public static partial class InfoTools
                 links.Add((m.PageIndex, new(left, bottom, right, top), address.AbsoluteUri));
             }
         }
-        if (links.Count == 0) return new ToolResult(null, "No hay direcciones sin enlace.");
+        if (links.Count == 0) return new ToolResult(null, T("No hay direcciones sin enlace."));
         byte[] linked = AnnotationAdder.Add(document, links.Select(l => l.Page), d =>
         {
             var editor = new PdfIncrementalAnnotationEditor(d);
             foreach (var (page, zone, address) in links) editor.AddUriLink(page, zone.Left, zone.Bottom, zone.Width, zone.Height, address, contents: address);
             return editor.Build();
         });
-        return ToolResult.Of(linked, links.Count == 1 ? "1 enlace creado." : $"{links.Count} enlaces creados.");
+        return ToolResult.Of(linked, links.Count == 1 ? T("1 enlace creado.") : T($"{links.Count} enlaces creados."));
     }
 
     private static byte[] RemoveLinks(PdfDocument document, IReadOnlyList<(int Page, int Index)> links)
@@ -151,7 +151,7 @@ public static partial class InfoTools
     public static byte[] AddLink(byte[] source, int page, PdfContentBounds zone, string? address, int? target) => AnnotationAdder.Add(TextEditService.OpenDocument(source), [page], d =>
     {
         var editor = new PdfIncrementalAnnotationEditor(d);
-        if (target is { } to) editor.AddPageLink(page, zone.Left, zone.Bottom, zone.Width, zone.Height, to, contents: $"Ir a la página {to + 1}");
+        if (target is { } to) editor.AddPageLink(page, zone.Left, zone.Bottom, zone.Width, zone.Height, to, contents: T($"Ir a la página {to + 1}"));
         else editor.AddUriLink(page, zone.Left, zone.Bottom, zone.Width, zone.Height, address!, contents: address);
         return editor.Build();
     });
@@ -161,13 +161,13 @@ public static partial class InfoTools
     private static ToolResult Attach(ToolInput i)
     {
         string path = i.Text("fichero");
-        if (path.Length == 0) throw new ToolError("elige el fichero que se adjunta.");
+        if (path.Length == 0) throw new ToolError(T("elige el fichero que se adjunta."));
         PdfDocument document = TextEditService.OpenDocument(i.Bytes);
         string name = Path.GetFileName(path), stem = Path.GetFileNameWithoutExtension(name), extension = Path.GetExtension(name);
         var used = PdfAttachmentReader.Read(document).Select(a => a.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         for (int n = 2; used.Contains(name); n++) name = $"{stem} ({n}){extension}";
         string note = i.Text("descripción").Trim();
-        return ToolResult.Of(new PdfIncrementalPageEditor(document).AddAttachment(name, i.File("fichero"), MimeOf(extension), note.Length > 0 ? note : null, modificationDate: DateTimeOffset.Now).Build(), $"«{name}» va ahora dentro del PDF.");
+        return ToolResult.Of(new PdfIncrementalPageEditor(document).AddAttachment(name, i.File("fichero"), MimeOf(extension), note.Length > 0 ? note : null, modificationDate: DateTimeOffset.Now).Build(), T($"«{name}» va ahora dentro del PDF."));
     }
 
     public static string MimeOf(string extension) => extension.ToLowerInvariant() switch
@@ -201,9 +201,9 @@ public static partial class InfoTools
         if (i.Text("disposición") is not "igual" and var layout) editor.SetPageLayout(layout switch { "una" => PdfPageLayout.SinglePage, "dos" => PdfPageLayout.TwoColumnLeft, "libro" => PdfPageLayout.TwoColumnRight, _ => PdfPageLayout.OneColumn });
         if (i.On("nombre"))
         {
-            if (Value("título") is null) throw new ToolError("para enseñar el título, antes hay que escribirlo.");
+            if (Value("título") is null) throw new ToolError(T("para enseñar el título, antes hay que escribirlo."));
             editor.SetViewerPreferences(new PdfViewerPreferences { DisplayDocumentTitle = true });
         }
-        return ToolResult.Of(editor.Build(), "Propiedades cambiadas.");
+        return ToolResult.Of(editor.Build(), T("Propiedades cambiadas."));
     }
 }

@@ -15,11 +15,13 @@ namespace CalioPdf.App.Views;
 /// <summary>Qué se hace con lo que llega de nuestra impresora.</summary>
 public sealed class PrintSaving
 {
-    public const string Usual = "{título} {fecha} {hora}", Daily = "Impreso {fecha}";
+    public static string Usual => T("{título} {fecha} {hora}");
+    public static string Daily => T("Impreso {fecha}");
     /// <summary>Se guarda solo. Si no, se abre aquí.</summary>
     public bool On { get; set; }
     public string Folder { get; set; } = "";
-    public string Name { get; set; } = Usual;
+    /// <summary>Con las marcas en castellano: así vale aunque se cambie de idioma.</summary>
+    public string Name { get; set; } = Texts.Marks(Usual);
     /// <summary>Lo que tenga el mismo nombre va en el mismo PDF.</summary>
     public bool Join { get; set; }
     public int Count { get; set; }
@@ -93,7 +95,7 @@ public sealed partial class MainWindow
         var here = new RadioButton { Content = T("Se abre aquí"), GroupName = "impreso", IsChecked = !how.On };
         var alone = new RadioButton { Content = T("Se guarda solo, sin preguntar"), GroupName = "impreso", IsChecked = how.On };
         var (folder, where) = FolderRow(T("Carpeta"), how.Folder.Length > 0 ? how.Folder : Documents(T("Impreso")), T("Dónde se guarda lo que imprimas"));
-        var name = new TextBox { Text = how.Name };
+        var name = new TextBox { Text = Texts.ShownMarks(how.Name) };
         Label example = Muted("");
         void Example() => example.Text = T($"Quedará como «{AutoSave.Name(name.Text ?? "", T("Contrato"), DateTime.Now, how.Count + 1)}.pdf»");
         name.TextChanged += (_, _) => Example();
@@ -108,7 +110,7 @@ public sealed partial class MainWindow
         join.IsCheckedChanged += (_, _) =>
         {
             // Con la hora o un número no habría dos iguales.
-            if (join.IsChecked == true && (name.Text!.Contains("{hora}") || name.Text.Contains("{número}"))) name.Text = PrintSaving.Daily;
+            if (join.IsChecked == true && (Texts.Marks(name.Text!) is var marked && (marked.Contains("{hora}") || marked.Contains("{número}")))) name.Text = PrintSaving.Daily;
             else if (join.IsChecked != true && name.Text == PrintSaving.Daily) name.Text = PrintSaving.Usual;
         };
         var saving = new StackPanel
@@ -122,7 +124,7 @@ public sealed partial class MainWindow
         Example();
         var body = new StackPanel { Spacing = 8, Children = { new Label { Text = T($"Lo que imprimas en «{Brand.Name}» desde cualquier programa:"), FontSize = 13, TextWrapping = TextWrapping.Wrap }, here, alone, saving, off } };
         if (!await Dialogs.FormAsync(this, T($"Impresora «{Brand.Name}»"), 480, body, T("Guardar"))) return remove;
-        (how.On, how.Folder, how.Name, how.Join) = (alone.IsChecked == true, where(), (name.Text ?? "").Trim() is { Length: > 0 } pattern ? pattern : PrintSaving.Usual, join.IsChecked == true);
+        (how.On, how.Folder, how.Name, how.Join) = (alone.IsChecked == true, where(), (name.Text ?? "").Trim() is { Length: > 0 } pattern ? Texts.Marks(pattern) : Texts.Marks(PrintSaving.Usual), join.IsChecked == true);
         _prefs.Save();
         SetStatus(how.On ? T($"Lo que imprimas en «{Brand.Name}» se guardará en {how.Folder}.") : T($"Lo que imprimas en «{Brand.Name}» se abrirá aquí."), Paleta.Good);
         return false;

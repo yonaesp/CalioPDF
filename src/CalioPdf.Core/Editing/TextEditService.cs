@@ -105,8 +105,8 @@ public sealed record TextFormat
 public sealed record EditOutcome(byte[] Document, FontMatch Match, string FontDescription, bool Reflowed, int RowsChanged)
 {
     public string Summary => RowsChanged == 0
-        ? "Sin cambios"
-        : (Reflowed ? "Párrafo reajustado" : RowsChanged == 1 ? "Línea editada" : $"{RowsChanged} líneas editadas")
+        ? T("Sin cambios")
+        : (Reflowed ? T("Párrafo reajustado") : RowsChanged == 1 ? T("Línea editada") : T($"{RowsChanged} líneas editadas"))
           + $" · {ResolvedFont.Label(Match)}" + (FontDescription.Length > 0 ? $" ({FontDescription})" : "");
 }
 
@@ -363,7 +363,7 @@ public sealed class TextEditService(FontResolver fonts)
         ParsedFontName parsed = FontNames.Parse(inspection?.ProgramName is { Length: > 0 } p && FontResolver.IsGeneric(pdfName) ? p : pdfName);
         EmbeddedFont? described = embedded.Find(pdfName);
         string family = Fonts.InstalledFamilyName(parsed.FamilyKey) ?? parsed.Family;
-        string note = described?.Program is null ? "no incrustada" : parsed.Subset ? "incrustada (subconjunto)" : "incrustada completa";
+        string note = described?.Program is null ? T("no incrustada") : parsed.Subset ? T("incrustada (subconjunto)") : T("incrustada completa");
         if (inspection is { CanEdit: false }) note += $" · {Refusal(inspection.Blocker)}";
         ReadOnlyMemory<byte>? program = null;
         if (embedded.LoadProgram(pdfName) is { } loaded && FontResolver.Covers(loaded, block.Text.Replace("\n", ""), strict: true))
@@ -414,7 +414,7 @@ public sealed class TextEditService(FontResolver fonts)
             }
         }
         if (block.Paragraph is null)
-            throw new NotSupportedException("Este texto no forma un párrafo que se pueda reajustar: edítalo línea a línea.");
+            throw new NotSupportedException(T("Este texto no forma un párrafo que se pueda reajustar: edítalo línea a línea."));
         return ApplyParagraph(source, block, newRows, format);
     }
 
@@ -424,7 +424,7 @@ public sealed class TextEditService(FontResolver fonts)
         const double Away = 5000;
         byte[] alone;
         try { alone = PageSurgeon.MoveOver(source, block, Away); }
-        catch (NotSupportedException) { throw new NotSupportedException("hay otro texto impreso encima. Arrastra uno de los dos a un lado y edítalo después."); }
+        catch (NotSupportedException) { throw new NotSupportedException(T("hay otro texto impreso encima. Arrastra uno de los dos a un lado y edítalo después.")); }
         EditOutcome outcome = Apply(alone, block with { Over = [] }, newText, forceReflow, format);
         PdfContentBounds zone = Union(block.Over.Select(r => r.Bounds));
         return outcome with { Document = PageSurgeon.MoveBack(outcome.Document, block.PageIndex, zone, Away) };
@@ -483,7 +483,7 @@ public sealed class TextEditService(FontResolver fonts)
             // Lo que se ha quitado a propósito puede faltar; lo recién escrito puede no leerse (una letra sin su código), y no es una pérdida.
             if (before.All(b => after.GetValueOrDefault(b.Key) >= b.Value - Math.Max(0, old.GetValueOrDefault(b.Key) - wanted.GetValueOrDefault(b.Key)))) return made;
         }
-        throw new NotSupportedException("El cambio se llevaría parte del texto de al lado.");
+        throw new NotSupportedException(T("El cambio se llevaría parte del texto de al lado."));
     }
 
     /// <summary>Reescribe solo las palabras que cambian y corre lo que va detrás lo que hayan crecido o menguado, sin volver a escribirlo: así
@@ -821,8 +821,8 @@ public sealed class TextEditService(FontResolver fonts)
               ?? (format.DocumentFonts is null ? null : Fonts.Resolve(new FontRequest(family, bold, italic, request.Text), null, allowEmbedded: false, exactStyle: true))
             : Fonts.Resolve(new FontRequest(parsed.Family, bold, italic, request.Text), null, allowEmbedded: false, exactStyle: true);
         return found ?? throw new NotSupportedException(format.Family is null
-            ? "no hay ninguna fuente instalada con ese estilo que tenga todas las letras."
-            : $"«{format.Family}» no tiene todas las letras de este texto o no permite incrustarse.");
+            ? T("no hay ninguna fuente instalada con ese estilo que tenga todas las letras.")
+            : T($"«{format.Family}» no tiene todas las letras de este texto o no permite incrustarse."));
     }
 
     private EditOutcome ApplyParagraph(byte[] source, EditableBlock block, string[] newRows, TextFormat format)
@@ -836,7 +836,7 @@ public sealed class TextEditService(FontResolver fonts)
         var embedded = new EmbeddedFonts(document);
         var request = new FontRequest(candidate.FontName, inspection?.Bold == true, inspection?.Italic == true, text, inspection?.ProgramName ?? "");
         ResolvedFont font = (format.ChangesFont ? Styled(request, format) : Fonts.Resolve(request, embedded))
-            ?? throw new NotSupportedException("No hay ninguna fuente que pueda escribir este texto.");
+            ?? throw new NotSupportedException(T("No hay ninguna fuente que pueda escribir este texto."));
         PdfPageContent content = new PdfPageContentReader(document).Read(block.PageIndex);
         double size = format.Size ?? candidate.FontSize;
         double leading = candidate.Leading * (size / candidate.FontSize) * (format.Leading ?? 1);
@@ -849,7 +849,7 @@ public sealed class TextEditService(FontResolver fonts)
         };
         PdfParagraphPlan plan = PdfParagraphEditor.PlanFitted(document, block.PageIndex, candidate, content.Width, content.Height,
             text, font.Font, size, leading, alignment);
-        if (plan.HasOverflow) throw new NotSupportedException($"El texto no cabe: {plan.OverflowReason}");
+        if (plan.HasOverflow) throw new NotSupportedException(T($"El texto no cabe: {plan.OverflowReason}"));
         byte[] result = PdfParagraphEditor.Apply(document, plan);
         // El motor reajusta el párrafo con su color de siempre: color, subrayado y tachado se ponen después, línea a línea.
         var paint = new TextFormat { Color = format.Color, Underline = format.Underline, Strike = format.Strike, Spacing = format.Spacing };
@@ -900,10 +900,10 @@ public sealed class TextEditService(FontResolver fonts)
 
     public static string Refusal(PdfTextLineBlocker blocker) => blocker switch
     {
-        PdfTextLineBlocker.NoText => "aquí no hay texto que se pueda leer",
-        PdfTextLineBlocker.InvisibleText => "es texto invisible (la capa de OCR de un escaneo)",
-        PdfTextLineBlocker.ZeroSizeText => "el texto tiene tamaño cero",
-        PdfTextLineBlocker.UnreadableText => "la fuente de este texto no se puede descodificar",
+        PdfTextLineBlocker.NoText => T("aquí no hay texto que se pueda leer"),
+        PdfTextLineBlocker.InvisibleText => T("es texto invisible (la capa de OCR de un escaneo)"),
+        PdfTextLineBlocker.ZeroSizeText => T("el texto tiene tamaño cero"),
+        PdfTextLineBlocker.UnreadableText => T("la fuente de este texto no se puede descodificar"),
         _ => ""
     };
 

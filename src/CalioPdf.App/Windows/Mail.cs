@@ -42,7 +42,7 @@ internal static class Mail
             }
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or SEHException) { done.TrySetResult(false); }
             finally { if (files != IntPtr.Zero) { Marshal.DestroyStructure<Attachment>(files); Marshal.FreeHGlobal(files); } }
-        }) { IsBackground = true, Name = "Correo" };
+        }) { IsBackground = true, Name = T("Correo") };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         return done.Task;

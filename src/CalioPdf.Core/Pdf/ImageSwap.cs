@@ -23,7 +23,7 @@ public static class ImageSwap
         List<(int Index, int Type)> draws = PageSurgeon.Draws(document, target.PageIndex, content);
         var objects = before.GetObjects(target.PageIndex).Where(o => o.Type is 3 or 5).ToList();
         if (draws.Count != objects.Count || draws.Where((d, i) => d.Type != objects[i].Type).Any() || target.Order >= draws.Count || draws[target.Order].Type != 3)
-            throw new NotSupportedException("no se puede saber qué orden dibuja esta imagen.");
+            throw new NotSupportedException(T("no se puede saber qué orden dibuja esta imagen."));
         int at = draws[target.Order].Index;
 
         Affine ctm = Affine.Identity;
@@ -37,7 +37,7 @@ public static class ImageSwap
         }
         // El hueco mide lo que miden los lados de la imagen vieja, aunque esté girada.
         double w = Math.Sqrt(ctm.A * ctm.A + ctm.B * ctm.B), h = Math.Sqrt(ctm.C * ctm.C + ctm.D * ctm.D);
-        if (w < 0.01 || h < 0.01) throw new NotSupportedException("la imagen no tiene tamaño en la página.");
+        if (w < 0.01 || h < 0.01) throw new NotSupportedException(T("la imagen no tiene tamaño en la página."));
         double hole = w / h, own = picture.Width / (double)picture.Height;
         double sx = own < hole ? own / hole : 1, sy = own < hole ? 1 : hole / own;
         // Una matriz del revés quiere decir que la imagen vieja estaba guardada boca abajo: la nueva no lo está.
@@ -60,7 +60,7 @@ public static class ImageSwap
         using PdfiumDocument after = PdfiumDocument.Open(result);
         PdfContentBounds b = target.Bounds;
         if (PageCheck.Compare(before, after, target.PageIndex, [new(b.Left - 2, b.Bottom - 2, b.Right + 2, b.Top + 2)]).OutsideRatio > 0.0004)
-            throw new NotSupportedException("cambiaría otra parte de la página, así que se deja como estaba.");
+            throw new NotSupportedException(T("cambiaría otra parte de la página, así que se deja como estaba."));
         return result;
     }
 
@@ -75,7 +75,7 @@ public static class ImageSwap
         bool clear = false;
         using (var plain = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul)))
         {
-            using (SKPixmap from = picture.PeekPixels()) if (!from.ReadPixels(plain.Info, plain.GetPixels(), plain.RowBytes)) throw new InvalidDataException("no se puede leer la imagen.");
+            using (SKPixmap from = picture.PeekPixels()) if (!from.ReadPixels(plain.Info, plain.GetPixels(), plain.RowBytes)) throw new InvalidDataException(T("no se puede leer la imagen."));
             ReadOnlySpan<byte> px = plain.GetPixelSpan();
             for (int i = 0; i < w * h; i++)
             {

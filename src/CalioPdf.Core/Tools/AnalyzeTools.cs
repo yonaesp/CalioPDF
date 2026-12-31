@@ -14,12 +14,12 @@ public static class AnalyzeTools
 {
     public static IEnumerable<DocumentTool> All() =>
     [
-        new("analizar", "Comprobar", "Analizar el documento", "Info", "En qué se va el tamaño, qué fuentes usa y qué lleva dentro", Run)
-            { Words = "tamaño peso ocupa espacio fuentes imágenes versión auditar", Accept = "Analizar" },
-        new("imprenta", "Comprobar", "Comprobar para la imprenta", "Print", "Avisa de lo que suele dar problemas al imprimir: fotos con pocos puntos, fuentes que faltan, colores, sangrado y rayas finas", Press)
+        new("analizar", T("Comprobar"), T("Analizar el documento"), "Info", T("En qué se va el tamaño, qué fuentes usa y qué lleva dentro"), Run)
+            { Words = T("tamaño peso ocupa espacio fuentes imágenes versión auditar"), Accept = T("Analizar") },
+        new("imprenta", T("Comprobar"), T("Comprobar para la imprenta"), "Print", T("Avisa de lo que suele dar problemas al imprimir: fotos con pocos puntos, fuentes que faltan, colores, sangrado y rayas finas"), Press)
         {
-            Words = "comprobación previa preflight sangrado cmyk resolución ppp tintas pantone copistería", Accept = "Comprobar",
-            Fields = [new("ppp", "Puntos por pulgada que hacen falta", FieldKind.Number, "200") { Min = 72, Max = 1200, Step = 50 }, new("sangrado", "Sangrado que pide la imprenta (mm)", FieldKind.Number, "3") { Max = 20 }]
+            Words = T("comprobación previa preflight sangrado cmyk resolución ppp tintas pantone copistería"), Accept = T("Comprobar"),
+            Fields = [new("ppp", T("Puntos por pulgada que hacen falta"), FieldKind.Number, "200") { Min = 72, Max = 1200, Step = 50 }, new("sangrado", T("Sangrado que pide la imprenta (mm)"), FieldKind.Number, "3") { Max = 20 }]
         }
     ];
 
@@ -44,7 +44,7 @@ public static class AnalyzeTools
         for (int p = 0; p < count; p++)
         {
             i.Cancel.ThrowIfCancellationRequested();
-            i.Progress?.Invoke($"Página {p + 1} de {count}");
+            i.Progress?.Invoke(T($"Página {p + 1} de {count}"));
             foreach (var (w, h, dpi) in render.GetImageSizes(p)) if (w > 60 && h > 60 && dpi > 1 && dpi < least * 0.98) poor[p] = Math.Min(poor.GetValueOrDefault(p, dpi), dpi);
             foreach (var (name, inside) in PageInfo.Fonts(document, p)) if (!inside) loose.Add(name);
             var scale = new Stack<double>(); double now = 1;
@@ -62,28 +62,28 @@ public static class AnalyzeTools
             PdfPageBoxBounds trim = boxes[p].TrimBox, full = boxes[p].BleedBox;
             if (new[] { trim.Left - full.Left, trim.Bottom - full.Bottom, full.Right - trim.Right, full.Top - trim.Top }.Min() < bleed - 0.5) short_.Add(p);
         }
-        Rate("Fotos con puntos de sobra", poor.Count == 0, $"Hay imágenes con menos de {least:0} ppp{On(poor.Keys)}; la peor, a {(poor.Count > 0 ? poor.Values.Min() : 0):0}. Se verán borrosas.");
-        Rate("Fuentes dentro del PDF", loose.Count == 0, $"Faltan {string.Join(", ", loose.Take(8))}{(loose.Count > 8 ? "…" : "")}. «Guardar como PDF/A» las mete dentro.");
-        Rate("Colores de imprenta", screen.Count == 0, $"Hay colores de pantalla (RGB){On(screen)}{(press.Count > 0 ? ", mezclados con otros de imprenta (CMYK)" : "")}. La imprenta los convertirá, y los muy vivos salen más apagados.");
-        if (bleed > 0) Rate("Sangrado", short_.Count == 0, $"{(short_.Count == count ? "No tiene" : "Falta en algunas páginas" + On(short_))}. Solo hace falta si el color llega hasta el borde del papel.");
-        Rate("Rayas que se ven", thin.Count == 0, $"Hay rayas de menos de 0,2 puntos{On(thin)}: en papel casi no se ven.");
+        Rate(T("Fotos con puntos de sobra"), poor.Count == 0, T($"Hay imágenes con menos de {least:0} ppp{On(poor.Keys)}; la peor, a {(poor.Count > 0 ? poor.Values.Min() : 0):0}. Se verán borrosas."));
+        Rate(T("Fuentes dentro del PDF"), loose.Count == 0, T($"Faltan {string.Join(", ", loose.Take(8))}{(loose.Count > 8 ? "…" : "")}. «Guardar como PDF/A» las mete dentro."));
+        Rate(T("Colores de imprenta"), screen.Count == 0, T($"Hay colores de pantalla (RGB){On(screen)}{(press.Count > 0 ? T(", mezclados con otros de imprenta (CMYK)") : "")}. La imprenta los convertirá, y los muy vivos salen más apagados."));
+        if (bleed > 0) Rate(T("Sangrado"), short_.Count == 0, T($"{(short_.Count == count ? T("No tiene") : T("Falta en algunas páginas") + On(short_))}. Solo hace falta si el color llega hasta el borde del papel."));
+        Rate(T("Rayas que se ven"), thin.Count == 0, T($"Hay rayas de menos de 0,2 puntos{On(thin)}: en papel casi no se ven."));
         var sizes = Enumerable.Range(0, count).GroupBy(p => PageInfo.Size(render.GetGeometry(p).Displayed.Width, render.GetGeometry(p).Displayed.Height)).OrderByDescending(g => g.Count()).ToList();
-        Rate("Todas las páginas miden igual", sizes.Count == 1, string.Join("; ", sizes.Take(4).Select(g => $"{g.Key}: {(g.Count() == 1 ? "1 página" : $"{g.Count()} páginas")}")) + ".");
+        Rate(T("Todas las páginas miden igual"), sizes.Count == 1, string.Join("; ", sizes.Take(4).Select(g => $"{g.Key}: {(g.Count() == 1 ? T("1 página") : T($"{g.Count()} páginas"))}")) + ".");
         var rows = new List<(string, string)>(wrong);
-        if (right.Count > 0) rows.Add(("Bien", string.Join(", ", right.Select((r, n) => n == 0 ? r : char.ToLower(r[0]) + r[1..])) + "."));
+        if (right.Count > 0) rows.Add((T("Bien"), string.Join(", ", right.Select((r, n) => n == 0 ? r : Inside(r))) + "."));
         List<string> inks = [];
         try { inks = [.. PdfPrintProductionReport.Inspect(document).Colorants.Where(c => !c.IsProcess).Select(c => c.Name)]; }
-        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { rows.Add(("Tintas especiales", "No se ha podido mirar: el PDF nombra un color que no trae.")); }
-        if (inks.Count > 0) rows.Add(("Tintas especiales", string.Join(", ", inks.Take(10)) + ". Cada una es una plancha más."));
-        if (clear.Count > 0) rows.Add(("Transparencias", $"Las hay{On(clear)}. Una imprenta actual no tiene problema con ellas."));
-        if (count % 4 != 0 && count > 4) rows.Add(("Para un cuadernillo", $"Con {count} páginas quedarán {4 - count % 4} en blanco: se imprime de cuatro en cuatro."));
-        return new ToolResult(null, wrong.Count == 0 ? "Todo bien para la imprenta." : wrong.Count == 1 ? "1 cosa que mirar antes de mandarlo a la imprenta." : $"{wrong.Count} cosas que mirar antes de mandarlo a la imprenta.") { Report = rows };
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { rows.Add((T("Tintas especiales"), T("No se ha podido mirar: el PDF nombra un color que no trae."))); }
+        if (inks.Count > 0) rows.Add((T("Tintas especiales"), string.Join(", ", inks.Take(10)) + T(". Cada una es una plancha más.")));
+        if (clear.Count > 0) rows.Add((T("Transparencias"), T($"Las hay{On(clear)}. Una imprenta actual no tiene problema con ellas.")));
+        if (count % 4 != 0 && count > 4) rows.Add((T("Para un cuadernillo"), T($"Con {count} páginas quedarán {4 - count % 4} en blanco: se imprime de cuatro en cuatro.")));
+        return new ToolResult(null, wrong.Count == 0 ? T("Todo bien para la imprenta.") : wrong.Count == 1 ? T("1 cosa que mirar antes de mandarlo a la imprenta.") : T($"{wrong.Count} cosas que mirar antes de mandarlo a la imprenta.")) { Report = rows };
     }
 
     internal static string On(IEnumerable<int> pages)
     {
         int[] all = [.. pages.Distinct().Order()];
-        return all.Length == 0 ? "" : all.Length == 1 ? $" (página {all[0] + 1})" : $" (páginas {string.Join(", ", all.Take(8).Select(p => p + 1))}{(all.Length > 8 ? "…" : "")})";
+        return all.Length == 0 ? "" : all.Length == 1 ? T($" (página {all[0] + 1})") : T($" (páginas {string.Join(", ", all.Take(8).Select(p => p + 1))}{(all.Length > 8 ? "…" : "")})");
     }
 
     // ───────────────────────── Tamaño ─────────────────────────
@@ -132,11 +132,11 @@ public static class AnalyzeTools
         sizes["Lo demás"] = Math.Max(0, sizes.GetValueOrDefault("Lo demás") + total - sizes.Values.Sum());
         var rows = new List<(string, string)>
         {
-            ("Tamaño", $"{Size(total)} · {render.PageCount} {(render.PageCount == 1 ? "página" : "páginas")} · {Size(total / Math.Max(1, render.PageCount))} por página"),
-            ("Se va en", string.Join("\n", sizes.Where(p => p.Value * 200 > total).OrderByDescending(p => p.Value).Select(p => $"{p.Key}: {Size(p.Value)} ({100.0 * p.Value / total:0} %)"))),
+            (T("Tamaño"), T($"{Size(total)} · {render.PageCount} {(render.PageCount == 1 ? T("página") : T("páginas"))} · {Size(total / Math.Max(1, render.PageCount))} por página")),
+            (T("Se va en"), string.Join("\n", sizes.Where(p => p.Value * 200 > total).OrderByDescending(p => p.Value).Select(p => $"{T(p.Key)}: {Size(p.Value)} ({100.0 * p.Value / total:0} %)"))),
         };
         if (pictures.Count > 0)
-            rows.Add(("Imágenes", $"{pictures.Count}. " + (pictures.Count == 1 ? "Mide " : "Las mayores: ") + string.Join(" · ", pictures.OrderByDescending(p => p.Bytes).Take(3).Select(p => $"{p.Width} × {p.Height} ({Size(p.Bytes)})"))));
+            rows.Add((T("Imágenes"), $"{pictures.Count}. " + (pictures.Count == 1 ? T("Mide ") : T("Las mayores: ")) + string.Join(" · ", pictures.OrderByDescending(p => p.Bytes).Take(3).Select(p => $"{p.Width} × {p.Height} ({Size(p.Bytes)})"))));
 
         var fonts = new SortedDictionary<string, bool>(StringComparer.CurrentCultureIgnoreCase);
         for (int p = 0; p < render.PageCount; p++)
@@ -144,25 +144,25 @@ public static class AnalyzeTools
         if (fonts.Count > 0)
         {
             string[] loose = [.. fonts.Where(f => !f.Value).Select(f => f.Key)];
-            rows.Add(("Fuentes", $"{fonts.Count}: " + string.Join(", ", fonts.Keys.Take(12)) + (fonts.Count > 12 ? "…" : "")));
-            if (loose.Length > 0) rows.Add(("Fuentes que no van dentro", string.Join(", ", loose.Take(12)) + ". En otro equipo se puede ver distinto."));
+            rows.Add((T("Fuentes"), $"{fonts.Count}: " + string.Join(", ", fonts.Keys.Take(12)) + (fonts.Count > 12 ? "…" : "")));
+            if (loose.Length > 0) rows.Add((T("Fuentes que no van dentro"), string.Join(", ", loose.Take(12)) + T(". En otro equipo se puede ver distinto.")));
         }
         var paper = Enumerable.Range(0, render.PageCount).Select(p => render.GetGeometry(p).Displayed).GroupBy(d => PageInfo.Size(d.Width, d.Height)).OrderByDescending(g => g.Count()).ToList();
-        rows.Add(("Papel", string.Join("\n", paper.Take(4).Select(g => paper.Count == 1 ? g.Key : $"{g.Key} ({g.Count()} pág.)")) + (paper.Count > 4 ? $"\ny {paper.Count - 4} más" : "")));
+        rows.Add((T("Papel"), string.Join("\n", paper.Take(4).Select(g => paper.Count == 1 ? g.Key : T($"{g.Key} ({g.Count()} pág.)"))) + (paper.Count > 4 ? T($"\ny {paper.Count - 4} más") : "")));
         int scans = Enumerable.Range(0, render.PageCount).Count(p => !render.GetText(p).Letters.Any(l => l.HasBox) && Ocr.OcrService.ImageCover(render, p) > 0.5);
-        if (scans > 0) rows.Add(("Páginas escaneadas sin texto", $"{scans}. «Reconocer texto (OCR)» las hace buscables."));
+        if (scans > 0) rows.Add((T("Páginas escaneadas sin texto"), T($"{scans}. «Reconocer texto (OCR)» las hace buscables.")));
         var extras = new List<string>();
-        if (Access.Tagger.IsTagged(document)) extras.Add("etiquetas de accesibilidad");
-        if (Get(document, root, "AcroForm") is PdfDictionary form && Get(document, form, "Fields") is PdfArray { Count: > 0 }) extras.Add("formulario");
-        if (sizes.ContainsKey("Adjuntos")) extras.Add("ficheros adjuntos");
-        if (Get(document, root, "OCProperties") is not null) extras.Add("capas");
-        if (Get(document, root, "Outlines") is PdfDictionary outlines && outlines.ContainsKey(N("First"))) extras.Add("marcadores");
-        if (code || sizes.ContainsKey("Código") || Get(document, root, "Names") is PdfDictionary names && Get(document, names, "JavaScript") is not null) extras.Add("código (JavaScript)");
-        if (i.Bytes.AsSpan().IndexOf("/ByteRange"u8) >= 0) extras.Add("firma con certificado");
-        if (extras.Count > 0) rows.Add(("Lleva", string.Join(", ", extras)));
+        if (Access.Tagger.IsTagged(document)) extras.Add(T("etiquetas de accesibilidad"));
+        if (Get(document, root, "AcroForm") is PdfDictionary form && Get(document, form, "Fields") is PdfArray { Count: > 0 }) extras.Add(T("formulario"));
+        if (sizes.ContainsKey("Adjuntos")) extras.Add(T("ficheros adjuntos"));
+        if (Get(document, root, "OCProperties") is not null) extras.Add(T("capas"));
+        if (Get(document, root, "Outlines") is PdfDictionary outlines && outlines.ContainsKey(N("First"))) extras.Add(T("marcadores"));
+        if (code || sizes.ContainsKey("Código") || Get(document, root, "Names") is PdfDictionary names && Get(document, names, "JavaScript") is not null) extras.Add(T("código (JavaScript)"));
+        if (i.Bytes.AsSpan().IndexOf("/ByteRange"u8) >= 0) extras.Add(T("firma con certificado"));
+        if (extras.Count > 0) rows.Add((T("Lleva"), string.Join(", ", extras)));
         string version = Get(document, root, "Version") is PdfName newer ? newer.ValueAsLatin1() : System.Text.Encoding.Latin1.GetString(i.Bytes, 0, Math.Min(12, i.Bytes.Length)).Split('-').ElementAtOrDefault(1)?.Trim() ?? "";
-        if (version.Length >= 3) rows.Add(("Versión de PDF", version[..3]));
-        string advice = sizes.GetValueOrDefault("Imágenes") > total / 2 && total > 1_000_000 ? " Casi todo son imágenes: «Comprimir» puede dejarlo en mucho menos." : "";
+        if (version.Length >= 3) rows.Add((T("Versión de PDF"), version[..3]));
+        string advice = sizes.GetValueOrDefault("Imágenes") > total / 2 && total > 1_000_000 ? T(" Casi todo son imágenes: «Comprimir» puede dejarlo en mucho menos.") : "";
         return new ToolResult(null, $"{Size(total)}.{advice}") { Report = rows };
     }
 

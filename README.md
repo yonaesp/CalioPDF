@@ -1,8 +1,8 @@
 <p align="center"><img src="docs/icono.svg" width="88" alt=""></p>
 <h1 align="center">Calio PDF</h1>
-<p align="center">Editor de PDF para Windows, gratis y de código abierto.<br>
+<p align="center">Editor de PDF para Windows y Mac, gratis y de código abierto.<br>
 Pinchas en una palabra, la cambias y sigue con la letra del original.</p>
-<p align="center"><b><a href="https://github.com/yonaesp/CalioPDF/releases/latest">Descargar para Windows 10 y 11 (64 bits)</a></b> · <a href="https://caliopdf.com">caliopdf.com</a> · <a href="README.en.md">English</a></p>
+<p align="center"><b><a href="https://github.com/yonaesp/CalioPDF/releases/latest">Descargar para Windows 10 y 11 (64 bits) o para Mac con chip de Apple</a></b> · <a href="https://caliopdf.com">caliopdf.com</a> · <a href="README.en.md">English</a></p>
 
 ![Calio PDF con un programa de cursos abierto: cada texto tiene un recuadro que se puede editar](docs/capturas/editar.png)
 
@@ -29,23 +29,33 @@ No hay cuenta, ni publicidad, ni estadísticas de uso. El programa solo se conec
 
 ## Instalar
 
+### En Windows
+
 1. Baja `CalioPDF-…-instalador.exe` de la [última versión](https://github.com/yonaesp/CalioPDF/releases/latest).
 2. Ábrelo. Se instala solo para tu usuario y no pide permisos de administrador.
 
 **Windows avisará de que no conoce el programa** («Windows protegió su PC»). Sale porque el instalador no lleva una firma digital de pago, no porque haya encontrado nada. Para seguir: *Más información* › *Ejecutar de todas formas*. Si quieres comprobar antes que el fichero es el que se publicó aquí, su huella SHA-256 está en la página de la versión:
 
 ```powershell
-Get-FileHash .\CalioPDF-1.2.1-instalador.exe
+Get-FileHash .\CalioPDF-1.3.0-instalador.exe
 ```
+
+### En un Mac
+
+Hace falta un Mac con chip de Apple y macOS 14 o posterior.
+
+1. Baja `CalioPDF-…-mac-arm64.dmg` de la [última versión](https://github.com/yonaesp/CalioPDF/releases/latest), ábrelo y arrastra Calio PDF a Aplicaciones.
+2. Ábrelo. El Mac lo parará, porque no lleva firma de pago de Apple.
+3. Ve a *Ajustes del Sistema* › *Privacidad y seguridad*, baja hasta «Seguridad» y pulsa *Abrir igualmente*. Solo hace falta una vez.
 
 ## Lo que conviene saber
 
 - Es un programa nuevo. Guarda una copia de los documentos importantes antes de editarlos.
-- La interfaz está en español.
+- La interfaz está en español, inglés, francés, alemán, italiano y portugués. Se elige sola según el idioma del equipo y se cambia en *Edición › Preferencias*.
 - Si algo falla o echas algo de menos, *Ayuda › Sugerencias y fallos…* prepara un correo o un aviso en GitHub, y lo envías tú. También puedes escribir a soporte@caliopdf.com.
 - Las firmas se han comprobado con herramientas libres (`pdfsig`, `qpdf`). Si Adobe Reader te da por no válida una firma hecha con tu certificado, [cuéntalo](https://github.com/yonaesp/CalioPDF/issues).
 - Para pasar un Word, un Excel o un PowerPoint a PDF usa el Office o el LibreOffice que tengas instalado.
-- La impresora virtual y el escáner usan lo que ya trae Windows. La impresora pide permiso de administrador una vez, al ponerla. Lo impreso se abre en el programa o se guarda solo en una carpeta.
+- La impresora virtual y el escáner son solo de Windows, y usan lo que ya trae. La impresora pide permiso de administrador una vez, al ponerla. Lo impreso se abre en el programa o se guarda solo en una carpeta.
 - Hace presupuestos, albaranes y recibos. No hace facturas: en España, para facturar hace falta un programa adaptado a Veri\*factu.
 
 ## Línea de órdenes
@@ -66,10 +76,10 @@ Está hecho con .NET 10 y Avalonia. Se compila en Linux o en Windows; el instala
 mkdir -p cache/nuget cache/dotnet-home
 docker compose -f docker/docker-compose.yml build
 docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
-docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.2.1
+docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.3.0
 ```
 
-Deja `dist/CalioPDF-1.2.1-instalador.exe`. Para compilar sin empaquetar: `scripts/compilar.sh`. Para probar la ventana en Linux, sin pantalla, con un guion que hace clics y saca capturas:
+Deja `dist/CalioPDF-1.3.0-instalador.exe`. Para compilar sin empaquetar: `scripts/compilar.sh`. Para probar la ventana en Linux, sin pantalla, con un guion que hace clics y saca capturas:
 
 ```sh
 docker compose -f docker/docker-compose.yml run --rm offline scripts/probar-app.sh docs/ejemplo/guion.txt

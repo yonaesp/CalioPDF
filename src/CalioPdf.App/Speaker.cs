@@ -20,18 +20,18 @@ internal sealed class Speaker : IDisposable
         {
             if (Automation.Create("SAPI.SpVoice") is not { } voice) return null;
             var speaker = new Speaker(voice);
-            speaker.UseSpanish();
+            speaker.UseLanguage();
             return speaker;
         }
         catch (COMException) { return null; }
     }
 
-    /// <summary>Si hay una voz en español, esa. C0A es español de España y 80A, de México.</summary>
+    /// <summary>Si hay una voz en el idioma de la app, esa. C0A es español de España y 80A, de México.</summary>
     [SupportedOSPlatform("windows")]
-    private void UseSpanish()
+    private void UseLanguage()
     {
         var voice = (Automation)_voice;
-        foreach (string language in new[] { "C0A", "40A", "80A" })
+        foreach (string language in Texts.Language switch { "en" => (string[])["409", "809"], "fr" => ["40C"], "de" => ["407"], "it" => ["410"], "pt" => ["416", "816"], _ => ["C0A", "40A", "80A"] })
         {
             if (voice.Call("GetVoices", "Language=" + language, "") is not Automation voices || voices.Get("Count") is not int count || count == 0) continue;
             if (voices.Call("Item", 0) is Automation first) voice.Set("Voice", first);

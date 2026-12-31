@@ -118,7 +118,7 @@ public sealed partial class MainWindow
         if (!HasTextSelection) return;
         if (_placingSpec is { IsMarkup: true } spec) { await MarkSelectionAsync(spec); return; }
         UpdatePanel();
-        SetStatus($"{SelectedText().Length} caracteres seleccionados · Ctrl+C los copia.");
+        SetStatus(T($"{SelectedText().Length} caracteres seleccionados · Ctrl+C los copia."));
         if (_textAt is { } at) ShowTextBar(at.Page, at.At);
     }
 
@@ -129,16 +129,16 @@ public sealed partial class MainWindow
     private async Task CopyToClipboardAsync(string text, DocumentSession? from = null)
     {
         if (Clipboard is not { } clipboard || text.Length == 0) return;
-        if ((from ?? _session) is { CanCopy: false }) { SetStatus("El autor de este PDF no permite copiar su texto.", Paleta.Bad); return; }
+        if ((from ?? _session) is { CanCopy: false }) { SetStatus(T("El autor de este PDF no permite copiar su texto."), Paleta.Bad); return; }
         await clipboard.SetTextAsync(OperatingSystem.IsWindows() ? text.Replace("\n", "\r\n") : text);
-        SetStatus("Texto copiado.");
+        SetStatus(T("Texto copiado."));
     }
 
     private async Task SelectPageTextAsync(PageView page)
     {
         if (_session is not { } session) return;
         PageText text = await PageTextAsync(session, page.PageIndex);
-        if (text.Letters.Count == 0) { SetStatus("Esta página no tiene texto: será una imagen o un escaneado."); return; }
+        if (text.Letters.Count == 0) { SetStatus(T("Esta página no tiene texto: será una imagen o un escaneado.")); return; }
         Pick(null);
         _textAnchor = (page.PageIndex, 0);
         _textFocus = (page.PageIndex, text.Letters.Count - 1);
@@ -166,13 +166,13 @@ public sealed partial class MainWindow
                 bytes = Overlays.Add(bytes, page, 0, area, mark, null, author);
             }
             return bytes;
-        }, spec.Kind switch { OverlayKind.Highlight => "Resaltado.", OverlayKind.Underline or OverlayKind.Squiggly => "Subrayado.", _ => "Tachado." });
+        }, spec.Kind switch { OverlayKind.Highlight => T("Resaltado."), OverlayKind.Underline or OverlayKind.Squiggly => T("Subrayado."), _ => T("Tachado.") });
         _prefs.Remember(spec);
     }
 
     // ───────────────────────── Buscar ─────────────────────────
 
-    private readonly TextBox _searchBox = new() { Width = 220, PlaceholderText = "Buscar en el documento", FontSize = 13, MinHeight = 30 };
+    private readonly TextBox _searchBox = new() { Width = 220, PlaceholderText = T("Buscar en el documento"), FontSize = 13, MinHeight = 30 };
     private readonly Label _searchCount = new() { VerticalAlignment = VerticalAlignment.Center, Foreground = Paleta.TextMuted, FontSize = 12, MinWidth = 62 };
     private Border? _searchBar;
     private List<(int Page, IReadOnlyList<PdfContentBounds> Boxes)> _hits = [];
@@ -213,10 +213,10 @@ public sealed partial class MainWindow
                         Children =
                         {
                             _searchBox, _searchCount,
-                            ToolButton(Icons.Replace, "Reemplazar (Ctrl+H)", () => ShowReplace(!_replaceRow.IsVisible)),
-                            ToolButton(Icons.Close, "Cerrar (Esc)", HideSearch),
-                            ToolButton(Icons.Prev, "Anterior (Mayús+Intro)", () => StepHit(-1)),
-                            ToolButton(Icons.Next, "Siguiente (Intro)", () => StepHit(1))
+                            ToolButton(Icons.Replace, T("Reemplazar (Ctrl+H)"), () => ShowReplace(!_replaceRow.IsVisible)),
+                            ToolButton(Icons.Close, T("Cerrar (Esc)"), HideSearch),
+                            ToolButton(Icons.Prev, T("Anterior (Mayús+Intro)"), () => StepHit(-1)),
+                            ToolButton(Icons.Next, T("Siguiente (Intro)"), () => StepHit(1))
                         }
                     },
                     BuildReplaceRow()
@@ -277,14 +277,14 @@ public sealed partial class MainWindow
                 if (cancel.IsCancellationRequested || session != _session || version != session.Version) return;
                 anyText |= text.Letters.Count > 0;
                 hits.AddRange((wild ? text.FindWild(query) : text.Find(query, _wholeWord.IsChecked == true)).Select(f => (page, text.Boxes(f.From, f.To))).Where(h => h.Item2.Count > 0));
-                if (p % 50 == 49) _searchCount.Text = $"pág. {p + 1}…";
+                if (p % 50 == 49) _searchCount.Text = T($"pág. {p + 1}…");
             }
         }
         _hits = hits;
         if (hits.Count == 0)
         {
             _searchCount.Text = "0";
-            if (!keep) SetStatus(anyText ? $"«{query}» no aparece en el documento." : "Este PDF es un escaneo y no tiene texto que buscar. Pasa antes «Reconocer texto».");
+            if (!keep) SetStatus(anyText ? T($"«{query}» no aparece en el documento.") : T("Este PDF es un escaneo y no tiene texto que buscar. Pasa antes «Reconocer texto»."));
             ShowHits();
             return;
         }
@@ -316,7 +316,7 @@ public sealed partial class MainWindow
             page.CurrentFound = _hit >= 0 && _hits[_hit].Page == page.PageIndex ? current : null;
             page.Redraw();
         }
-        if (_hits.Count > 0) _searchCount.Text = $"{_hit + 1} de {_hits.Count}";
+        if (_hits.Count > 0) _searchCount.Text = T($"{_hit + 1} de {_hits.Count}");
         if (scroll && current is { } box) ScrollTo(_pages[_hits[_hit].Page], box);
     }
 

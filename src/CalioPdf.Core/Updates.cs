@@ -52,7 +52,7 @@ public static partial class Updates
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException or TaskCanceledException && !cancel.IsCancellationRequested)
         {
-            throw new Tools.ToolError("no se ha podido mirar si hay una versión nueva. Comprueba la conexión a internet.");
+            throw new Tools.ToolError(T("no se ha podido mirar si hay una versión nueva. Comprueba la conexión a internet."));
         }
     }
 
@@ -102,12 +102,12 @@ public static partial class Updates
                 }
             }
             if (done == update.Size && Convert.ToHexStringLower(hash.GetHashAndReset()) == update.Hash) return file;
-            throw new Tools.ToolError("la versión nueva ha llegado incompleta o cambiada, y no se ha instalado. Vuelve a intentarlo.");
+            throw new Tools.ToolError(T("la versión nueva ha llegado incompleta o cambiada, y no se ha instalado. Vuelve a intentarlo."));
         }
         catch (Exception e)
         {
             try { Directory.Delete(Path.GetDirectoryName(file)!, true); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
-            if (e is HttpRequestException or IOException || e is OperationCanceledException && !cancel.IsCancellationRequested) throw new Tools.ToolError("se ha cortado la descarga de la versión nueva. Comprueba la conexión a internet.");
+            if (e is HttpRequestException or IOException || e is OperationCanceledException && !cancel.IsCancellationRequested) throw new Tools.ToolError(T("se ha cortado la descarga de la versión nueva. Comprueba la conexión a internet."));
             throw;
         }
     }

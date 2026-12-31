@@ -25,7 +25,7 @@ public sealed class DocumentSession : IDisposable
 
     public string? FilePath { get; private set; }
     private string? _suggestedName;
-    public string DisplayName => FilePath is null ? _suggestedName ?? "Sin título.pdf" : Path.GetFileName(FilePath);
+    public string DisplayName => FilePath is null ? _suggestedName ?? T("Sin título.pdf") : Path.GetFileName(FilePath);
     public byte[] Bytes { get => _current.Bytes; private set => _current.Bytes = value; }
     public PdfiumDocument Render { get; private set; }
     public int Version { get; private set; }
@@ -49,7 +49,7 @@ public sealed class DocumentSession : IDisposable
         FilePath = path;
         Render = PdfiumDocument.Open(bytes, password);
         // Cada página lleva su vista: un fichero pequeño puede decir que tiene millones.
-        if (Render.PageCount > MostPages) { Render.Dispose(); throw new InvalidDataException($"tiene más de {MostPages:N0} páginas, y no caben en la memoria."); }
+        if (Render.PageCount > MostPages) { Render.Dispose(); throw new InvalidDataException(T($"tiene más de {MostPages:N0} páginas, y no caben en la memoria.")); }
         _saved = _current = new DocumentVersion(bytes, [], [.. Enumerable.Range(0, Render.PageCount)]);
         _nextPageId = Render.PageCount;
         if (!IsProtected(bytes)) return;
@@ -380,7 +380,7 @@ public sealed class DocumentSession : IDisposable
             using PdfiumDocument check = PdfiumDocument.Open(clean);
             if (check.PageCount == PageCount) return (clean, true);
             if (CleanWithPdfium() is { } other) return (other, true);
-            NotCleanBecause = "al rehacerlo cambiaba el número de páginas";
+            NotCleanBecause = T("al rehacerlo cambiaba el número de páginas");
             return (Bytes, false);
         }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is InvalidDataException)
@@ -409,7 +409,7 @@ public sealed class DocumentSession : IDisposable
     }
 
     /// <summary>Lo cambiado se añade detrás de lo firmado, que tiene que quedar byte a byte como estaba.</summary>
-    public const string KeepsSignature = "está firmado, y rehacerlo rompería la firma";
+    public static string KeepsSignature => T("está firmado, y rehacerlo rompería la firma");
 
     /// <summary>Por qué lo último que se guardó, firmó o envió lleva dentro todavía lo que se borró o cambió. Null si no es así.</summary>
     public string? NotCleanBecause { get; private set; }

@@ -3,7 +3,7 @@
 #   packaging/store/preparar.sh <versión> <fichero con la identidad>
 # El fichero lleva STORE_NAME, STORE_PUBLISHER, STORE_PUBLISHER_NAME y STORE_DISPLAY_NAME, tal como salen en Partner Center, «Identidad del producto».
 # Después, con el SDK de Windows, desde dist/store:
-#   makepri createconfig /cf ..\pri.xml /dq es /o   ·   makepri new /pr . /cf ..\pri.xml /of resources.pri /o   (con solo la carpeta iconos dentro)
+#   makepri createconfig /cf ..\pri.xml /dq en /o   ·   makepri new /pr . /cf ..\pri.xml /of resources.pri /o   (con solo las carpetas iconos y textos dentro; textos no va en el paquete)
 #   makeappx pack /d . /p ..\CalioPDF.msix /o
 set -eu
 cd "$(dirname "$0")/../.."
@@ -16,7 +16,7 @@ valor() { sed -n "s/^$1=//p" "$ID" | tr -d '\r' | sed "s/^[\"']//; s/[\"']$//"; 
 seguro() { printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/"/\&quot;/g; s/[\\&|]/\\&/g'; }
 rm -rf "$D"; mkdir -p "$D/app"
 cp -r "$APP/." "$D/app/"
-cp -r packaging/store/iconos "$D/iconos"
+cp -r packaging/store/iconos "$D/iconos"; cp -r packaging/store/textos "$D/textos"
 cp packaging/store/AppxManifest.xml "$D/AppxManifest.xml"
 for CLAVE in NAME PUBLISHER PUBLISHER_NAME DISPLAY_NAME; do
   V=$(valor "STORE_$CLAVE"); [ -n "$V" ] || { echo "ERROR: falta STORE_$CLAVE"; exit 1; }

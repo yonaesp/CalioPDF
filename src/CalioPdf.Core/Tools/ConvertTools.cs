@@ -9,46 +9,46 @@ namespace CalioPdf.Core.Tools;
 /// <summary>Pasar el PDF a otros formatos.</summary>
 public static class ConvertTools
 {
-    private const string Group = "Convertir";
-    private static readonly ToolField Pages = new("páginas", "Páginas", FieldKind.Pages);
-    private static readonly ToolField Resolution = new("ppp", "Resolución", FieldKind.Choice, "150") { Choices = [("96", "96 ppp · pantalla"), ("150", "150 ppp · normal"), ("300", "300 ppp · para imprimir"), ("600", "600 ppp · máxima")] };
+    private static string Group => T("Convertir");
+    private static readonly ToolField Pages = new("páginas", T("Páginas"), FieldKind.Pages);
+    private static readonly ToolField Resolution = new("ppp", T("Resolución"), FieldKind.Choice, "150") { Choices = [("96", T("96 ppp · pantalla")), ("150", T("150 ppp · normal")), ("300", T("300 ppp · para imprimir")), ("600", T("600 ppp · máxima"))] };
 
     public static IEnumerable<DocumentTool> All() =>
     [
-        new("a-word", Group, "A Word", "Word", "Un .docx editable, con sus párrafos, tablas e imágenes", ToWord) { Words = "docx documento office convertir exportar", Accept = "Convertir", Fields = [Pages] },
-        new("a-excel", Group, "A Excel", "Table", "Las tablas, en un .xlsx con los importes como números", ToExcel)
+        new("a-word", Group, T("A Word"), "Word", T("Un .docx editable, con sus párrafos, tablas e imágenes"), ToWord) { Words = T("docx documento office convertir exportar"), Accept = T("Convertir"), Fields = [Pages] },
+        new("a-excel", Group, T("A Excel"), "Table", T("Las tablas, en un .xlsx con los importes como números"), ToExcel)
         {
-            Words = "xlsx hoja cálculo tablas exportar", Accept = "Convertir",
-            Fields = [new("qué", "Qué se pasa", FieldKind.Choice, "todo") { Choices = [("todo", "Texto y tablas, una hoja por página"), ("tablas", "Solo las tablas, una hoja por tabla"), ("una", "Todo en una sola hoja")] }, Pages]
+            Words = T("xlsx hoja cálculo tablas exportar"), Accept = T("Convertir"),
+            Fields = [new("qué", T("Qué se pasa"), FieldKind.Choice, "todo") { Choices = [("todo", T("Texto y tablas, una hoja por página")), ("tablas", T("Solo las tablas, una hoja por tabla")), ("una", T("Todo en una sola hoja"))] }, Pages]
         },
-        new("a-powerpoint", Group, "A PowerPoint", "Slides", "Una diapositiva por página, con todo editable", ToSlides) { Words = "pptx presentación diapositivas exportar", Accept = "Convertir", Fields = [Pages] },
-        new("a-imágenes", Group, "A imágenes", "Image", "PNG, JPG, TIFF de varias páginas o SVG", ToPictures)
+        new("a-powerpoint", Group, T("A PowerPoint"), "Slides", T("Una diapositiva por página, con todo editable"), ToSlides) { Words = T("pptx presentación diapositivas exportar"), Accept = T("Convertir"), Fields = [Pages] },
+        new("a-imágenes", Group, T("A imágenes"), "Image", T("PNG, JPG, TIFF de varias páginas o SVG"), ToPictures)
         {
-            Words = "png jpg jpeg tiff svg exportar foto", Accept = "Convertir",
+            Words = T("png jpg jpeg tiff svg exportar foto"), Accept = T("Convertir"),
             Fields =
             [
-                new("formato", "Formato", FieldKind.Choice, "png") { Choices = [("png", "PNG"), ("jpg", "JPG"), ("tiff", "TIFF, todas en un fichero"), ("svg", "SVG, dibujo vectorial")] },
-                Resolution with { When = "formato=png|jpg|tiff" }, new("calidad", "Calidad", FieldKind.Number, "90") { Min = 10, Max = 100, When = "formato=jpg" },
-                new("color", "Color", FieldKind.Choice, "color") { Choices = [("color", "En color"), ("grises", "Escala de grises"), ("bn", "Blanco y negro")], When = "formato=png|jpg|tiff" }, Pages
+                new("formato", T("Formato"), FieldKind.Choice, "png") { Choices = [("png", "PNG"), ("jpg", "JPG"), ("tiff", T("TIFF, todas en un fichero")), ("svg", T("SVG, dibujo vectorial"))] },
+                Resolution with { When = "formato=png|jpg|tiff" }, new("calidad", T("Calidad"), FieldKind.Number, "90") { Min = 10, Max = 100, When = "formato=jpg" },
+                new("color", T("Color"), FieldKind.Choice, "color") { Choices = [("color", T("En color")), ("grises", T("Escala de grises")), ("bn", T("Blanco y negro"))], When = "formato=png|jpg|tiff" }, Pages
             ]
         },
-        new("a-web", Group, "A web, libro o texto", "Book", "HTML, EPUB, Markdown, RTF o texto, de corrido", ToReading)
+        new("a-web", Group, T("A web, libro o texto"), "Book", T("HTML, EPUB, Markdown, RTF o texto, de corrido"), ToReading)
         {
-            Words = "html epub markdown md rtf txt ebook kindle libro electrónico exportar", Accept = "Convertir",
+            Words = T("html epub markdown md rtf txt ebook kindle libro electrónico exportar"), Accept = T("Convertir"),
             Fields =
             [
-                new("formato", "Formato", FieldKind.Choice, "html") { Choices = [("html", "Página web (.html)"), ("epub", "Libro electrónico (.epub)"), ("md", "Markdown (.md)"), ("rtf", "Texto con formato (.rtf)"), ("txt", "Solo texto (.txt)")] }, Pages
+                new("formato", T("Formato"), FieldKind.Choice, "html") { Choices = [("html", T("Página web (.html)")), ("epub", T("Libro electrónico (.epub)")), ("md", T("Markdown (.md)")), ("rtf", T("Texto con formato (.rtf)")), ("txt", T("Solo texto (.txt)"))] }, Pages
             ]
         },
-        new("tablas-csv", Group, "Tablas a CSV", "Table", "Un .csv por cada tabla", ToCsv)
+        new("tablas-csv", Group, T("Tablas a CSV"), "Table", T("Un .csv por cada tabla"), ToCsv)
         {
-            Words = "csv datos exportar", Accept = "Convertir",
-            Fields = [new("separador", "Separador", FieldKind.Choice, ";") { Choices = [(";", "Punto y coma (Excel en español)"), (",", "Coma"), ("tab", "Tabulador")] }, Pages]
+            Words = T("csv datos exportar"), Accept = T("Convertir"),
+            Fields = [new("separador", T("Separador"), FieldKind.Choice, CsvSeparator.ToString()) { Choices = [(";", T("Punto y coma (Excel en español)")), (",", T("Coma")), ("tab", T("Tabulador"))] }, Pages]
         },
-        new("extraer-imágenes", Group, "Extraer las imágenes", "Image", "Las fotos y logotipos del PDF, tal como vienen", Extract)
+        new("extraer-imágenes", Group, T("Extraer las imágenes"), "Image", T("Las fotos y logotipos del PDF, tal como vienen"), Extract)
         {
-            Words = "fotos sacar guardar", Accept = "Extraer",
-            Fields = [new("mínimo", "Tamaño mínimo (píxeles)", FieldKind.Number, "32") { Min = 1, Max = 5000 }, Pages]
+            Words = T("fotos sacar guardar"), Accept = T("Extraer"),
+            Fields = [new("mínimo", T("Tamaño mínimo (píxeles)"), FieldKind.Number, "32") { Min = 1, Max = 5000 }, Pages]
         }
     ];
 
@@ -61,12 +61,12 @@ public static class ConvertTools
         using PdfiumDocument render = PdfiumDocument.Open(i.Bytes);
         PdfDocument document = TextEditService.OpenDocument(i.Bytes);
         IReadOnlyList<int> pages = i.Pages(render.PageCount);
-        if (pages.Count == 0) throw new ToolError("no hay páginas que convertir.");
+        if (pages.Count == 0) throw new ToolError(T("no hay páginas que convertir."));
         var read = new List<FlowPage>();
         foreach (int p in pages)
         {
             i.Cancel.ThrowIfCancellationRequested();
-            i.Progress?.Invoke($"Leyendo la página {read.Count + 1} de {pages.Count}");
+            i.Progress?.Invoke(T($"Leyendo la página {read.Count + 1} de {pages.Count}"));
             read.Add(PageLayout.Read(document, render, p, i.Cancel));
         }
         return read;
@@ -76,19 +76,19 @@ public static class ConvertTools
     private static string Scanned(IReadOnlyList<FlowPage> pages)
     {
         int empty = pages.Count(p => !FlowStyles.Texts(p.Items).Any(t => t.Text.Trim().Length > 0));
-        return empty == 0 ? "" : empty == pages.Count ? " Este PDF no tiene texto (parece un escaneo): pasa antes «Reconocer texto (OCR)»." : $" {Many(empty, "página no tiene", "páginas no tienen")} texto: si son escaneos, pasa antes «Reconocer texto (OCR)».";
+        return empty == 0 ? "" : empty == pages.Count ? T(" Este PDF no tiene texto (parece un escaneo): pasa antes «Reconocer texto (OCR)».") : T($" {Many(empty, T("página no tiene"), T("páginas no tienen"))} texto: si son escaneos, pasa antes «Reconocer texto (OCR)».");
     }
 
     private static ToolResult ToWord(ToolInput i)
     {
         List<FlowPage> pages = Read(i);
-        return One(Stem(i) + ".docx", WordWriter.Write(pages, Stem(i)), $"Word con {Many(pages.Count, "página", "páginas")}.{Scanned(pages)}");
+        return One(Stem(i) + ".docx", WordWriter.Write(pages, Stem(i)), T($"Word con {Many(pages.Count, T("página"), T("páginas"))}.{Scanned(pages)}"));
     }
 
     private static ToolResult ToSlides(ToolInput i)
     {
         List<FlowPage> pages = Read(i);
-        return One(Stem(i) + ".pptx", SlideWriter.Write(pages), $"PowerPoint con {Many(pages.Count, "diapositiva", "diapositivas")}.{Scanned(pages)}");
+        return One(Stem(i) + ".pptx", SlideWriter.Write(pages), T($"PowerPoint con {Many(pages.Count, T("diapositiva"), T("diapositivas"))}.{Scanned(pages)}"));
     }
 
     private static ToolResult ToExcel(ToolInput i)
@@ -97,20 +97,20 @@ public static class ConvertTools
         var blocks = pages.Select(p => (Page: p.Index + 1, Blocks: SheetWriter.Blocks(p.Items))).ToList();
         List<(string, IReadOnlyList<SheetBlock>)> sheets = i.Text("qué") switch
         {
-            "tablas" => [.. blocks.SelectMany(b => b.Blocks.Where(x => x.Table).Select((x, n) => ($"Pág {b.Page} · tabla {n + 1}", (IReadOnlyList<SheetBlock>)[x])))],
-            "una" => [("Documento", [.. blocks.SelectMany(b => b.Blocks)])],
-            _ => [.. blocks.Where(b => b.Blocks.Count > 0).Select(b => ($"Página {b.Page}", (IReadOnlyList<SheetBlock>)b.Blocks))]
+            "tablas" => [.. blocks.SelectMany(b => b.Blocks.Where(x => x.Table).Select((x, n) => (T($"Pág {b.Page} · tabla {n + 1}"), (IReadOnlyList<SheetBlock>)[x])))],
+            "una" => [(T("Documento"), [.. blocks.SelectMany(b => b.Blocks)])],
+            _ => [.. blocks.Where(b => b.Blocks.Count > 0).Select(b => (T($"Página {b.Page}"), (IReadOnlyList<SheetBlock>)b.Blocks))]
         };
-        if (sheets.Count == 0 || sheets.All(s => s.Item2.Count == 0)) throw new ToolError(i.Text("qué") == "tablas" ? "no encuentro ninguna tabla." : "no hay texto que pasar." + Scanned(pages));
+        if (sheets.Count == 0 || sheets.All(s => s.Item2.Count == 0)) throw new ToolError(i.Text("qué") == "tablas" ? T("no encuentro ninguna tabla.") : T("no hay texto que pasar.") + Scanned(pages));
         int tables = blocks.Sum(b => b.Blocks.Count(x => x.Table));
-        return One(Stem(i) + ".xlsx", SheetWriter.Excel(sheets), $"Excel con {Many(sheets.Count, "hoja", "hojas")} y {Many(tables, "tabla", "tablas")}.{Scanned(pages)}");
+        return One(Stem(i) + ".xlsx", SheetWriter.Excel(sheets), T($"Excel con {Many(sheets.Count, T("hoja"), T("hojas"))} y {Many(tables, T("tabla"), T("tablas"))}.{Scanned(pages)}"));
     }
 
     private static ToolResult ToCsv(ToolInput i)
     {
-        char separator = i.Text("separador") switch { "tab" => '\t', "," => ',', _ => ';' };
-        (string, byte[])[] files = [.. Read(i).SelectMany(p => SheetWriter.Blocks(p.Items).Where(b => b.Table).Select((b, n) => ($"{Stem(i)}-pág{p.Index + 1}-tabla{n + 1}.csv", SheetWriter.Csv(b, separator))))];
-        return files.Length == 0 ? throw new ToolError("no encuentro ninguna tabla.") : new ToolResult(null, $"{Many(files.Length, "tabla", "tablas")}.") { Files = files };
+        char separator = i.Text("separador") switch { "tab" => '\t', "," => ',', ";" => ';', _ => CsvSeparator };
+        (string, byte[])[] files = [.. Read(i).SelectMany(p => SheetWriter.Blocks(p.Items).Where(b => b.Table).Select((b, n) => (T($"{Stem(i)}-pág{p.Index + 1}-tabla{n + 1}.csv"), SheetWriter.Csv(b, separator))))];
+        return files.Length == 0 ? throw new ToolError(T("no encuentro ninguna tabla.")) : new ToolResult(null, $"{Many(files.Length, T("tabla"), T("tablas"))}.") { Files = files };
     }
 
     private static ToolResult ToReading(ToolInput i)
@@ -119,13 +119,13 @@ public static class ConvertTools
         string name = Stem(i), note = Scanned(pages);
         switch (i.Text("formato"))
         {
-            case "epub": return One(name + ".epub", WebWriter.Epub(pages, name, ""), "Libro electrónico hecho." + note);
-            case "rtf": return One(name + ".rtf", WebWriter.Rtf(pages), "RTF hecho." + note);
-            case "txt": return One(name + ".txt", new System.Text.UTF8Encoding(true).GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(WebWriter.PlainText(pages))).ToArray(), "Texto hecho." + note);
+            case "epub": return One(name + ".epub", WebWriter.Epub(pages, name, ""), T("Libro electrónico hecho.") + note);
+            case "rtf": return One(name + ".rtf", WebWriter.Rtf(pages), T("RTF hecho.") + note);
+            case "txt": return One(name + ".txt", new System.Text.UTF8Encoding(true).GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(WebWriter.PlainText(pages))).ToArray(), T("Texto hecho.") + note);
             case "md":
                 var (text, images) = WebWriter.Markdown(pages, name);
-                return new ToolResult(null, (images.Count == 0 ? "Markdown hecho." : $"Markdown hecho, con {Many(images.Count, "imagen", "imágenes")} aparte.") + note) { Files = [(name + ".md", System.Text.Encoding.UTF8.GetBytes(text)), .. images] };
-            default: return One(name + ".html", WebWriter.Html(pages, name), "Página web hecha, con las imágenes dentro." + note);
+                return new ToolResult(null, (images.Count == 0 ? T("Markdown hecho.") : T($"Markdown hecho, con {Many(images.Count, T("imagen"), T("imágenes"))} aparte.")) + note) { Files = [(name + ".md", System.Text.Encoding.UTF8.GetBytes(text)), .. images] };
+            default: return One(name + ".html", WebWriter.Html(pages, name), T("Página web hecha, con las imágenes dentro.") + note);
         }
     }
 
@@ -133,15 +133,15 @@ public static class ConvertTools
     {
         using PdfiumDocument render = PdfiumDocument.Open(i.Bytes);
         IReadOnlyList<int> pages = i.Pages(render.PageCount);
-        if (pages.Count == 0) throw new ToolError("no hay páginas que convertir.");
+        if (pages.Count == 0) throw new ToolError(T("no hay páginas que convertir."));
         string format = i.Text("formato"), color = i.Text("color");
         double dpi = i.Number("ppp", 150);
         string Name(int p, string extension) => pages.Count == 1 ? $"{Stem(i)}.{extension}" : $"{Stem(i)}-{(p + 1).ToString(new string('0', render.PageCount.ToString().Length))}.{extension}";
-        void Say(int n) { i.Cancel.ThrowIfCancellationRequested(); i.Progress?.Invoke($"Página {n + 1} de {pages.Count}"); }
+        void Say(int n) { i.Cancel.ThrowIfCancellationRequested(); i.Progress?.Invoke(T($"Página {n + 1} de {pages.Count}")); }
         if (format == "tiff")
         {
             byte[] all = PictureWriter.Tiff(pages.Select((p, n) => { Say(n); return Raster.ToBitmap(render.Render(p, dpi / 72)); }), dpi, color switch { "grises" => TiffColor.Gray, "bn" => TiffColor.BlackWhite, _ => TiffColor.Color });
-            return One(Stem(i) + ".tif", all, $"TIFF con {Many(pages.Count, "página", "páginas")}.");
+            return One(Stem(i) + ".tif", all, T($"TIFF con {Many(pages.Count, T("página"), T("páginas"))}."));
         }
         var files = new List<(string, byte[])>();
         PdfDocument? document = format == "svg" ? TextEditService.OpenDocument(i.Bytes) : null;
@@ -155,7 +155,7 @@ public static class ConvertTools
             if (color == "bn") { Span<byte> pixels; unsafe { pixels = new Span<byte>((void*)shown.GetPixels(), shown.ByteCount); } for (int k = 0; k < pixels.Length; k++) pixels[k] = pixels[k] < 160 ? (byte)0 : (byte)255; }
             files.Add((Name(p, format), Raster.Encode(shown, format == "jpg", format == "jpg" ? i.Integer("calidad", 90) : 100)));
         }
-        return new ToolResult(null, $"{Many(files.Count, "imagen", "imágenes")}.") { Files = files };
+        return new ToolResult(null, $"{Many(files.Count, T("imagen"), T("imágenes"))}.") { Files = files };
     }
 
     private static ToolResult Extract(ToolInput i)
@@ -175,9 +175,9 @@ public static class ConvertTools
                 byte[] data = image.Jpeg ?? PageLayout.Png(image.Pixels!);
                 // El mismo logotipo en cada página se guarda una vez.
                 if (!seen.Add(System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)))) continue;
-                files.Add(($"{Stem(i)}-pág{p + 1}-{++n}.{(image.Jpeg is null ? "png" : "jpg")}", data));
+                files.Add((T($"{Stem(i)}-pág{p + 1}-{++n}.{(image.Jpeg is null ? "png" : "jpg")}"), data));
             }
         }
-        return files.Count == 0 ? throw new ToolError("no hay imágenes de ese tamaño.") : new ToolResult(null, $"{Many(files.Count, "imagen", "imágenes")}.{(render.ImagesLeftOut > 0 ? $" Ojo: {Many(render.ImagesLeftOut, "se ha quedado", "se han quedado")} sin sacar, porque su página no cabe en la memoria." : "")}") { Files = files };
+        return files.Count == 0 ? throw new ToolError(T("no hay imágenes de ese tamaño.")) : new ToolResult(null, $"{Many(files.Count, T("imagen"), T("imágenes"))}.{(render.ImagesLeftOut > 0 ? T($" Ojo: {Many(render.ImagesLeftOut, T("se ha quedado"), T("se han quedado"))} sin sacar, porque su página no cabe en la memoria.") : "")}") { Files = files };
     }
 }

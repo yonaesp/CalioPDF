@@ -52,16 +52,35 @@ internal static partial class Keyboard
         catch (Exception e) when (e is ArgumentException or FormatException) { return null; }
     }
 
-    [GeneratedRegex(@"(?<![\w+])(?<held>(?:(?:Ctrl|Mayús|Shift|Alt|Meta)\+)+)(?<key>[^\s,;.)\]«»]+|[,;.])|\bCtrl\b|\bAlt\b|\bMayús\b|\bSupr\b|(?<!fn [⌃⌥⇧⌘]*)\bF(?<number>\d{1,2})\b")]
+    /// <summary>Las teclas, por su nombre en el idioma de la app: «Ctrl+Mayús+Supr» es «Strg+Umschalt+Entf» en alemán.</summary>
+    private static readonly (string Name, string Local)[] Names = [.. ((string[])["Ctrl", "Mayús", "Supr", "Intro", "Espacio", "Inicio", "Fin", "Re Pág", "Av Pág"]).Select(n => (n, T(n))).Where(n => n.Item1 != n.Item2).OrderByDescending(n => n.Item2.Length)];
+
+    /// <summary>De «Ctrl+Shift+Delete», como lo escribe Avalonia, a las teclas como se llaman aquí.</summary>
+    public static string Local(string gesture) => gesture.Replace("Shift", T("Mayús")).Replace("Delete", T("Supr")).Replace("Ctrl", T("Ctrl"));
+
+    /// <summary>Lo contrario, para pasarlas a los signos del Mac. Solo donde es una tecla seguro: tras un «+», delante de él, o entre dobles corchetes.</summary>
+    private static string Canonical(string text)
+    {
+        foreach (var (name, local) in Names)
+        {
+            string key = Regex.Escape(local);
+            text = Regex.Replace(text, $@"(?<=\+){key}(?!\w)|(?<!\w){key}(?=\+)|(?<=\[\[){key}(?=\]\])", name);
+            if (name is "Ctrl" or "Mayús" or "Supr") text = Regex.Replace(text, $@"(?<!\w){key}(?!\w)", name);
+        }
+        return text;
+    }
+
+    [GeneratedRegex(@"(?<![\w+])(?<held>(?:(?:Ctrl|Mayús|Shift|Alt|Meta)\+)+)(?<key>[^\s,;.)\]«»“”„]+|[,;.])|\bCtrl\b|\bAlt\b|\bMayús\b|\bSupr\b|(?<!fn [⌃⌥⇧⌘]*)\bF(?<number>\d{1,2})\b")]
     private static partial Regex Chords();
 
     /// <summary>Un texto con sus atajos como los escribe un Mac: «Ctrl+Mayús+D» es «⇧⌘D», y «Ctrl+Clic», «⌘ clic». Pasarlo dos veces da lo mismo: hay textos que llegan ya cambiados.</summary>
     public static string Say(string text)
     {
         if (!Mac || text.Length == 0) return text;
+        text = Canonical(text);
         // Los que en Mac son otros.
-        text = text.Replace("; también Ctrl+W", "").Replace("Ctrl+F4", "Ctrl+W").Replace("Ctrl+Y", "Ctrl+Mayús+Z").Replace("Ctrl+Re Pág", "fn Ctrl+↑").Replace("Ctrl+Av Pág", "fn Ctrl+↓").Replace("[[Inicio]]", "[[fn ←]]").Replace("[[Fin]]", "[[fn →]]").Replace("Ctrl+H", "Ctrl+Alt+F").Replace("Ctrl+K", "Ctrl+,").Replace("Ctrl+Tab", "Meta+Tab").Replace("Ctrl+G", "Ctrl+Alt+G").Replace("F11", "Meta+Ctrl+F")
-            .Replace("desde el Explorador", "desde el Finder");
+        text = text.Replace(T("; también Ctrl+W"), "").Replace("; también Ctrl+W", "").Replace("Ctrl+F4", "Ctrl+W").Replace("Ctrl+Y", "Ctrl+Mayús+Z").Replace("Ctrl+Re Pág", "fn Ctrl+↑").Replace("Ctrl+Av Pág", "fn Ctrl+↓").Replace("[[Inicio]]", "[[fn ←]]").Replace("[[Fin]]", "[[fn →]]").Replace("Ctrl+H", "Ctrl+Alt+F").Replace("Ctrl+K", "Ctrl+,").Replace("Ctrl+Tab", "Meta+Tab").Replace("Ctrl+G", "Ctrl+Alt+G").Replace("F11", "Meta+Ctrl+F")
+            .Replace(T("desde el Explorador"), T("desde el Finder"));
         return Chords().Replace(text, m =>
         {
             if (m.Groups["number"].Success) return "fn F" + m.Groups["number"].Value;
@@ -70,7 +89,7 @@ internal static partial class Keyboard
             string signs = (held.Contains("Meta+") ? "⌃" : "") + (held.Contains("Alt+") ? "⌥" : "") + (held.Contains("Mayús+") || held.Contains("Shift+") ? "⇧" : "") + (held.Contains("Ctrl+") ? "⌘" : "");
             key = key switch { "Intro" => "↩", "Tab" => "⇥", "Supr" or "Delete" => "⌫", "Left" => "←", "Right" => "→", "OemComma" => ",", _ => key };
             if (key.Length > 1 && key[0] == 'F' && char.IsDigit(key[1])) return $"fn {signs}{key}";
-            return key.Length == 1 ? signs + key : $"{signs} {char.ToLower(key[0])}{key[1..]}";
+            return key.Length == 1 ? signs + key : $"{signs} {Inside(key)}";
         });
     }
 

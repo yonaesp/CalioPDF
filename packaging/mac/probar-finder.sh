@@ -11,6 +11,12 @@ mira() { # mira <fichero> <captura>: abierto quiere decir que está en los recie
 # Desde el Finder no llega el idioma por el entorno, como en un terminal: tiene que salir del propio Mac.
 printf 'quit\n' > "$S/idioma.txt"; open -W --env "CALIOPDF_PRUEBA=$S/idioma.txt" "$APP"
 L=$(defaults read -g AppleLocale 2>/dev/null | sed 's/@.*//; s/_/-/'); grep -q "cultura $L," "$S/idioma.log" && echo "bien    con el idioma y los números del Mac: $L" || { echo "FALLO el Mac está en $L y la app dice: $(head -1 "$S/idioma.log")"; F=1; }
+I=$(defaults read -g AppleLanguages | sed -n 's/^ *"\{0,1\}\([a-z][a-z]*\).*/\1/p' | sed -n 1p); case $I in es|fr|de|it|pt) ;; ca|gl|eu) I=es;; *) I=en;; esac
+grep -q "idioma $I\$" "$S/idioma.log" && echo "bien    en el idioma del Mac: $I" || { echo "FALLO el Mac está en $I y la app dice: $(head -1 "$S/idioma.log")"; F=1; }
+# Y en un Mac puesto en otro idioma: los que no tenemos, en inglés; los otros de España, en castellano.
+for P in en:en fr-CA:fr de-AT:de it-IT:it pt-PT:pt ca-ES:es ja-JP:en; do
+  rm -f "$S/idioma.log"; open -W --env "CALIOPDF_PRUEBA=$S/idioma.txt" "$APP" --args -AppleLanguages "(${P%:*})"
+  grep -q "idioma ${P#*:}\$" "$S/idioma.log" 2>/dev/null && echo "bien    en un Mac en ${P%:*}, la app en ${P#*:}" || { echo "FALLO en un Mac en ${P%:*} la app dice: $(head -1 "$S/idioma.log" 2>/dev/null)"; F=1; }; done
 [ ! -d "$DATOS" ] || mv "$DATOS" "$(mktemp -d)/"
 open -a "$APP" "$S/sueltos/uno.pdf"; mira uno.pdf finder-1
 open -a "$APP" "$S/sueltos/con acentós y espacios.pdf"; mira "y espacios.pdf" finder-2

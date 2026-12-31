@@ -123,9 +123,9 @@ public static partial class PageSurgeon
         using PdfiumDocument changed = PdfiumDocument.Open(result);
         double grow = target is null ? 3 : 2;
         PageCheck check = PageCheck.Compare(before, changed, pageIndex, [.. (seen is { } only ? [only] : rows ?? [from, to]).Select(b => Grow(b, grow))]);
-        if (check.OutsideRatio > 0.0004) throw new NotSupportedException("al moverlo cambiaría otra parte de la página, así que se deja como estaba.");
-        if (check.InsidePixels == 0 && paint is not null) throw new NotSupportedException("este texto no toma el color de la página.");
-        if (check.InsidePixels == 0 && move != Affine.Identity) throw new NotSupportedException("está recortado por el diseño de la página y no se vería en el sitio nuevo.");
+        if (check.OutsideRatio > 0.0004) throw new NotSupportedException(T("al moverlo cambiaría otra parte de la página, así que se deja como estaba."));
+        if (check.InsidePixels == 0 && paint is not null) throw new NotSupportedException(T("este texto no toma el color de la página."));
+        if (check.InsidePixels == 0 && move != Affine.Identity) throw new NotSupportedException(T("está recortado por el diseño de la página y no se vería en el sitio nuevo."));
         return result;
     }
 
@@ -167,21 +167,21 @@ public static partial class PageSurgeon
     {
         Affine MoveOf(int i) => moves is not null && moves.TryGetValue(i, out Affine own) ? own : move;
         int shows = content.Sum(i => i.Operator is "Tj" or "'" or "\"" or "TJ" && ShowsText(i) ? 1 : 0);
-        if (shows != texts.Count) throw new NotSupportedException("no se puede saber qué órdenes dibujan este texto.");
+        if (shows != texts.Count) throw new NotSupportedException(T("no se puede saber qué órdenes dibujan este texto."));
         HashSet<int> selected = owned ?? [];
         if (owned is null) foreach (PdfContentBounds region in regions) selected.UnionWith(Within(texts, region));
         // La orden que tiene que ir delante de las elegidas (MoveTail), y las que se guardan hasta pasarla.
         int pivot = after is not { } word ? -1 : Enumerable.Range(0, texts.Count).LastOrDefault(i => !selected.Contains(i)
             && Math.Min(texts[i].Right, word.Right) - Math.Max(texts[i].Left, word.Left) > 0.8 * (texts[i].Right - texts[i].Left)
             && (texts[i].Bottom + texts[i].Top) / 2 > word.Bottom - 1 && (texts[i].Bottom + texts[i].Top) / 2 < word.Top + 1, -1);
-        if (after is not null && pivot < 0) throw new NotSupportedException("no se encuentra la palabra que se ha escrito.");
+        if (after is not null && pivot < 0) throw new NotSupportedException(T("no se encuentra la palabra que se ha escrito."));
         var held = new List<PdfContentInstruction>();
         string heldLook = "";
         var look = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var looks = new Stack<SortedDictionary<string, string>>();
         string Look(TextState s) => string.Join(" ", look.Select(l => l.Value)) + s.Ctm + s.Rise + Describe(s.Fill);
         static string Describe(IEnumerable<PdfContentInstruction> list) => System.Text.Encoding.Latin1.GetString(PdfContentStreamWriter.Write([.. list]));
-        if (selected.Count == 0) throw new NotSupportedException("este texto está dentro de un grupo de dibujo.");
+        if (selected.Count == 0) throw new NotSupportedException(T("este texto está dentro de un grupo de dibujo."));
 
         var output = new List<PdfContentInstruction>(content.Count + selected.Count * 3);
         var stack = new Stack<TextState>();
@@ -205,7 +205,7 @@ public static partial class PageSurgeon
             double V(int i) => i < ins.Operands.Count ? PdfAccess.Number(ins.Operands[i]) : 0;
             if (held.Count > 0 && order >= pivot && ins.Operator is "Tm" or "Td" or "TD" or "T*" or "'" or "\"" or "Tj" or "TJ" or "ET")
             {
-                if (Look(state) != heldLook) throw new NotSupportedException("lo que va detrás lleva otro formato y no se puede reordenar.");
+                if (Look(state) != heldLook) throw new NotSupportedException(T("lo que va detrás lleva otro formato y no se puede reordenar."));
                 output.AddRange(held);
                 held.Clear();
                 dirty = true;
@@ -252,7 +252,7 @@ public static partial class PageSurgeon
                     if (chosen && order < pivot)
                     {
                         Affine at = (fresh && !dirty ? line : StartOf(texts[order], ins, state, line)).Then(state.Ctm).Then(MoveOf(order)).Then(state.Ctm.Inverse());
-                        if (held.Count > 0 && Look(state) != heldLook) throw new NotSupportedException("lo que va detrás lleva varios formatos y no se puede reordenar.");
+                        if (held.Count > 0 && Look(state) != heldLook) throw new NotSupportedException(T("lo que va detrás lleva varios formatos y no se puede reordenar."));
                         heldLook = Look(state);
                         held.Add(new PdfContentInstruction("Tm", 0, [PdfAccess.R(at.A), PdfAccess.R(at.B), PdfAccess.R(at.C), PdfAccess.R(at.D), PdfAccess.R(at.E), PdfAccess.R(at.F)]));
                         held.Add(ins);
@@ -283,7 +283,7 @@ public static partial class PageSurgeon
             }
             output.Add(ins);
         }
-        if (held.Count > 0) throw new NotSupportedException("no se puede reordenar lo que va detrás.");
+        if (held.Count > 0) throw new NotSupportedException(T("no se puede reordenar lo que va detrás."));
         return output;
     }
 
@@ -297,7 +297,7 @@ public static partial class PageSurgeon
             if (cy < region.Bottom - 1 || cy > region.Top + 1 || o.Right < region.Left || o.Left > region.Right) continue;
             double covered = Math.Min(o.Right, region.Right + 2) - Math.Max(o.Left, region.Left - 2), width = Math.Max(0.01, o.Right - o.Left);
             if (covered / width > 0.9) yield return i;
-            else if (covered / width > 0.25 && covered > 2) throw new NotSupportedException("este texto va unido a otro en una sola orden del PDF.");
+            else if (covered / width > 0.25 && covered > 2) throw new NotSupportedException(T("este texto va unido a otro en una sola orden del PDF."));
         }
     }
 
@@ -321,7 +321,7 @@ public static partial class PageSurgeon
             if (a > 1e5 || b > 1e5) isMine = b > 1e5;
             else if (Math.Min(a, b) < 0.6 && Math.Abs(a - b) > 0.6) isMine = a < b;
             else if (last is { } same) isMine = same;
-            else throw new NotSupportedException("hay dos textos impresos en el mismo sitio y no se pueden separar.");
+            else throw new NotSupportedException(T("hay dos textos impresos en el mismo sitio y no se pueden separar."));
             last = isMine;
             if (isMine == own) chosen.Add(i);
         }
@@ -379,7 +379,7 @@ public static partial class PageSurgeon
     {
         List<(int Index, int Type)> draws = Draws(document, pageIndex, content);
         if (draws.Count != objects.Count || draws.Where((d, i) => d.Type != objects[i].Type).Any() || target >= draws.Count)
-            throw new NotSupportedException("no se puede saber qué orden dibuja esta imagen.");
+            throw new NotSupportedException(T("no se puede saber qué orden dibuja esta imagen."));
         int at = draws[target].Index;
         if (delete) return [.. content.Where((_, i) => i != at)];
 

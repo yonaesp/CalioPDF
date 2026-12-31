@@ -18,7 +18,7 @@ public sealed partial class MainWindow
     private MenuItem NightItem()
     {
         PageView.Night = _prefs.Night;
-        _nightItem = new MenuItem { Header = "Modo _noche", ToggleType = MenuItemToggleType.CheckBox, IsChecked = _prefs.Night };
+        _nightItem = new MenuItem { Header = T("Modo _noche"), ToggleType = MenuItemToggleType.CheckBox, IsChecked = _prefs.Night };
         _nightItem.Click += (_, _) => SetNight(_nightItem.IsChecked);
         return _nightItem;
     }
@@ -49,16 +49,16 @@ public sealed partial class MainWindow
     private async Task ReadAloudAsync()
     {
         if (_speaking is { } now) { now.Cancel(); return; }
-        if (_session is not { } session) { SetStatus("Abre antes un PDF."); return; }
+        if (_session is not { } session) { SetStatus(T("Abre antes un PDF.")); return; }
         var cancel = _speaking = new CancellationTokenSource();
         try
         {
             using Speaker? voice = await Task.Run(Speaker.Create);
-            if (voice is null && !_testing) { SetStatus(OperatingSystem.IsMacOS() ? "El Mac no tiene ninguna voz en español (Ajustes del Sistema → Accesibilidad → Contenido leído)." : "Windows no tiene ninguna voz instalada (Configuración → Hora e idioma → Voz).", Paleta.Bad); return; }
+            if (voice is null && !_testing) { SetStatus(OperatingSystem.IsMacOS() ? T("El Mac no tiene ninguna voz en español (Ajustes del Sistema → Accesibilidad → Contenido leído).") : T("Windows no tiene ninguna voz instalada (Configuración → Hora e idioma → Voz)."), Paleta.Bad); return; }
             // Desde lo elegido, y solo eso; si no hay nada elegido, desde esta página hasta el final.
             var ranges = SelectedRanges().Select(r => (r.Page, r.From, r.To)).ToList();
             int start = CurrentPage();
-            SetStatus("Leyendo en voz alta. Esc para parar.");
+            SetStatus(T("Leyendo en voz alta. Esc para parar."));
             foreach (int page in ranges.Count > 0 ? ranges.Select(r => r.Page).Distinct() : Enumerable.Range(start, session.PageCount - start))
             {
                 PageText text = await Task.Run(() => session.Render.GetText(page));
@@ -208,14 +208,14 @@ public sealed partial class MainWindow
         var lost = await Task.Run(LostWork);
         if (lost.Count == 0) return;
         string names = string.Join("\n", lost.Take(8).Select(l => $"• {l.About.Name}, {l.About.Saved:dd/MM HH:mm}"));
-        string answer = await Dialogs.AskAsync(this, "Cambios sin guardar", $"El programa se cerró sin guardar los cambios de:\n\n{names}", "Recuperar", "Borrarlos", "Decidir luego");
-        if (answer == "Decidir luego") return;
+        string answer = await Dialogs.AskAsync(this, T("Cambios sin guardar"), T($"El programa se cerró sin guardar los cambios de:\n\n{names}"), T("Recuperar"), T("Borrarlos"), T("Decidir luego"));
+        if (answer == T("Decidir luego")) return;
         foreach (var (file, about) in lost)
         {
-            if (answer == "Recuperar")
+            if (answer == T("Recuperar"))
             {
-                try { await ShowNewAsync(DocumentSession.Rescued(await File.ReadAllBytesAsync(file + ".pdf"), $"{Path.GetFileNameWithoutExtension(about.Name)} (recuperado).pdf")); }
-                catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException) { SetStatus($"No se pudo recuperar {about.Name}.", Paleta.Bad); continue; }
+                try { await ShowNewAsync(DocumentSession.Rescued(await File.ReadAllBytesAsync(file + ".pdf"), T($"{Path.GetFileNameWithoutExtension(about.Name)} (recuperado).pdf"))); }
+                catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException) { SetStatus(T($"No se pudo recuperar {about.Name}."), Paleta.Bad); continue; }
             }
             DropRescue(file);
         }

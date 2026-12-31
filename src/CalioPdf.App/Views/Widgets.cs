@@ -93,8 +93,8 @@ public static class Dialogs
             Background = Paleta.Chrome
         };
         var number = new NumericUpDown { Minimum = min, Maximum = max, Value = Math.Clamp(value, min, max), Increment = 1, FormatString = "0", Width = 120, HorizontalAlignment = HorizontalAlignment.Left };
-        var cancel = new Button { Content = "Cancelar", Padding = new Thickness(14, 6), IsCancel = true };
-        var ok = new Button { Content = "Aceptar", Padding = new Thickness(14, 6), IsDefault = true, Background = Paleta.AccentBrush, Foreground = Brushes.White };
+        var cancel = new Button { Content = T("Cancelar"), Padding = new Thickness(14, 6), IsCancel = true };
+        var ok = new Button { Content = T("Aceptar"), Padding = new Thickness(14, 6), IsDefault = true, Background = Paleta.AccentBrush, Foreground = Brushes.White };
         cancel.Click += (_, _) => dialog.Close();
         ok.Click += (_, _) => { result = (int?)number.Value; dialog.Close(); };
         dialog.Content = new StackPanel
@@ -122,12 +122,12 @@ public static class Dialogs
             Title = title, Width = width, SizeToContent = SizeToContent.Height, CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, Background = Paleta.Chrome
         };
-        var cancel = new Button { Content = "Cancelar", Padding = new Thickness(14, 6), IsCancel = true };
+        var cancel = new Button { Content = T("Cancelar"), Padding = new Thickness(14, 6), IsCancel = true };
         var ok = new Button { Content = okText, Padding = new Thickness(14, 6), IsDefault = true, Background = Paleta.AccentBrush, Foreground = Brushes.White };
         cancel.Click += (_, _) => dialog.Close();
         ok.Click += (_, _) => { if (accept?.Invoke() == false) return; result = true; dialog.Close(); };
         // Si solo se enseña algo, no hay nada que cancelar.
-        if (okText == "Cerrar") (cancel.IsVisible, cancel.IsCancel, ok.IsCancel) = (false, false, true);
+        if (okText == T("Cerrar")) (cancel.IsVisible, cancel.IsCancel, ok.IsCancel) = (false, false, true);
         dialog.Content = new StackPanel
         {
             Margin = new Thickness(20), Spacing = 16,
@@ -147,7 +147,7 @@ public static class Dialogs
     {
         var box = new TextBox { Text = value, PasswordChar = secret ? '●' : '\0' };
         box.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => box.Focus());
-        bool ok = await FormAsync(owner, title, 420, new StackPanel { Spacing = 10, Children = { new Label { Text = message, TextWrapping = TextWrapping.Wrap, Foreground = Paleta.TextMain }, box } }, "Aceptar");
+        bool ok = await FormAsync(owner, title, 420, new StackPanel { Spacing = 10, Children = { new Label { Text = message, TextWrapping = TextWrapping.Wrap, Foreground = Paleta.TextMain }, box } }, T("Aceptar"));
         return ok ? box.Text ?? "" : null;
     }
 

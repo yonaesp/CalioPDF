@@ -64,7 +64,7 @@ internal sealed class FontShelf(FontResolver fonts, Preferences prefs)
         catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); }
         // Rota o sin permiso, no se queda en la carpeta que se lee en cada arranque.
         if (!there) File.Delete(target);
-        throw new NotSupportedException("ese fichero no es una fuente que se pueda usar, o su licencia no deja meterla en un PDF.");
+        throw new NotSupportedException(T("ese fichero no es una fuente que se pueda usar, o su licencia no deja meterla en un PDF."));
     }
 }
 
@@ -76,7 +76,7 @@ internal sealed class FontPicker : Button
     public sealed record Row(string Name, string Tag = "", bool Header = false);
 
     private static readonly (string Label, FontKind? Kind)[] Kinds =
-        [("Todas", null), ("Con remate", FontKind.Serif), ("Sin remate", FontKind.Sans), ("Monoespaciada", FontKind.Mono), ("Manuscrita", FontKind.Script)];
+        [(T("Todas"), null), (T("Con remate"), FontKind.Serif), (T("Sin remate"), FontKind.Sans), (T("Monoespaciada"), FontKind.Mono), (T("Manuscrita"), FontKind.Script)];
 
     private readonly FontShelf _shelf;
     private readonly string? _original;
@@ -87,9 +87,9 @@ internal sealed class FontPicker : Button
     private string _current;
     private FontKind? _kind;
     private bool _done;
-    private readonly TextBox _search = new() { PlaceholderText = "Buscar: nombre, iniciales, «manuscrita»…", FontSize = 13, MinHeight = 30 };
+    private readonly TextBox _search = new() { PlaceholderText = T("Buscar: nombre, iniciales, «manuscrita»…"), FontSize = 13, MinHeight = 30 };
     private readonly ListBox _list = new() { Height = 330, Background = Brushes.Transparent, Padding = new Thickness(0) };
-    private readonly Label _none = new() { Text = "Ninguna fuente responde a esa búsqueda.", FontSize = 12.5, Foreground = Paleta.TextMuted, Margin = new Thickness(8), IsVisible = false, TextWrapping = TextWrapping.Wrap };
+    private readonly Label _none = new() { Text = T("Ninguna fuente responde a esa búsqueda."), FontSize = 12.5, Foreground = Paleta.TextMuted, Margin = new Thickness(8), IsVisible = false, TextWrapping = TextWrapping.Wrap };
     private readonly Flyout _flyout = new() { Placement = PlacementMode.BottomEdgeAlignedRight };
     private readonly Label _name = new() { FontSize = 13.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
 
@@ -110,7 +110,7 @@ internal sealed class FontPicker : Button
         var arrow = Icons.Make(Icons.Down, 12);
         DockPanel.SetDock(arrow, Dock.Right);
         Content = new DockPanel { Children = { arrow, _name } };
-        ToolTip.SetTip(this, "Fuente");
+        ToolTip.SetTip(this, T("Fuente"));
         ShowName();
 
         _list.Styles.Add(new Style(x => x.OfType<ListBoxItem>()) { Setters = { new Setter(PaddingProperty, new Thickness(8, 1)), new Setter(MinHeightProperty, 28.0) } });
@@ -132,7 +132,7 @@ internal sealed class FontPicker : Button
             };
             kinds.Children.Add(chip);
         }
-        var add = new Button { Content = "Añadir una fuente desde un fichero…", FontSize = 12, Padding = new Thickness(8, 5), Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Left };
+        var add = new Button { Content = T("Añadir una fuente desde un fichero…"), FontSize = 12, Padding = new Thickness(8, 5), Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Left };
         add.Click += (_, _) => _ = ImportAsync();
         _flyout.Content = new StackPanel { Width = 306, Spacing = 6, Children = { _search, kinds, new Panel { Children = { _list, _none } }, new Border { Height = 1, Background = Paleta.Divider }, add } };
         Flyout = _flyout;
@@ -155,7 +155,7 @@ internal sealed class FontPicker : Button
     // ───────────────────────── La lista ─────────────────────────
 
     private string TagOf(string name) =>
-        Is(name, _original) ? "la original" : Is(name, _current) ? "la de ahora" : _document.Contains(name, StringComparer.OrdinalIgnoreCase) ? "en el PDF" : "";
+        Is(name, _original) ? T("la original") : Is(name, _current) ? T("la de ahora") : _document.Contains(name, StringComparer.OrdinalIgnoreCase) ? T("en el PDF") : "";
 
     private static bool Is(string name, string? other) => name.Equals(other, StringComparison.OrdinalIgnoreCase);
 
@@ -179,11 +179,11 @@ internal sealed class FontPicker : Button
             rows.Add(new Row(title, Header: true));
             rows.AddRange(here.Select(n => new Row(n, TagOf(n))));
         }
-        Group("Este texto", [_original, _current]);
-        Group("En este documento", _document.Where(n => !Is(n, _original) && !Is(n, _current)));
-        Group("Favoritas", _shelf.Favorites);
-        Group("Usadas hace poco", _shelf.Recent.Where(n => !rows.Any(r => Is(r.Name, n))));
-        Group("Todas", all.Select(c => c.Name));
+        Group(T("Este texto"), [_original, _current]);
+        Group(T("En este documento"), _document.Where(n => !Is(n, _original) && !Is(n, _current)));
+        Group(T("Favoritas"), _shelf.Favorites);
+        Group(T("Usadas hace poco"), _shelf.Recent.Where(n => !rows.Any(r => Is(r.Name, n))));
+        Group(T("Todas"), all.Select(c => c.Name));
         return rows;
     }
 
@@ -211,7 +211,7 @@ internal sealed class FontPicker : Button
             {
                 bool Has(string text) => text.EnumerateRunes().All(r => System.Text.Rune.IsWhiteSpace(r) || System.Text.Rune.IsControl(r) || face.CharacterToGlyphMap.ContainsGlyph(r.Value));
                 if (Has(row.Name)) (name.FontFamily, name.FontWeight, name.FontStyle) = look;
-                if (!Has(_text)) tag = tag.Length > 0 && _document.Contains(row.Name, StringComparer.OrdinalIgnoreCase) ? tag : "le faltan letras";
+                if (!Has(_text)) tag = tag.Length > 0 && _document.Contains(row.Name, StringComparer.OrdinalIgnoreCase) ? tag : T("le faltan letras");
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); }
@@ -220,10 +220,10 @@ internal sealed class FontPicker : Button
             Content = Icons.Make(Icons.Star, 14), Padding = new Thickness(4), Background = Brushes.Transparent, Focusable = false, VerticalAlignment = VerticalAlignment.Center,
             Opacity = _shelf.Favorites.Contains(row.Name) ? 1 : 0.18
         };
-        ToolTip.SetTip(star, "Favorita");
+        ToolTip.SetTip(star, T("Favorita"));
         star.Click += (_, e) => { _shelf.ToggleFavorite(row.Name); star.Opacity = _shelf.Favorites.Contains(row.Name) ? 1 : 0.18; e.Handled = true; };
         DockPanel.SetDock(star, Dock.Right);
-        var note = new Label { Text = tag, FontSize = 11, Foreground = tag == "le faltan letras" ? Paleta.Warn : Paleta.TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 2, 0) };
+        var note = new Label { Text = tag, FontSize = 11, Foreground = tag == T("le faltan letras") ? Paleta.Warn : Paleta.TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 2, 0) };
         DockPanel.SetDock(note, Dock.Right);
         var line = new DockPanel { Background = Brushes.Transparent, Children = { star, note, name } };
         line.Tapped += (_, _) => Choose(row.Name);
@@ -267,7 +267,7 @@ internal sealed class FontPicker : Button
         if (TopLevel.GetTopLevel(this) is not Window window) return;
         var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Añadir una fuente", FileTypeFilter = [new FilePickerFileType("Fuentes") { Patterns = ["*.ttf", "*.otf", "*.ttc"] }]
+            Title = T("Añadir una fuente"), FileTypeFilter = [new FilePickerFileType(T("Fuentes")) { Patterns = ["*.ttf", "*.otf", "*.ttc"] }]
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path) Import(path, window);
     }
@@ -277,7 +277,7 @@ internal sealed class FontPicker : Button
         try { Choose(_shelf.Import(path)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidDataException)
         {
-            _ = Dialogs.AskAsync(window, "No se pudo añadir la fuente", Reason.Sentence(e), "Cerrar");
+            _ = Dialogs.AskAsync(window, T("No se pudo añadir la fuente"), Reason.Sentence(e), T("Cerrar"));
         }
     }
 

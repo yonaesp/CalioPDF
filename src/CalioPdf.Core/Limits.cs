@@ -13,7 +13,7 @@ public static class Limits
     public static void Deep()
     {
         try { RuntimeHelpers.EnsureSufficientExecutionStack(); }
-        catch (InsufficientExecutionStackException) { throw new NotSupportedException("tiene demasiadas cosas metidas unas dentro de otras."); }
+        catch (InsufficientExecutionStackException) { throw new NotSupportedException(T("tiene demasiadas cosas metidas unas dentro de otras.")); }
     }
 
     /// <summary>Ninguna expresión regular del programa pasa de aquí: algunas, con un texto hecho a propósito, no acabarían nunca.</summary>

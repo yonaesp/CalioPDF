@@ -244,14 +244,14 @@ public sealed class PdfiumDocument : IDisposable
                 uint error = Native.FPDF_GetLastError();
                 Marshal.FreeHGlobal(buffer);
                 throw error == 4
-                    ? new UnauthorizedAccessException("El documento está protegido con contraseña.")
-                    : new InvalidDataException($"está dañado o no es un PDF (error {error}).");
+                    ? new UnauthorizedAccessException(T("El documento está protegido con contraseña."))
+                    : new InvalidDataException(T($"está dañado o no es un PDF (error {error})."));
             }
             int pages = Native.FPDF_GetPageCount(doc);
             if (pages > 0) return new PdfiumDocument(doc, buffer, pages);
             Native.FPDF_CloseDocument(doc);
             Marshal.FreeHGlobal(buffer);
-            throw new InvalidDataException("está dañado: no le queda ninguna página que se pueda leer.");
+            throw new InvalidDataException(T("está dañado: no le queda ninguna página que se pueda leer."));
         }
     }
 
@@ -315,7 +315,7 @@ public sealed class PdfiumDocument : IDisposable
         using (var paint = new SkiaSharp.SKPaint { Color = new SkiaSharp.SKColor(0x8A, 0x8A, 0x8A), IsAntialias = true })
         {
             canvas.Clear(SkiaSharp.SKColors.White);
-            canvas.DrawText("Esta página está dañada y no se puede mostrar.", width / 2f, height / 2f, SkiaSharp.SKTextAlign.Center, font, paint);
+            canvas.DrawText(T("Esta página está dañada y no se puede mostrar."), width / 2f, height / 2f, SkiaSharp.SKTextAlign.Center, font, paint);
         }
         Marshal.Copy(bitmap.GetPixels(), pixels, 0, pixels.Length);
         return new PageBitmap(width, height, pixels);
@@ -373,7 +373,7 @@ public sealed class PdfiumDocument : IDisposable
         lock (Native.Lock)
         {
             IntPtr page = Load(index);
-            if (page == IntPtr.Zero) throw new InvalidDataException($"No se puede leer la página {index + 1}.");
+            if (page == IntPtr.Zero) throw new InvalidDataException(T($"No se puede leer la página {index + 1}."));
             IntPtr text = Native.FPDFText_LoadPage(page);
             try
             {
@@ -427,7 +427,7 @@ public sealed class PdfiumDocument : IDisposable
             var writer = new Native.FileWrite { Version = 1, Write = Marshal.GetFunctionPointerForDelegate(write) };
             int ok = Native.FPDF_SaveAsCopy(Check(), ref writer, removeSecurity ? 3u : 2u);
             GC.KeepAlive(write);
-            return ok != 0 ? output.ToArray() : throw new InvalidDataException("PDFium no pudo reescribir el documento.");
+            return ok != 0 ? output.ToArray() : throw new InvalidDataException(T("PDFium no pudo reescribir el documento."));
         }
     }
 
@@ -835,7 +835,7 @@ public sealed class PdfiumDocument : IDisposable
         lock (Native.Lock)
         {
             IntPtr page = Load(index);
-            if (page == IntPtr.Zero) throw new InvalidDataException($"No se puede leer la página {index + 1}.");
+            if (page == IntPtr.Zero) throw new InvalidDataException(T($"No se puede leer la página {index + 1}."));
             try
             {
                 int count = Native.FPDFPage_CountObjects(page);
@@ -861,7 +861,7 @@ public sealed class PdfiumDocument : IDisposable
         lock (Native.Lock)
         {
             IntPtr page = Load(index);
-            if (page == IntPtr.Zero) throw new InvalidDataException($"No se puede leer la página {index + 1}.");
+            if (page == IntPtr.Zero) throw new InvalidDataException(T($"No se puede leer la página {index + 1}."));
             try
             {
                 var paths = new List<(PdfiumObject, string?, string?, double)>();

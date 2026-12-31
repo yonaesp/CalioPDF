@@ -49,6 +49,9 @@ public sealed partial class MainWindow
                 foreach (string what in cut.Take(8)) log($"  FALLO cortado ({arg}): {what}");
                 double spare = _barRight.TranslatePoint(default, this)?.X - _barLeft.TranslatePoint(new Point(_barLeft.Bounds.Width, 0), this)?.X ?? 0;
                 if (window == this && spare > 260 && _barSteps.SelectMany(p => p).Any(p => !p.IsVisible)) log($"  FALLO la barra esconde botones y le sobran {spare:0} ({arg})");
+                // En las propiedades sale el título del documento, que está en el idioma que esté.
+                if (Texts.Language != "es" && !Texts.SpanishOnPurpose(arg))
+                    foreach (string left in Shown(window).Distinct().Where(t => (arg == "propiedades" ? Texts.LeftInSpanish(t) : InSpanish(t)) && !Texts.SpanishOnPurpose(t)).Take(8)) log($"  FALLO en castellano ({arg}): «{left}»");
                 if (cut.Count == 0) log($"  cabe ({arg}): {window.Bounds.Width:0}×{window.Bounds.Height:0} de {w:0}×{h:0}");
                 return true;
             }
@@ -78,6 +81,32 @@ public sealed partial class MainWindow
             default: return false;
         }
     }
+
+    /// <summary>Los textos de una ventana, sus ayudas y, en la principal, todos sus menús. Lo del documento (marcadores, miniaturas, resultados) no cuenta.</summary>
+    private IEnumerable<string> Shown(Window window)
+    {
+        foreach (Visual v in window.GetVisualDescendants())
+        {
+            if (v is TextBlock { Text.Length: > 0 } text && text.FindAncestorOfType<TreeView>() is null) yield return text.Text;
+            if (v is TextBox { PlaceholderText.Length: > 0 } box) yield return box.PlaceholderText;
+            if (v is Control c && ToolTip.GetTip(c) is string { Length: > 0 } tip) yield return tip;
+            if (v is ComboBox combo) foreach (string item in combo.Items.OfType<string>()) yield return item;
+        }
+        if (window != this || _menuBar is null) yield break;
+        var menus = new Queue<MenuItem>(_menuBar.Items.OfType<MenuItem>());
+        while (menus.TryDequeue(out MenuItem? menu))
+        {
+            if (menu.Header is string header) yield return header;
+            foreach (MenuItem under in menu.Items.OfType<MenuItem>()) menus.Enqueue(under);
+        }
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<!-)\b(los|las|está|están|más|también|fichero|ficheros|aquí|ningún|hacer|página|páginas)\b|[¿¡ñ]|ción\b|«[^\u00a0]")]
+    private static partial System.Text.RegularExpressions.Regex SpanishWords();
+
+    /// <summary>Un texto del programa que se ha quedado sin traducir: está tal cual en las tablas, o suena a castellano.</summary>
+    private static bool InSpanish(string shown) =>
+        Texts.LeftInSpanish(shown) || SpanishWords().Matches(shown).Any(m => !(Texts.Language == "pt" && m.Value is "página" or "páginas" or "está") && !shown.Contains(".pdf", StringComparison.OrdinalIgnoreCase) && shown != "Español");
 
     private Window TopWindow() => _toolForm as Window ?? Dialogs.Current?.Window ?? this;
 

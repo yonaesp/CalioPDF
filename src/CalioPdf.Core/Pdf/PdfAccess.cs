@@ -24,7 +24,7 @@ public readonly record struct Affine(double A, double B, double C, double D, dou
     public Affine Inverse()
     {
         double det = A * D - B * C;
-        if (!double.IsFinite(det) || Math.Abs(det) < 1e-12) throw new NotSupportedException("El objeto está dibujado con una escala nula.");
+        if (!double.IsFinite(det) || Math.Abs(det) < 1e-12) throw new NotSupportedException(T("El objeto está dibujado con una escala nula."));
         return new(D / det, -B / det, -C / det, A / det, (C * F - D * E) / det, (B * E - A * F) / det);
     }
 
@@ -47,7 +47,7 @@ public static class PdfAccess
     {
         for (int depth = 0; value is PdfIndirectReference reference; depth++)
         {
-            if (depth >= 32) throw new FormatException("Demasiadas referencias encadenadas.");
+            if (depth >= 32) throw new FormatException(T("Demasiadas referencias encadenadas."));
             value = document.Resolve(reference);
         }
         return value;
@@ -96,7 +96,7 @@ public static class PdfAccess
         var seen = new HashSet<int>();
         var empty = new PdfDictionary([]);
         if (Get(document, document.Trailer, "Root") is not PdfDictionary root || !root.TryGetValue(N("Pages"), out PdfObject? tree))
-            throw new FormatException("El documento no tiene árbol de páginas.");
+            throw new FormatException(T("El documento no tiene árbol de páginas."));
         Walk(tree, empty, 0);
         return pages;
 

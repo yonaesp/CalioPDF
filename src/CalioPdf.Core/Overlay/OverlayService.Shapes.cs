@@ -18,7 +18,7 @@ public sealed partial class OverlayService
 {
     // ───────────────────────── Medidas ─────────────────────────
 
-    private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
+    private static CultureInfo Spanish => Culture;
 
     /// <summary>Lo que mide, ya escrito. Los puntos van en puntos PDF, así que da igual el zoom.</summary>
     public static string MeasureLabel(OverlayKind kind, IReadOnlyList<(double X, double Y)> points, MeasureScale scale)

@@ -22,13 +22,13 @@ public static class PictureReader
             return [new PageImage(PdfImage.FromJpeg(Jpeg(photo, 93)), photo.Width, photo.Height, 0)];
         }
         using var stream = new SKMemoryStream(data);
-        using SKCodec codec = SKCodec.Create(stream) ?? throw new NotSupportedException("no es una imagen que se pueda leer.");
+        using SKCodec codec = SKCodec.Create(stream) ?? throw new NotSupportedException(T("no es una imagen que se pueda leer."));
         if (codec.EncodedFormat == SKEncodedImageFormat.Jpeg && codec.EncodedOrigin == SKEncodedOrigin.TopLeft)
             try { return [new PageImage(PdfImage.FromJpeg(Tools.JpegInfo.WithoutPrivate(data)), codec.Info.Width, codec.Info.Height, JpegDpi(data))]; }
             catch (Exception ex) when (ex is not OutOfMemoryException) { /* un JPG raro: se decodifica como los demás */ }
-        if ((long)codec.Info.Width * codec.Info.Height > Limits.Pixels * 2) throw new NotSupportedException("la imagen es demasiado grande.");
+        if ((long)codec.Info.Width * codec.Info.Height > Limits.Pixels * 2) throw new NotSupportedException(T("la imagen es demasiado grande."));
         using var raw = new SKBitmap(new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
-        if (codec.GetPixels(raw.Info, raw.GetPixels()) is not (SKCodecResult.Success or SKCodecResult.IncompleteInput)) throw new NotSupportedException("la imagen está dañada.");
+        if (codec.GetPixels(raw.Info, raw.GetPixels()) is not (SKCodecResult.Success or SKCodecResult.IncompleteInput)) throw new NotSupportedException(T("la imagen está dañada."));
         using SKBitmap right = Upright(raw, codec.EncodedOrigin);
         double dpi = codec.EncodedFormat switch { SKEncodedImageFormat.Png => PngDpi(data), SKEncodedImageFormat.Jpeg => JpegDpi(data), _ => 0 };
         // La foto de un móvil viene tumbada con una nota de giro: se endereza y se vuelve a comprimir con calidad alta.
@@ -89,16 +89,16 @@ public static class PictureReader
     {
         BitMiracle.LibTiff.Classic.Tiff.SetErrorHandler(new Quiet());
         using var stream = new MemoryStream(data);
-        using BitMiracle.LibTiff.Classic.Tiff tiff = BitMiracle.LibTiff.Classic.Tiff.ClientOpen("imagen", "r", stream, new TiffStream()) ?? throw new NotSupportedException("no es un TIFF que se pueda leer.");
+        using BitMiracle.LibTiff.Classic.Tiff tiff = BitMiracle.LibTiff.Classic.Tiff.ClientOpen("imagen", "r", stream, new TiffStream()) ?? throw new NotSupportedException(T("no es un TIFF que se pueda leer."));
         var pages = new List<PageImage>();
         do
         {
             // Las miniaturas que llevan algunos TIFF no son páginas.
             if (tiff.GetField(TiffTag.SUBFILETYPE) is [var kind, ..] && (kind.ToInt() & 1) != 0) continue;
             int w = tiff.GetField(TiffTag.IMAGEWIDTH)?[0].ToInt() ?? 0, h = tiff.GetField(TiffTag.IMAGELENGTH)?[0].ToInt() ?? 0;
-            if (w <= 0 || h <= 0 || (long)w * h > Limits.Pixels * 2 || pages.Count >= 3000) throw new NotSupportedException("el TIFF está dañado o es demasiado grande.");
+            if (w <= 0 || h <= 0 || (long)w * h > Limits.Pixels * 2 || pages.Count >= 3000) throw new NotSupportedException(T("el TIFF está dañado o es demasiado grande."));
             int[] raster = new int[w * h];
-            if (!tiff.ReadRGBAImageOriented(w, h, raster, Orientation.TOPLEFT)) throw new NotSupportedException("el TIFF usa una compresión que no se sabe leer.");
+            if (!tiff.ReadRGBAImageOriented(w, h, raster, Orientation.TOPLEFT)) throw new NotSupportedException(T("el TIFF usa una compresión que no se sabe leer."));
             byte[] rgba = new byte[w * h * 4];
             for (int i = 0; i < raster.Length; i++) BinaryPrimitives.WriteInt32LittleEndian(rgba.AsSpan(i * 4), raster[i]);
             double dpi = tiff.GetField(TiffTag.XRESOLUTION)?[0].ToDouble() ?? 0;
@@ -106,7 +106,7 @@ public static class PictureReader
             pages.Add(new PageImage(Compact(rgba, w, h), w, h, Sane(dpi)));
         }
         while (tiff.ReadDirectory());
-        return pages.Count > 0 ? pages : throw new NotSupportedException("el TIFF no tiene ninguna página.");
+        return pages.Count > 0 ? pages : throw new NotSupportedException(T("el TIFF no tiene ninguna página."));
     }
 
     // Una foto en TIFF ocuparía decenas de MB sin perder nada: si no es de dos colores, va en JPG de calidad alta.

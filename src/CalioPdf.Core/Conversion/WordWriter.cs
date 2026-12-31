@@ -74,7 +74,7 @@ public static class WordWriter
         {
             string heads = string.Concat(Enumerable.Range(1, 3).Select(n => $"<w:style w:type=\"paragraph\" w:styleId=\"Ttulo{n}\"><w:name w:val=\"heading {n}\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val=\"{n - 1}\"/></w:pPr></w:style>"));
             string font = Esc(_styles.Family);
-            return Xml + $"<w:styles {Ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"{font}\" w:hAnsi=\"{font}\" w:cs=\"{font}\" w:eastAsia=\"{font}\"/><w:sz w:val=\"{I(_styles.Body * 2)}\"/><w:szCs w:val=\"{I(_styles.Body * 2)}\"/><w:lang w:val=\"es-ES\"/></w:rPr></w:rPrDefault>"
+            return Xml + $"<w:styles {Ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"{font}\" w:hAnsi=\"{font}\" w:cs=\"{font}\" w:eastAsia=\"{font}\"/><w:sz w:val=\"{I(_styles.Body * 2)}\"/><w:szCs w:val=\"{I(_styles.Body * 2)}\"/><w:lang w:val=\"{Texts.DocumentLanguage}\"/></w:rPr></w:rPrDefault>"
                 + "<w:pPrDefault><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/></w:style>" + heads + "</w:styles>";
         }
 

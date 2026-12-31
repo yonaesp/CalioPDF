@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="CalioPdf.Core.Texts" Static="true" />
+    <!-- Las traducciones: del castellano a cada idioma. -->
+    <EmbeddedResource Include="idiomas/*.json" LogicalName="idiomas.%(Filename).json" />
     <PackageReference Include="KillerPdf.Engine" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="Markdig" />

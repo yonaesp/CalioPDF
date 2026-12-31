@@ -105,8 +105,8 @@ public sealed partial class MainWindow
         UpdateChrome();
         UpdatePanel();
         SetStatus(block.Paragraph is not null
-            ? "Editando un párrafo · Ctrl+Intro aplica, Esc cancela · un clic fuera también aplica."
-            : "Editando una línea · Ctrl+Intro aplica, Esc cancela · un clic fuera también aplica.");
+            ? T("Editando un párrafo · Ctrl+Intro aplica, Esc cancela · un clic fuera también aplica.")
+            : T("Editando una línea · Ctrl+Intro aplica, Esc cancela · un clic fuera también aplica."));
     }
 
     private Color _editorPaper;
@@ -159,12 +159,12 @@ public sealed partial class MainWindow
         if (text == _editorBlock.Text && !_forceReflow && _format.IsEmpty)
         {
             CloseEditor();
-            SetStatus("Sin cambios.");
+            SetStatus(T("Sin cambios."));
             return true;
         }
         _applying = true;
         _editorBox.IsReadOnly = true;
-        SetStatus("Aplicando…");
+        SetStatus(T("Aplicando…"));
         await _editGate.WaitAsync();
         if (_session is not { } session || _editorBlock is null) { _editGate.Release(); _applying = false; return true; }
         byte[] source = session.Bytes;
@@ -186,16 +186,16 @@ public sealed partial class MainWindow
                     _applying = false;
                     CloseEditor();
                     session.Restore(history, restored);
-                    SetStatus($"Texto con su fuente original ({format.Family}).", Paleta.Good);
+                    SetStatus(T($"Texto con su fuente original ({format.Family})."), Paleta.Good);
                     return true;
                 }
             }
             EditOutcome outcome = await Task.Run(() => editor.Apply(source, block, text, reflow, format));
             _applying = false;
             // Este cambio es del documento en el que se escribió. Con otro delante, no se pone en ninguno.
-            if (session != _session) { CloseEditor(); SetStatus("Ese texto no se ha cambiado: su documento ya no está delante.", Paleta.Bad); return true; }
+            if (session != _session) { CloseEditor(); SetStatus(T("Ese texto no se ha cambiado: su documento ya no está delante."), Paleta.Bad); return true; }
             CloseEditor();
-            if (outcome.RowsChanged == 0) { SetStatus("Sin cambios."); return true; }
+            if (outcome.RowsChanged == 0) { SetStatus(T("Sin cambios.")); return true; }
             session.Push(outcome.Document, new TextEdit(editor, block, style, text, reflow, format));
             IBrush brush = outcome.Match is FontMatch.Original or FontMatch.Embedded or FontMatch.Installed ? Paleta.Good : Paleta.Warn;
             SetStatus(outcome.Summary, brush);
@@ -206,7 +206,7 @@ public sealed partial class MainWindow
             _applying = false;
             if (_editorBox is not null) _editorBox.IsReadOnly = false;
             _lastError = Reason.Of(e);
-            SetStatus($"No se pudo aplicar: {_lastError}", Paleta.Bad);
+            SetStatus(T($"No se pudo aplicar: {_lastError}"), Paleta.Bad);
             UpdatePanel();
             _editorBox?.Focus();
             return false;
@@ -228,11 +228,11 @@ public sealed partial class MainWindow
         (_restore.Parent as Panel)?.Children.Remove(_restore);
         if (_restore.Content is null)
         {
-            _restore.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { Icons.Make(Icons.Restore, 14), new Label { Text = "Restaurar" } } };
+            _restore.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { Icons.Make(Icons.Restore, 14), new Label { Text = T("Restaurar") } } };
             _restore.Click += (_, _) => _ = RestoreEditedAsync();
         }
-        ToolTip.SetTip(_restore, _history is { } h ? $"Volver a como estaba al abrir el PDF: «{(h.OriginalText.Length > 80 ? h.OriginalText[..80] + "…" : h.OriginalText)}»{(h.OriginalStyle is { } s ? $", {s.Family} {s.FontSize:0.#}" : "")}"
-            : "Quitar los cambios de este texto");
+        ToolTip.SetTip(_restore, _history is { } h ? T($"Volver a como estaba al abrir el PDF: «{(h.OriginalText.Length > 80 ? h.OriginalText[..80] + "…" : h.OriginalText)}»{(h.OriginalStyle is { } s ? $", {s.Family} {s.FontSize:0.#}" : "")}")
+            : T("Quitar los cambios de este texto"));
         UpdateRestore();
         DockPanel.SetDock(_restore, Dock.Right);
         return new DockPanel { Children = { _restore, Heading(title) } };
@@ -249,7 +249,7 @@ public sealed partial class MainWindow
         SetFormat(TextFormat.None);
         UpdatePanel();
         box.Focus();
-        SetStatus("El texto vuelve a estar como en el PDF.");
+        SetStatus(T("El texto vuelve a estar como en el PDF."));
     }
 
     /// <summary>Devuelve un texto a como estaba al abrir el PDF, sin perder los cambios que se hicieron después en otros sitios.</summary>
@@ -259,17 +259,17 @@ public sealed partial class MainWindow
         try
         {
             if (_session is not { } session) return;
-            SetStatus("Restaurando…");
+            SetStatus(T("Restaurando…"));
             DocumentVersion restored = await Task.Run(() => DocumentSession.BuildRestored(history));
             if (session != _session) return;
             CloseEditor();
-            if (!session.Restore(history, restored)) { SetStatus("El documento ha cambiado mientras tanto: prueba otra vez.", Paleta.Warn); return; }
+            if (!session.Restore(history, restored)) { SetStatus(T("El documento ha cambiado mientras tanto: prueba otra vez."), Paleta.Warn); return; }
             await LoadOverlaysAsync();
-            SetStatus("Texto restaurado como estaba al abrir el PDF.", Paleta.Good);
+            SetStatus(T("Texto restaurado como estaba al abrir el PDF."), Paleta.Good);
         }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e))
         {
-            SetStatus($"No se pudo restaurar: {Reason.Of(e)} Con Deshacer (Ctrl+Z) sí se puede ir hacia atrás.", Paleta.Bad);
+            SetStatus(T($"No se pudo restaurar: {Reason.Of(e)} Con Deshacer (Ctrl+Z) sí se puede ir hacia atrás."), Paleta.Bad);
         }
         finally { _editGate.Release(); }
     }
@@ -323,22 +323,22 @@ public sealed partial class MainWindow
         var panel = new StackPanel { Spacing = 10 };
         if (_session is null)
         {
-            panel.Children.Add(Heading("Herramientas"));
-            panel.Children.Add(Muted("Abre un PDF para empezar."));
+            panel.Children.Add(Heading(T("Herramientas")));
+            panel.Children.Add(Muted(T("Abre un PDF para empezar.")));
         }
         else if (!_session.CanModify) BuildLockedPanel(panel, _session);
         else if (_tool == Tool.Organize) BuildOrganizePanel(panel);
         else if (_tool == Tool.EditText && _editorBlock is not null && _editorStyle is not null) BuildFormatPanel(panel, _editorBlock, _editorStyle);
         else if (_textEditor is { } writing)
         {
-            panel.Children.Add(Heading("Texto"));
+            panel.Children.Add(Heading(T("Texto")));
             OverlayControls(panel, writing.Spec, SetOverlayTextStyle);
-            var apply = new Button { Content = "Aplicar", Background = Paleta.AccentBrush, Foreground = Brushes.White, Padding = new Thickness(16, 6) };
+            var apply = new Button { Content = T("Aplicar"), Background = Paleta.AccentBrush, Foreground = Brushes.White, Padding = new Thickness(16, 6) };
             apply.Click += (_, _) => _ = CommitOverlayTextAsync();
-            var cancel = new Button { Content = "Cancelar", Padding = new Thickness(16, 6) };
+            var cancel = new Button { Content = T("Cancelar"), Padding = new Thickness(16, 6) };
             cancel.Click += (_, _) => { CloseOverlayText(); ShowPicked(); };
             panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, apply } });
-            panel.Children.Add(Muted("Ctrl+Intro aplica · Esc cancela"));
+            panel.Children.Add(Muted(T("Ctrl+Intro aplica · Esc cancela")));
         }
         else if (_zone is { } zone) BuildZonePanel(panel, zone);
         else if (_placing is { } kind && _placingSpec is { } placing)
@@ -347,18 +347,18 @@ public sealed partial class MainWindow
             panel.Children.Add(_placingHint = Muted(_status.Text ?? ""));
             if (kind is not (OverlayKind.Image or OverlayKind.Signature or OverlayKind.Seal))
                 OverlayControls(panel, placing, next => { _placingSpec = next; _prefs.Remember(next); });
-            panel.Children.Add(WideButton(Icons.Close, "Terminar (Esc)", () => { StopPlacing(); SetStatus(""); }));
+            panel.Children.Add(WideButton(Icons.Close, T("Terminar (Esc)"), () => { StopPlacing(); SetStatus(""); }));
         }
         else if (_groupPage is not null) BuildGroupPanel(panel);
         else if (_picked is { } picked) BuildObjectPanel(panel, picked);
         else if (HasTextSelection)
         {
-            panel.Children.Add(Heading("Texto seleccionado"));
-            panel.Children.Add(WideButton(Icons.Copy, "Copiar", () => _ = CopySelectionAsync()));
-            panel.Children.Add(WideButton(Icons.Highlight, "Resaltar", () => _ = PlaceAsync(OverlayKind.Highlight)));
-            panel.Children.Add(WideButton(Icons.Underline, "Subrayar", () => _ = PlaceAsync(OverlayKind.Underline)));
-            panel.Children.Add(WideButton(Icons.Strike, "Tachar", () => _ = PlaceAsync(OverlayKind.StrikeOut)));
-            panel.Children.Add(WideButton(Icons.Redact, "Borrar y tapar en negro", () => _ = RedactZonesAsync()));
+            panel.Children.Add(Heading(T("Texto seleccionado")));
+            panel.Children.Add(WideButton(Icons.Copy, T("Copiar"), () => _ = CopySelectionAsync()));
+            panel.Children.Add(WideButton(Icons.Highlight, T("Resaltar"), () => _ = PlaceAsync(OverlayKind.Highlight)));
+            panel.Children.Add(WideButton(Icons.Underline, T("Subrayar"), () => _ = PlaceAsync(OverlayKind.Underline)));
+            panel.Children.Add(WideButton(Icons.Strike, T("Tachar", "texto"), () => _ = PlaceAsync(OverlayKind.StrikeOut)));
+            panel.Children.Add(WideButton(Icons.Redact, T("Borrar y tapar en negro"), () => _ = RedactZonesAsync()));
         }
         else if (_preparing) BuildPreparePanel(panel);
         else BuildToolsPanel(panel);
@@ -375,7 +375,7 @@ public sealed partial class MainWindow
     {
         string current = style.Family.Length > 0 ? style.Family : style.PdfFontName;
         string? original = _history?.OriginalStyle?.Family;
-        panel.Children.Add(RestoreHeading(block.Paragraph is not null ? "Párrafo" : "Texto"));
+        panel.Children.Add(RestoreHeading(block.Paragraph is not null ? T("Párrafo") : T("Texto")));
         panel.Children.Add(PickFont(_format.Family ?? current, original, block.Text,
             f => SetFormat(WithFont(_format, f == current ? style.Family : f, style)),
             f => ShowFormat(f is null ? _format : WithFont(_format, f == current ? style.Family : f, style))));
@@ -384,9 +384,9 @@ public sealed partial class MainWindow
             Orientation = Orientation.Horizontal, Spacing = 6,
             Children =
             {
-                FormatControls.Number(_format.Size ?? Math.Round(style.FontSize, 1), 1, 400, 1, "0.#", "Tamaño en puntos",
+                FormatControls.Number(_format.Size ?? Math.Round(style.FontSize, 1), 1, 400, 1, "0.#", T("Tamaño en puntos"),
                     v => SetFormat(_format with { Size = Math.Abs(v - Math.Round(style.FontSize, 1)) < 0.05 ? null : v })),
-                FormatControls.ColorButton(_format.Color is { } c ? FormatControls.Hex(c) : _editorColor, false, "Color del texto",
+                FormatControls.ColorButton(_format.Color is { } c ? FormatControls.Hex(c) : _editorColor, false, T("Color del texto"),
                     hex => SetFormat(_format with { Color = hex is null || hex.Equals(_editorColor, StringComparison.OrdinalIgnoreCase) ? null : OverlayService.Rgb(hex) }))
             }
         });
@@ -395,10 +395,10 @@ public sealed partial class MainWindow
             Orientation = Orientation.Horizontal, Spacing = 4,
             Children =
             {
-                FormatControls.Toggle(FormatControls.Letter("N", bold: true), "Negrita (Ctrl+B)", _format.Bold ?? style.Bold, v => SetFormat(_format with { Bold = v == style.Bold ? null : v })),
-                FormatControls.Toggle(FormatControls.Letter("K", italic: true), "Cursiva (Ctrl+I)", _format.Italic ?? style.Italic, v => SetFormat(_format with { Italic = v == style.Italic ? null : v })),
-                FormatControls.Toggle(FormatControls.Letter("S", decoration: TextDecorations.Underline), "Subrayado (Ctrl+U)", _format.Underline, v => SetFormat(_format with { Underline = v })),
-                FormatControls.Toggle(FormatControls.Letter("abc", decoration: TextDecorations.Strikethrough), "Tachado", _format.Strike, v => SetFormat(_format with { Strike = v }))
+                FormatControls.Toggle(FormatControls.Letter("N", bold: true), T("Negrita (Ctrl+B)"), _format.Bold ?? style.Bold, v => SetFormat(_format with { Bold = v == style.Bold ? null : v })),
+                FormatControls.Toggle(FormatControls.Letter("K", italic: true), T("Cursiva (Ctrl+I)"), _format.Italic ?? style.Italic, v => SetFormat(_format with { Italic = v == style.Italic ? null : v })),
+                FormatControls.Toggle(FormatControls.Letter("S", decoration: TextDecorations.Underline), T("Subrayado (Ctrl+U)"), _format.Underline, v => SetFormat(_format with { Underline = v })),
+                FormatControls.Toggle(FormatControls.Letter(T("abc"), decoration: TextDecorations.Strikethrough), T("Tachado"), _format.Strike, v => SetFormat(_format with { Strike = v }))
             }
         });
         panel.Children.Add(new StackPanel
@@ -406,33 +406,33 @@ public sealed partial class MainWindow
             Orientation = Orientation.Horizontal, Spacing = 4,
             Children =
             {
-                AlignButton(TextAlign.Left, Icons.AlignLeft, "Alinear a la izquierda"),
-                AlignButton(TextAlign.Center, Icons.AlignCenter, "Centrar"),
-                AlignButton(TextAlign.Right, Icons.AlignRight, "Alinear a la derecha")
+                AlignButton(TextAlign.Left, Icons.AlignLeft, T("Alinear a la izquierda")),
+                AlignButton(TextAlign.Center, Icons.AlignCenter, T("Centrar")),
+                AlignButton(TextAlign.Right, Icons.AlignRight, T("Alinear a la derecha"))
             }
         });
-        panel.Children.Add(FormatControls.Row("Espacio entre letras", FormatControls.Number(_format.Spacing ?? 0, -5, 50, 0.1, "0.##", "En puntos",
+        panel.Children.Add(FormatControls.Row(T("Espacio entre letras"), FormatControls.Number(_format.Spacing ?? 0, -5, 50, 0.1, "0.##", T("En puntos"),
             v => SetFormat(_format with { Spacing = Math.Abs(v) < 0.005 ? null : v }))));
         if (block.Paragraph is not null)
         {
-            panel.Children.Add(FormatControls.Row("Interlineado", FormatControls.Number(_format.Leading ?? 1, 0.5, 4, 0.05, "0.##", "Veces el que tenía",
+            panel.Children.Add(FormatControls.Row(T("Interlineado"), FormatControls.Number(_format.Leading ?? 1, 0.5, 4, 0.05, "0.##", T("Veces el que tenía"),
                 v => SetFormat(_format with { Leading = Math.Abs(v - 1) < 0.005 ? null : v }))));
-            var reflow = new CheckBox { Content = "Rehacer los saltos de línea", IsChecked = _forceReflow };
+            var reflow = new CheckBox { Content = T("Rehacer los saltos de línea"), IsChecked = _forceReflow };
             reflow.IsCheckedChanged += (_, _) => _forceReflow = reflow.IsChecked == true;
             panel.Children.Add(reflow);
-            if (block.Paragraph.MixedStyles) panel.Children.Add(Muted("Este párrafo mezcla estilos: si se reajusta entero, toma el más usado."));
+            if (block.Paragraph.MixedStyles) panel.Children.Add(Muted(T("Este párrafo mezcla estilos: si se reajusta entero, toma el más usado.")));
         }
-        panel.Children.Add(Muted($"En el PDF: {(style.PdfFontName.Length > 0 ? style.PdfFontName : "fuente sin nombre")}, {style.Note}. " +
-            "Si no cambias la fuente, se conserva la original."));
+        panel.Children.Add(Muted(T($"En el PDF: {(style.PdfFontName.Length > 0 ? style.PdfFontName : T("fuente sin nombre"))}, {style.Note}. ") +
+            T("Si no cambias la fuente, se conserva la original.")));
 
         if (_lastError is not null)
             panel.Children.Add(Hint(Icons.Warning, Paleta.Bad, _lastError));
 
-        var apply = new Button { Content = "Aplicar", Background = Paleta.AccentBrush, Foreground = Brushes.White, Padding = new Thickness(16, 6) };
+        var apply = new Button { Content = T("Aplicar"), Background = Paleta.AccentBrush, Foreground = Brushes.White, Padding = new Thickness(16, 6) };
         apply.Click += (_, _) => _ = CommitEditAsync();
-        var cancel = new Button { Content = "Cancelar", Padding = new Thickness(16, 6) };
-        cancel.Click += (_, _) => { CloseEditor(); SetStatus("Edición cancelada."); };
-        var delete = ToolButton(Icons.Trash, "Borrar este texto", () => _ = DeleteBlockAsync(_editorPage!, block));
+        var cancel = new Button { Content = T("Cancelar"), Padding = new Thickness(16, 6) };
+        cancel.Click += (_, _) => { CloseEditor(); SetStatus(T("Edición cancelada.")); };
+        var delete = ToolButton(Icons.Trash, T("Borrar este texto"), () => _ = DeleteBlockAsync(_editorPage!, block));
         panel.Children.Add(new DockPanel
         {
             Margin = new Thickness(0, 6, 0, 0),
@@ -443,7 +443,7 @@ public sealed partial class MainWindow
                 Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { cancel, apply } }, Dock.Right)
             }
         });
-        panel.Children.Add(Muted("Ctrl+Intro aplica · Esc cancela"));
+        panel.Children.Add(Muted(T("Ctrl+Intro aplica · Esc cancela")));
     }
 
     private Control AlignButton(TextAlign align, string icon, string tip) =>
@@ -496,7 +496,7 @@ public sealed partial class MainWindow
     private async Task DeleteBlockAsync(PageView page, EditableBlock block)
     {
         CloseEditor();
-        await RunEditAsync(bytes => PageSurgeon.DeleteText(bytes, block), "Texto borrado.", new TextDelete(block));
+        await RunEditAsync(bytes => PageSurgeon.DeleteText(bytes, block), T("Texto borrado."), new TextDelete(block));
     }
 
     /// <summary>Lo que dice la barra de estado mientras se coloca algo, repetido en el panel.</summary>

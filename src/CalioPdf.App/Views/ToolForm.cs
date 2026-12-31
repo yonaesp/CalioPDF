@@ -71,7 +71,7 @@ public sealed class ToolForm : Window
             _rows.Add((field, row));
             form.Children.Add(row);
         }
-        _cancel = new Button { Content = "Cancelar", Padding = new Thickness(14, 6), IsCancel = true };
+        _cancel = new Button { Content = T("Cancelar"), Padding = new Thickness(14, 6), IsCancel = true };
         _ok = new Button { Content = tool.Accept, Padding = new Thickness(14, 6), IsDefault = true, Background = Paleta.AccentBrush, Foreground = Brushes.White };
         _cancel.Click += (_, _) => Close();
         _ok.Click += async (_, _) =>
@@ -79,7 +79,7 @@ public sealed class ToolForm : Window
             if (_running) return;
             _running = true;
             _ok.IsEnabled = false;
-            Say("Trabajando…", Paleta.TextMuted);
+            Say(T("Trabajando…"), Paleta.TextMuted);
             string? problem = await run(Values, text => Dispatcher.UIThread.Post(() => { if (_running) Say(text, Paleta.TextMuted); }), _closed.Token);
             _running = false;
             _ok.IsEnabled = true;
@@ -143,8 +143,8 @@ public sealed class ToolForm : Window
             case FieldKind.Color:
                 return Beside(FormatControls.ColorButton(value, false, field.Label, hex => Set(field.Key, hex ?? value)));
             case FieldKind.File:
-                var name = new Label { Text = value.Length > 0 ? Path.GetFileName(value) : "Sin elegir", Foreground = Paleta.TextMuted, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(10, 0, 0, 0) };
-                var choose = new Button { Content = "Elegir…", Padding = new Thickness(12, 5) };
+                var name = new Label { Text = value.Length > 0 ? Path.GetFileName(value) : T("Sin elegir"), Foreground = Paleta.TextMuted, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(10, 0, 0, 0) };
+                var choose = new Button { Content = T("Elegir…"), Padding = new Thickness(12, 5) };
                 choose.Click += async (_, _) =>
                 {
                     var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -157,14 +157,14 @@ public sealed class ToolForm : Window
                 };
                 DockPanel.SetDock(choose, Avalonia.Controls.Dock.Left);
                 var none = new Button { Content = Icons.Make(Icons.Trash, 14), Background = Brushes.Transparent, Padding = new Thickness(8, 5), IsVisible = field.Keep };
-                ToolTip.SetTip(none, "Sin fichero");
-                none.Click += (_, _) => { name.Text = "Sin elegir"; Set(field.Key, ""); };
+                ToolTip.SetTip(none, T("Sin fichero"));
+                none.Click += (_, _) => { name.Text = T("Sin elegir"); Set(field.Key, ""); };
                 DockPanel.SetDock(none, Avalonia.Controls.Dock.Right);
                 return Labelled(new DockPanel { Children = { choose, none, name } });
             case FieldKind.Files: return Labelled(FileList(this, field.Label, field.Extensions, Values[field.Key].Split(['\n', '*'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), paths => Set(field.Key, string.Join('\n', paths))));
             case FieldKind.Table: return Table(field);
             default:
-                var box = new TextBox { Text = value, PlaceholderText = field.Hint ?? (field.Kind == FieldKind.Pages ? "Todas. O, por ejemplo: 1-3, 7, 10-" : null), FontSize = 13 };
+                var box = new TextBox { Text = value, PlaceholderText = field.Hint ?? (field.Kind == FieldKind.Pages ? T("Todas. O, por ejemplo: 1-3, 7, 10-") : null), FontSize = 13 };
                 if (field.Hint is { Length: > 40 }) ToolTip.SetTip(box, field.Hint);
                 if (field.Kind == FieldKind.Lines) (box.AcceptsReturn, box.MinHeight, box.MaxHeight) = (true, 64, 120);
                 if (field.Kind == FieldKind.Password) { box.PasswordChar = '●'; box.Classes.Add("revealPasswordButton"); }
@@ -200,7 +200,7 @@ public sealed class ToolForm : Window
                     if (focus && c == 0 && ReferenceEquals(row, data[^1])) Dispatcher.UIThread.Post(() => cell.Focus());
                 }
                 var remove = new Button { Content = Icons.Make(Icons.Trash, 13), Background = Brushes.Transparent, Padding = new Thickness(5), VerticalAlignment = VerticalAlignment.Center, IsEnabled = data.Count > 1 };
-                ToolTip.SetTip(remove, "Quitar esta fila");
+                ToolTip.SetTip(remove, T("Quitar esta fila"));
                 remove.Click += (_, _) => { data.Remove(row); Draw(false); Changed(); };
                 Avalonia.Controls.Grid.SetColumn(remove, field.Columns.Count);
                 line.Children.Add(remove);
@@ -209,7 +209,7 @@ public sealed class ToolForm : Window
         }
         string[] New() => [.. field.Columns.Select((_, n) => fresh.Length == field.Columns.Count - 1 && n > 0 ? fresh[n - 1] : "")];
         if (data.Count == 0) data.Add(New());
-        var add = new Button { Content = "Añadir otra fila", Padding = new Thickness(12, 5) };
+        var add = new Button { Content = T("Añadir otra fila"), Padding = new Thickness(12, 5) };
         add.Click += (_, _) => { data.Add(New()); Draw(true); };
         Draw(false);
         return new StackPanel { Spacing = 6, Children = { list, add } };
@@ -241,10 +241,10 @@ public sealed class ToolForm : Window
             list.SelectedIndex = to;
             Changed();
         }
-        var add = new Button { Content = "Añadir…", Padding = new Thickness(12, 5) };
+        var add = new Button { Content = T("Añadir…"), Padding = new Thickness(12, 5) };
         add.Click += async (_, _) =>
         {
-            var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = true, FileTypeFilter = [new FilePickerFileType("Ficheros que se pueden usar") { Patterns = [.. extensions.Select(e => "*." + e)] }] });
+            var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = true, FileTypeFilter = [new FilePickerFileType(T("Ficheros que se pueden usar")) { Patterns = [.. extensions.Select(e => "*." + e)] }] });
             foreach (var f in files) if (f.TryGetLocalPath() is { } path) paths.Add(path);
             Changed();
         };
@@ -255,7 +255,7 @@ public sealed class ToolForm : Window
                 if (extensions.Contains(Path.GetExtension(path).TrimStart('.').ToLowerInvariant())) paths.Add(path);
             Changed();
         });
-        var side = new StackPanel { Orientation = Orientation.Horizontal, Children = { Act(Icons.Up, "Subir", () => Shift(-1)), Act(Icons.Down, "Bajar", () => Shift(1)), Act(Icons.Trash, "Quitar", () => { if (list.SelectedIndex >= 0) { paths.RemoveAt(list.SelectedIndex); Changed(); } }), add } };
+        var side = new StackPanel { Orientation = Orientation.Horizontal, Children = { Act(Icons.Up, T("Subir"), () => Shift(-1)), Act(Icons.Down, T("Bajar"), () => Shift(1)), Act(Icons.Trash, T("Quitar"), () => { if (list.SelectedIndex >= 0) { paths.RemoveAt(list.SelectedIndex); Changed(); } }), add } };
         side.HorizontalAlignment = HorizontalAlignment.Right;
         return new StackPanel { Spacing = 6, Children = { list, side } };
     }
@@ -275,7 +275,7 @@ public sealed class ToolForm : Window
             Children =
             {
                 new Border { Background = Paleta.Workspace, Width = PreviewWidth, Height = _previewHeight, Child = new Border { Child = _image, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8) } },
-                new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, IsVisible = _count > 1 || _tool.Creates, Children = { Arrow(Icons.Prev, "Página anterior", -1), _pageText, Arrow(Icons.Next, "Página siguiente", +1) } }
+                new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, IsVisible = _count > 1 || _tool.Creates, Children = { Arrow(Icons.Prev, T("Página anterior"), -1), _pageText, Arrow(Icons.Next, T("Página siguiente"), +1) } }
             }
         };
     }
@@ -288,7 +288,7 @@ public sealed class ToolForm : Window
         if (_session is null && !_tool.Creates) return;
         Settled = false;
         int turn = ++_asked, page = _page, count = _count, made = 1;
-        _pageText.Text = $"Página {page + 1} de {count}";
+        _pageText.Text = T($"Página {page + 1} de {count}");
         byte[] source = _tool.Creates ? [] : _session!.Bytes;
         var values = new Dictionary<string, string>(Values);
         var known = _single;
@@ -323,7 +323,7 @@ public sealed class ToolForm : Window
             catch (Exception e) when (e is not OutOfMemoryException) { return ((PageBitmap?)null, one, e is OperationCanceledException ? null : why ?? Reason.Of(e)); }
         });
         if (turn != _asked || _closed.IsCancellationRequested) return;
-        if (_tool.Creates && bitmap is not null) { (_count, _page) = (made, page); _pageText.Text = $"Página {page + 1} de {made}"; }
+        if (_tool.Creates && bitmap is not null) { (_count, _page) = (made, page); _pageText.Text = T($"Página {page + 1} de {made}"); }
         if (single is not null) _single = (page, single);
         if (bitmap is not null)
         {

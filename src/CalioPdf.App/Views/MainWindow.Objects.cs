@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         try
         {
             if (session != _session) return false;
-            if (!ReferenceEquals(pages, session.PageIds) && !pages.SequenceEqual(session.PageIds)) { SetStatus("Las páginas han cambiado entretanto: repítelo.", Paleta.Bad); return false; }
+            if (!ReferenceEquals(pages, session.PageIds) && !pages.SequenceEqual(session.PageIds)) { SetStatus(T("Las páginas han cambiado entretanto: repítelo."), Paleta.Bad); return false; }
             if (!(fill ? session.CanFill : session.CanModify)) { SetStatus(LockedMessage, Paleta.Bad); return false; }
             byte[] source = session.Bytes;
             byte[] result = await Task.Run(() => change(source));
@@ -52,7 +52,7 @@ public sealed partial class MainWindow
         {
             foreach (PageView page in _pages) if (page.Ghost is not null || page.Preview is not null) { page.Ghost = null; page.Preview = null; page.Redraw(); }
             ShowPicked();
-            SetStatus($"No se pudo: {Reason.Of(e)}", Paleta.Bad);
+            SetStatus(T($"No se pudo: {Reason.Of(e)}"), Paleta.Bad);
             return false;
         }
         finally { _editGate.Release(); }
@@ -488,7 +488,7 @@ public sealed partial class MainWindow
                 page.Select(null);
                 EditableBlock block = drag.Block!;
                 double dx = to.Left - from.Left, dy = to.Bottom - from.Bottom;
-                await RunEditAsync(b => PageSurgeon.MoveText(b, block, dx, dy), "Texto movido.", new TextMove(block, dx, dy));
+                await RunEditAsync(b => PageSurgeon.MoveText(b, block, dx, dy), T("Texto movido."), new TextMove(block, dx, dy));
                 return;
             }
         }
@@ -502,7 +502,7 @@ public sealed partial class MainWindow
     private async Task ReshapeAsync(Picked picked, Drag drag)
     {
         PageView page = picked.Page;
-        string done = drag.Mode == DragMode.Move ? "Movido." : "Tamaño cambiado.";
+        string done = drag.Mode == DragMode.Move ? T("Movido.") : T("Tamaño cambiado.");
         if (picked.Field is { } field) { await MoveFieldAsync(field, page.ToUser(drag.To), done); return; }
         if (picked.Image is { } image)
         {
@@ -512,14 +512,14 @@ public sealed partial class MainWindow
             var (x0, y0) = fit.Map(b.Left + page.Geometry.CropLeft, b.Bottom + page.Geometry.CropBottom);
             var (x1, y1) = fit.Map(b.Right + page.Geometry.CropLeft, b.Top + page.Geometry.CropBottom);
             var target = new PdfContentBounds(x0 - page.Geometry.CropLeft, y0 - page.Geometry.CropBottom, x1 - page.Geometry.CropLeft, y1 - page.Geometry.CropBottom);
-            if (await RunEditAsync(bytes => PageSurgeon.Transform(bytes, image, target), (image.Kind == PageObjectKind.Path ? "Recuadro: " : "Imagen: ") + done.ToLowerInvariant())) await RepickImageAsync(page, image);
+            if (await RunEditAsync(bytes => PageSurgeon.Transform(bytes, image, target), (image.Kind == PageObjectKind.Path ? T("Recuadro: ") : T("Imagen: ")) + done.ToLowerInvariant())) await RepickImageAsync(page, image);
             return;
         }
         OverlayItem item = picked.Overlay!;
         if (item.Spec is { IsLine: true } line && drag.Mode == DragMode.Resize)
         {
             (Rect box, OverlaySpec spec) = LineBox(page, line, drag.Points[0], drag.Points[1]);
-            await PutOverlayAsync(page, box, spec, null, item, "Línea cambiada.");
+            await PutOverlayAsync(page, box, spec, null, item, T("Línea cambiada."));
             return;
         }
         Rect to2 = drag.To;
@@ -562,7 +562,7 @@ public sealed partial class MainWindow
     /// <summary>Prepara un objeto nuevo: el siguiente clic (o arrastre) en la página lo coloca.</summary>
     private async Task PlaceAsync(OverlayKind kind, OverlaySpec? spec = null, PdfImage? image = null, double aspect = 1)
     {
-        if (_session is null) { SetStatus("Abre antes un PDF."); return; }
+        if (_session is null) { SetStatus(T("Abre antes un PDF.")); return; }
         if (!_session.CanModify) { SetStatus(LockedMessage, Paleta.Bad); return; }
         if (!await CommitAllAsync()) return;
         StopZone();
@@ -579,17 +579,17 @@ public sealed partial class MainWindow
         _placingAspect = aspect;
         SetStatus(kind switch
         {
-            OverlayKind.Text => "Haz clic donde quieras escribir.",
-            OverlayKind.Highlight or OverlayKind.Underline or OverlayKind.StrikeOut or OverlayKind.Squiggly => "Arrastra sobre el texto que quieras marcar. Esc para terminar.",
-            OverlayKind.Ink => "Dibuja con el ratón. Esc para terminar.",
-            OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Perimeter or OverlayKind.Area => "Un clic en cada punto; doble clic para acabar. Retroceso quita el último.",
+            OverlayKind.Text => T("Haz clic donde quieras escribir."),
+            OverlayKind.Highlight or OverlayKind.Underline or OverlayKind.StrikeOut or OverlayKind.Squiggly => T("Arrastra sobre el texto que quieras marcar. Esc para terminar."),
+            OverlayKind.Ink => T("Dibuja con el ratón. Esc para terminar."),
+            OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Perimeter or OverlayKind.Area => T("Un clic en cada punto; doble clic para acabar. Retroceso quita el último."),
             OverlayKind.Angle => T("Tres clics: en un lado, en el vértice y en el otro lado. Retroceso quita el último."),
-            OverlayKind.Cloud => "Arrastra alrededor de lo que quieras rodear.",
-            OverlayKind.Callout => "Arrastra desde lo que quieras señalar hasta donde vaya el texto.",
-            OverlayKind.Distance => "Arrastra de un punto al otro. Con Mayúsculas sale recta.",
-            OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Line or OverlayKind.Arrow => "Arrastra en la página para dibujarlo. Con Mayúsculas sale recto o cuadrado.",
-            OverlayKind.Note or OverlayKind.Seal or OverlayKind.Attachment => "Haz clic donde quieras ponerlo.",
-            _ => "Haz clic donde quieras ponerlo. Con Mayúsculas pulsada, puedes poner varios."
+            OverlayKind.Cloud => T("Arrastra alrededor de lo que quieras rodear."),
+            OverlayKind.Callout => T("Arrastra desde lo que quieras señalar hasta donde vaya el texto."),
+            OverlayKind.Distance => T("Arrastra de un punto al otro. Con Mayúsculas sale recta."),
+            OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Line or OverlayKind.Arrow => T("Arrastra en la página para dibujarlo. Con Mayúsculas sale recto o cuadrado."),
+            OverlayKind.Note or OverlayKind.Seal or OverlayKind.Attachment => T("Haz clic donde quieras ponerlo."),
+            _ => T("Haz clic donde quieras ponerlo. Con Mayúsculas pulsada, puedes poner varios.")
         });
         UpdatePanel();
     }
@@ -693,7 +693,7 @@ public sealed partial class MainWindow
             case OverlayKind.Ink:
                 if (drag.Points.Count < 2) return;
                 (Rect inkBox, OverlaySpec ink) = InkBox(page, spec, drag.Points);
-                await PutOverlayAsync(page, inkBox, ink, null, null, "Dibujo añadido. Puedes seguir dibujando; Esc para terminar.", keepPlacing: true);
+                await PutOverlayAsync(page, inkBox, ink, null, null, T("Dibujo añadido. Puedes seguir dibujando; Esc para terminar."), keepPlacing: true);
                 return;
             case OverlayKind.Attachment:
                 await PutAttachmentAsync(page, a);
@@ -742,17 +742,17 @@ public sealed partial class MainWindow
         {
             _placingMany = true;
             page.Preview = null;
-            await PutOverlayAsync(page, rect, spec, image, null, $"{++_placedMany} puestos. Sigue con Mayúsculas pulsada para poner más; al soltarla, se acaba.", keepPlacing: true);
-            if (!_placingMany && _placing is null) SetStatus("Puestos.", Paleta.Good);
+            await PutOverlayAsync(page, rect, spec, image, null, T($"{++_placedMany} puestos. Sigue con Mayúsculas pulsada para poner más; al soltarla, se acaba."), keepPlacing: true);
+            if (!_placingMany && _placing is null) SetStatus(T("Puestos."), Paleta.Good);
             return;
         }
         StopPlacing();
         await PutOverlayAsync(page, rect, spec, image, null, kind switch
         {
-            OverlayKind.Signature => "Firma puesta. Muévela o cámbiala de tamaño: al guardar queda fija en la página.",
-            OverlayKind.Note or OverlayKind.Callout => "Escribe el texto en el panel de la derecha.",
-            OverlayKind.Distance => $"Distancia: {spec.Text}",
-            _ => "Añadido. Arrástralo para moverlo; Supr lo borra."
+            OverlayKind.Signature => T("Firma puesta. Muévela o cámbiala de tamaño: al guardar queda fija en la página."),
+            OverlayKind.Note or OverlayKind.Callout => T("Escribe el texto en el panel de la derecha."),
+            OverlayKind.Distance => T($"Distancia: {spec.Text}"),
+            _ => T("Añadido. Arrástralo para moverlo; Supr lo borra.")
         });
         if (kind is OverlayKind.Note or OverlayKind.Callout) FocusNote();
     }
@@ -799,7 +799,7 @@ public sealed partial class MainWindow
         if (!_placingMany) return;
         int count = _placedMany;
         StopPlacing();
-        SetStatus(count == 1 ? "Puesto." : $"{count} puestos.", Paleta.Good);
+        SetStatus(count == 1 ? T("Puesto.") : T($"{count} puestos."), Paleta.Good);
     }
 
     private static Rect Inside(PageView page, Rect r)
@@ -854,7 +854,7 @@ public sealed partial class MainWindow
         Canvas.SetTop(box, at.Y - 1);
         page.Children.Add(box);
         Dispatcher.UIThread.Post(() => { box.Focus(); box.CaretIndex = box.Text?.Length ?? 0; }, DispatcherPriority.Input);
-        SetStatus("Escribe el texto. Ctrl+Intro o un clic fuera lo aplica; Esc cancela.");
+        SetStatus(T("Escribe el texto. Ctrl+Intro o un clic fuera lo aplica; Esc cancela."));
         UpdateChrome();
         UpdatePanel();
     }
@@ -901,7 +901,7 @@ public sealed partial class MainWindow
         if (text.Trim().Length == 0)
         {
             if (t.Item is { } empty) await DeleteOverlayAsync(empty);
-            else SetStatus("Texto vacío: no se ha añadido nada.");
+            else SetStatus(T("Texto vacío: no se ha añadido nada."));
             return true;
         }
         if (t.Item?.Spec == spec) { ShowPicked(); return true; }
@@ -909,9 +909,9 @@ public sealed partial class MainWindow
         {
             var (w, h) = Overlays.Measure(spec, t.Width);
             double s = t.Page.Scale;
-            return await PutOverlayAsync(t.Page, Inside(t.Page, new Rect(t.At.X, t.At.Y, w * s, h * s)), spec, null, t.Item, t.Item is null ? "Texto añadido." : "Texto cambiado.");
+            return await PutOverlayAsync(t.Page, Inside(t.Page, new Rect(t.At.X, t.At.Y, w * s, h * s)), spec, null, t.Item, t.Item is null ? T("Texto añadido.") : T("Texto cambiado."));
         }
-        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { SetStatus($"No se pudo: {Reason.Of(e)}", Paleta.Bad); return false; }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { SetStatus(T($"No se pudo: {Reason.Of(e)}"), Paleta.Bad); return false; }
     }
 
     /// <summary>Aplica lo que esté a medio escribir, sea del PDF o nuevo.</summary>
@@ -928,7 +928,7 @@ public sealed partial class MainWindow
     private async Task DeleteOverlayAsync(OverlayItem item)
     {
         Pick(null);
-        await RunEditAsync(b => OverlayService.Delete(b, [item]), $"{item.Label}: borrado.");
+        await RunEditAsync(b => OverlayService.Delete(b, [item]), T($"{item.Label}: borrado."));
     }
 
     private async Task DeletePickedAsync()
@@ -937,14 +937,14 @@ public sealed partial class MainWindow
         if (picked.Field is { } field) { await RemoveFieldAsync(field); return; }
         if (picked.Overlay is { } overlay) { await DeleteOverlayAsync(overlay); return; }
         Pick(null);
-        await RunEditAsync(b => PageSurgeon.Delete(b, picked.Image!), picked.Image!.Kind == PageObjectKind.Path ? "Recuadro borrado." : "Imagen borrada.");
+        await RunEditAsync(b => PageSurgeon.Delete(b, picked.Image!), picked.Image!.Kind == PageObjectKind.Path ? T("Recuadro borrado.") : T("Imagen borrada."));
     }
 
     private async Task FixPickedAsync()
     {
         if (_picked?.Overlay is not { } item) return;
         Pick(null);
-        await RunEditAsync(b => OverlayService.Flatten(b, [item]), $"{item.Label}: fijado a la página. Ya no se puede mover (Deshacer lo recupera).");
+        await RunEditAsync(b => OverlayService.Flatten(b, [item]), T($"{item.Label}: fijado a la página. Ya no se puede mover (Deshacer lo recupera)."));
     }
 
     private OverlayItem? _copied;
@@ -953,7 +953,7 @@ public sealed partial class MainWindow
     {
         if (_picked?.Overlay is not { } item) return;
         _copied = item;
-        SetStatus($"{item.Label}: copiado. Ctrl+V lo pega.");
+        SetStatus(T($"{item.Label}: copiado. Ctrl+V lo pega."));
     }
 
     private async Task PasteAsync()
@@ -961,10 +961,10 @@ public sealed partial class MainWindow
         if (_copied is not { } copied || _session is null) return;
         // El original pudo rehacerse o borrarse desde que se copió.
         OverlayItem? source = _items.FirstOrDefault(i => i.ObjectNumber == copied.ObjectNumber && i.PageIndex == copied.PageIndex);
-        if (source is null) { SetStatus("El objeto copiado ya no está en el documento."); return; }
+        if (source is null) { SetStatus(T("El objeto copiado ya no está en el documento.")); return; }
         int page = CurrentPage();
         double shift = page == source.PageIndex ? 12 : 0;
-        if (await RunEditAsync(b => OverlayService.Duplicate(b, source, page, shift, -shift), $"{source.Label}: pegado."))
+        if (await RunEditAsync(b => OverlayService.Duplicate(b, source, page, shift, -shift), T($"{source.Label}: pegado.")))
             Pick(_pages[page], _items.Where(i => i.PageIndex == page).MaxBy(i => i.Index));
     }
 
@@ -1105,41 +1105,41 @@ public sealed partial class MainWindow
         var menu = new ContextMenu();
         if (!onlyPage && InGroup(page, point))
         {
-            if (GroupText().Length > 0) menu.Items.Add(Item("Copiar el texto", "Ctrl+C", () => _ = CopyToClipboardAsync(GroupText())));
+            if (GroupText().Length > 0) menu.Items.Add(Item(T("Copiar el texto"), "Ctrl+C", () => _ = CopyToClipboardAsync(GroupText())));
             if (_group.All(p => p.Overlay is not null))
             {
-                menu.Items.Add(Item("Traer al frente", "", () => _ = ReorderAsync(true)));
-                menu.Items.Add(Item("Enviar atrás", "", () => _ = ReorderAsync(false)));
+                menu.Items.Add(Item(T("Traer al frente"), "", () => _ = ReorderAsync(true)));
+                menu.Items.Add(Item(T("Enviar atrás"), "", () => _ = ReorderAsync(false)));
             }
-            if (_dress is not null && _group.Any(p => p.Overlay?.Spec is not null)) menu.Items.Add(Item("Pegar el formato", "Ctrl+Shift+V", () => _ = PasteFormatAsync()));
+            if (_dress is not null && _group.Any(p => p.Overlay?.Spec is not null)) menu.Items.Add(Item(T("Pegar el formato"), "Ctrl+Shift+V", () => _ = PasteFormatAsync()));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item(_group.Count == 1 ? "Eliminar" : $"Eliminar los {_group.Count}", "Delete", () => _ = DeleteGroupAsync()));
+            menu.Items.Add(Item(_group.Count == 1 ? T("Eliminar") : T($"Eliminar los {_group.Count}"), "Delete", () => _ = DeleteGroupAsync()));
         }
         else if (overlay is not null)
         {
             Pick(page, overlay);
-            if (overlay.Spec is { Kind: OverlayKind.Text }) menu.Items.Add(Item("Editar el texto", "", () => EditOverlayText(page, overlay)));
-            menu.Items.Add(Item("Copiar", "Ctrl+C", CopyPicked));
-            if (overlay.Spec is { Kind: OverlayKind.Image or OverlayKind.Signature }) menu.Items.Add(MenuGroup("Girar y recortar", [.. TurnItems()]));
+            if (overlay.Spec is { Kind: OverlayKind.Text }) menu.Items.Add(Item(T("Editar el texto"), "", () => EditOverlayText(page, overlay)));
+            menu.Items.Add(Item(T("Copiar"), "Ctrl+C", CopyPicked));
+            if (overlay.Spec is { Kind: OverlayKind.Image or OverlayKind.Signature }) menu.Items.Add(MenuGroup(T("Girar y recortar"), [.. TurnItems()]));
             else if (overlay.Spec is not null)
             {
-                menu.Items.Add(Item("Copiar el formato", "Ctrl+Shift+C", CopyFormat));
-                if (_dress is not null) menu.Items.Add(Item("Pegar el formato", "Ctrl+Shift+V", () => _ = PasteFormatAsync()));
+                menu.Items.Add(Item(T("Copiar el formato"), "Ctrl+Shift+C", CopyFormat));
+                if (_dress is not null) menu.Items.Add(Item(T("Pegar el formato"), "Ctrl+Shift+V", () => _ = PasteFormatAsync()));
             }
             if (_items.Count(i => i.PageIndex == page.PageIndex) > 1)
             {
-                menu.Items.Add(Item("Traer al frente", "", () => _ = ReorderAsync(true)));
-                menu.Items.Add(Item("Enviar atrás", "", () => _ = ReorderAsync(false)));
+                menu.Items.Add(Item(T("Traer al frente"), "", () => _ = ReorderAsync(true)));
+                menu.Items.Add(Item(T("Enviar atrás"), "", () => _ = ReorderAsync(false)));
             }
-            menu.Items.Add(Item("Fijar a la página", "", () => _ = FixPickedAsync()));
+            menu.Items.Add(Item(T("Fijar a la página"), "", () => _ = FixPickedAsync()));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item("Eliminar", "Delete", () => _ = DeletePickedAsync()));
+            menu.Items.Add(Item(T("Eliminar"), "Delete", () => _ = DeletePickedAsync()));
         }
         else if (!onlyPage && _tool == Tool.Select && LinkAt(page, point) is { } link)
         {
-            menu.Items.Add(Item(link.Uri is null ? LinkText(link) : "Abrir el enlace", "", () => _ = FollowAsync(link)));
-            if (link.Uri is { } address) menu.Items.Add(Item("Copiar la dirección", "", () => _ = CopyToClipboardAsync(address)));
-            if (_session is { CanModify: true }) menu.Items.Add(Item("Quitar el enlace", "", () => _ = RemoveLinkAsync(link)));
+            menu.Items.Add(Item(link.Uri is null ? LinkText(link) : T("Abrir el enlace"), "", () => _ = FollowAsync(link)));
+            if (link.Uri is { } address) menu.Items.Add(Item(T("Copiar la dirección"), "", () => _ = CopyToClipboardAsync(address)));
+            if (_session is { CanModify: true }) menu.Items.Add(Item(T("Quitar el enlace"), "", () => _ = RemoveLinkAsync(link)));
         }
         else if (image is not null)
         {
@@ -1148,40 +1148,40 @@ public sealed partial class MainWindow
         }
         else if (_tool == Tool.EditText && page.HitTest(point) is { } block)
         {
-            menu.Items.Add(Item("Editar este texto", "", () => _ = OpenEditorAfterCommitAsync(page, block)));
-            menu.Items.Add(Item("Copiar el texto", "", () => _ = CopyToClipboardAsync(block.Text)));
+            menu.Items.Add(Item(T("Editar este texto"), "", () => _ = OpenEditorAfterCommitAsync(page, block)));
+            menu.Items.Add(Item(T("Copiar el texto"), "", () => _ = CopyToClipboardAsync(block.Text)));
             if (_session!.HistoryOf(block) is { } history)
-                menu.Items.Add(IconItem(Icons.Restore, "Restaurar como estaba", async () => { if (await CommitAllAsync()) await RestoreAsync(history); }));
+                menu.Items.Add(IconItem(Icons.Restore, T("Restaurar como estaba"), async () => { if (await CommitAllAsync()) await RestoreAsync(history); }));
             foreach (EditableBlock under in page.Under(point, block))
-                menu.Items.Add(Item($"Elegir el de debajo: «{Short(under.Text)}»", "", () => { page.Preferred = page.Hover = under; page.Redraw(); SetStatus($"Elegido «{Short(under.Text)}»: arrástralo para moverlo o haz clic para editarlo."); }));
+                menu.Items.Add(Item(T($"Elegir el de debajo: «{Short(under.Text)}»"), "", () => { page.Preferred = page.Hover = under; page.Redraw(); SetStatus(T($"Elegido «{Short(under.Text)}»: arrástralo para moverlo o haz clic para editarlo.")); }));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item("Eliminar", "", () => _ = DeleteBlockAsync(page, block)));
+            menu.Items.Add(Item(T("Eliminar"), "", () => _ = DeleteBlockAsync(page, block)));
         }
         else
         {
             if (HasTextSelection)
             {
-                menu.Items.Add(Item("Copiar", "Ctrl+C", () => _ = CopySelectionAsync()));
+                menu.Items.Add(Item(T("Copiar"), "Ctrl+C", () => _ = CopySelectionAsync()));
                 menu.Items.Add(new Separator());
-                menu.Items.Add(IconItem(Icons.Highlight, "Resaltar", () => _ = PlaceAsync(OverlayKind.Highlight)));
-                menu.Items.Add(IconItem(Icons.Underline, "Subrayar", () => _ = PlaceAsync(OverlayKind.Underline)));
-                menu.Items.Add(IconItem(Icons.Strike, "Tachar", () => _ = PlaceAsync(OverlayKind.StrikeOut)));
+                menu.Items.Add(IconItem(Icons.Highlight, T("Resaltar"), () => _ = PlaceAsync(OverlayKind.Highlight)));
+                menu.Items.Add(IconItem(Icons.Underline, T("Subrayar"), () => _ = PlaceAsync(OverlayKind.Underline)));
+                menu.Items.Add(IconItem(Icons.Strike, T("Tachar", "texto"), () => _ = PlaceAsync(OverlayKind.StrikeOut)));
                 menu.Items.Add(new Separator());
-                menu.Items.Add(Item("Seleccionar todo el texto de la página", "Ctrl+A", () => _ = SelectPageTextAsync(page)));
+                menu.Items.Add(Item(T("Seleccionar todo el texto de la página"), "Ctrl+A", () => _ = SelectPageTextAsync(page)));
                 Open(menu, page);
                 return;
             }
             var here = new List<Control>();
             if (_session?.CanModify == true)
             {
-                if (_copied is not null) here.Add(Item("Pegar", "Ctrl+V", () => _ = PasteAsync()));
-                here.Add(IconItem(Icons.Text, "Añadir texto aquí", async () =>
+                if (_copied is not null) here.Add(Item(T("Pegar"), "Ctrl+V", () => _ = PasteAsync()));
+                here.Add(IconItem(Icons.Text, T("Añadir texto aquí"), async () =>
                 {
                     if (!await CommitAllAsync()) return;
                     OverlaySpec spec = _prefs.Default(OverlayKind.Text);
                     StartOverlayText(page, point, null, spec, null);
                 }));
-                here.Add(IconItem(Icons.Note, "Añadir comentario aquí", async () =>
+                here.Add(IconItem(Icons.Note, T("Añadir comentario aquí"), async () =>
                 {
                     await PlaceAsync(OverlayKind.Note);
                     var drag = new Drag { Page = page, Mode = DragMode.Create, Start = point };
@@ -1190,14 +1190,14 @@ public sealed partial class MainWindow
                 }));
                 here.Add(new Separator());
                 if (_tool == Tool.EditText && page.Paths.LastOrDefault(page.IsBackdrop) is { } backdrop)
-                    here.Add(Item("Elegir el fondo de la página", "", () => Pick(page, null, backdrop)));
+                    here.Add(Item(T("Elegir el fondo de la página"), "", () => Pick(page, null, backdrop)));
             }
             OpenMenu(page, null, () => page.PageIndex, here, () => VisiblePart(page));
             return;
         }
         // Encima de un texto, una imagen o un objeto, lo de la página entera va en un submenú.
         menu.Items.Add(new Separator());
-        menu.Items.Add(MenuGroup("Página", [.. PageItems(() => page.PageIndex, _session, null, () => VisiblePart(page))]));
+        menu.Items.Add(MenuGroup(T("Página"), [.. PageItems(() => page.PageIndex, _session, null, () => VisiblePart(page))]));
         Open(menu, page);
     }
 
@@ -1212,15 +1212,15 @@ public sealed partial class MainWindow
         {
             panel.Children.Add(PickFont(spec.Family, null, spec.Text, f => Set(spec with { Family = f })));
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            row.Children.Add(FormatControls.Toggle(FormatControls.Letter("N", bold: true), "Negrita", spec.Bold, v => Set(spec with { Bold = v })));
-            row.Children.Add(FormatControls.Toggle(FormatControls.Letter("K", italic: true), "Cursiva", spec.Italic, v => Set(spec with { Italic = v })));
+            row.Children.Add(FormatControls.Toggle(FormatControls.Letter("N", bold: true), T("Negrita"), spec.Bold, v => Set(spec with { Bold = v })));
+            row.Children.Add(FormatControls.Toggle(FormatControls.Letter("K", italic: true), T("Cursiva"), spec.Italic, v => Set(spec with { Italic = v })));
             if (spec.Kind is OverlayKind.Text or OverlayKind.Callout)
             {
-                row.Children.Add(FormatControls.Toggle(FormatControls.Letter("S", decoration: TextDecorations.Underline), "Subrayado", spec.Underlined, v => Set(spec with { Underlined = v })));
-                panel.Children.Add(FormatControls.Row("Tamaño", FormatControls.Number(spec.Size, 4, 300, 1, "0.#", "En puntos", v => Set(spec with { Size = v }))));
+                row.Children.Add(FormatControls.Toggle(FormatControls.Letter("S", decoration: TextDecorations.Underline), T("Subrayado"), spec.Underlined, v => Set(spec with { Underlined = v })));
+                panel.Children.Add(FormatControls.Row(T("Tamaño"), FormatControls.Number(spec.Size, 4, 300, 1, "0.#", T("En puntos"), v => Set(spec with { Size = v }))));
                 var align = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
                 var buttons = new List<Avalonia.Controls.Primitives.ToggleButton>();
-                foreach (var (value, icon, tip) in new[] { (TextAlign.Left, Icons.AlignLeft, "A la izquierda"), (TextAlign.Center, Icons.AlignCenter, "Centrado"), (TextAlign.Right, Icons.AlignRight, "A la derecha") })
+                foreach (var (value, icon, tip) in new[] { (TextAlign.Left, Icons.AlignLeft, T("A la izquierda")), (TextAlign.Center, Icons.AlignCenter, T("Centrado")), (TextAlign.Right, Icons.AlignRight, T("A la derecha")) })
                 {
                     var button = FormatControls.Toggle(Icons.Make(icon, 16), tip, spec.Align == value, _ => { });
                     button.Click += (_, _) => { foreach (var b in buttons) b.IsChecked = ReferenceEquals(b, button); Set(spec with { Align = value }); };
@@ -1233,13 +1233,13 @@ public sealed partial class MainWindow
             else panel.Children.Add(row);
         }
         if (spec.Kind is not (OverlayKind.Image or OverlayKind.Seal))
-            panel.Children.Add(FormatControls.Row("Color", FormatControls.ColorButton(spec.Color, false, "Color", c => Set(spec with { Color = c ?? spec.Color }))));
+            panel.Children.Add(FormatControls.Row(T("Color"), FormatControls.ColorButton(spec.Color, false, T("Color"), c => Set(spec with { Color = c ?? spec.Color }))));
         if (spec.Kind is OverlayKind.Text or OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Polygon or OverlayKind.Cloud or OverlayKind.Callout or OverlayKind.Area)
-            panel.Children.Add(FormatControls.Row("Fondo", FormatControls.ColorButton(spec.Fill, true, "Color de fondo", c => Set(spec with { Fill = c }))));
+            panel.Children.Add(FormatControls.Row(T("Fondo"), FormatControls.ColorButton(spec.Fill, true, T("Color de fondo"), c => Set(spec with { Fill = c }))));
         if (spec.Kind is OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Ink or OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud or OverlayKind.Callout || spec.IsMeasure)
-            panel.Children.Add(FormatControls.Row("Grosor", FormatControls.Number(spec.Stroke, 0.25, 40, 0.5, "0.##", "En puntos", v => Set(spec with { Stroke = v }))));
+            panel.Children.Add(FormatControls.Row(T("Grosor"), FormatControls.Number(spec.Stroke, 0.25, 40, 0.5, "0.##", T("En puntos"), v => Set(spec with { Stroke = v }))));
         if (spec.Kind is not (OverlayKind.Note or OverlayKind.Image or OverlayKind.Signature))
-            panel.Children.Add(FormatControls.Row("Opacidad (%)", FormatControls.Number(Math.Round(spec.Opacity * 100), 5, 100, 5, "0", "100 % tapa lo de debajo", v => Set(spec with { Opacity = v / 100 }))));
+            panel.Children.Add(FormatControls.Row(T("Opacidad (%)"), FormatControls.Number(Math.Round(spec.Opacity * 100), 5, 100, 5, "0", T("100 % tapa lo de debajo"), v => Set(spec with { Opacity = v / 100 }))));
     }
 
     private TextBox? _noteBox;
@@ -1252,8 +1252,8 @@ public sealed partial class MainWindow
         if (picked.Image is { Kind: PageObjectKind.Path } path) BuildPathPanel(panel, path);
         else if (picked.Image is not null)
         {
-            panel.Children.Add(Heading("Imagen de la página"));
-            panel.Children.Add(Muted("Arrástrala para moverla o usa los tiradores para cambiar su tamaño. Con Mayúsculas se deforma."));
+            panel.Children.Add(Heading(T("Imagen de la página")));
+            panel.Children.Add(Muted(T("Arrástrala para moverla o usa los tiradores para cambiar su tamaño. Con Mayúsculas se deforma.")));
             panel.Children.Add(TurnRow());
         }
         else if (picked.Overlay is { } item)
@@ -1263,35 +1263,35 @@ public sealed partial class MainWindow
             {
                 if (spec.Kind == OverlayKind.Text)
                 {
-                    var edit = WideButton(Icons.EditText, "Editar el texto", () => EditOverlayText(picked.Page, item));
+                    var edit = WideButton(Icons.EditText, T("Editar el texto"), () => EditOverlayText(picked.Page, item));
                     panel.Children.Add(edit);
                 }
                 if (spec.Kind is OverlayKind.Note or OverlayKind.Callout || spec.IsMarkup) AddNoteBox(panel, picked, item, spec);
                 if (spec.IsMeasure) panel.Children.Add(new Label { Text = spec.Text, FontSize = 20, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain });
-                if (spec.Kind == OverlayKind.Distance) panel.Children.Add(WideButton(Icons.Ruler, "Ajustar la escala con esta distancia…", () => _ = AskScaleAsync(item, picked.Page)));
-                if (item.Foreign) panel.Children.Add(Muted("Lo añadió otro programa: si cambias algo, se vuelve a dibujar con el estilo de este."));
+                if (spec.Kind == OverlayKind.Distance) panel.Children.Add(WideButton(Icons.Ruler, T("Ajustar la escala con esta distancia…"), () => _ = AskScaleAsync(item, picked.Page)));
+                if (item.Foreign) panel.Children.Add(Muted(T("Lo añadió otro programa: si cambias algo, se vuelve a dibujar con el estilo de este.")));
                 if (!spec.Stretches) OverlayControls(panel, spec, next => _ = RestyleAsync(picked.Page, item, next));
                 if (spec.Kind is OverlayKind.Image or OverlayKind.Signature) panel.Children.Add(TurnRow());
                 if (spec.Kind == OverlayKind.Signature)
-                    panel.Children.Add(Muted("Al guardar, la firma queda fija en la página: nadie podrá moverla ni quitarla con un clic. Para que además acredite quién firma, usa «Firmar con certificado»."));
+                    panel.Children.Add(Muted(T("Al guardar, la firma queda fija en la página: nadie podrá moverla ni quitarla con un clic. Para que además acredite quién firma, usa «Firmar con certificado».")));
             }
             else
             {
                 if (item.Contents.Length > 0) panel.Children.Add(new Label { Text = item.Contents, TextWrapping = TextWrapping.Wrap, Foreground = Paleta.TextMain });
-                panel.Children.Add(Muted("Lo añadió otro programa: se puede mover, fijar o borrar, pero no cambiar su aspecto."));
+                panel.Children.Add(Muted(T("Lo añadió otro programa: se puede mover, fijar o borrar, pero no cambiar su aspecto.")));
             }
-            if (item.Subtype == "FileAttachment") panel.Children.Add(WideButton(Icons.Download, "Guardar el fichero…", () => _ = SaveAttachedAsync(item)));
+            if (item.Subtype == "FileAttachment") panel.Children.Add(WideButton(Icons.Download, T("Guardar el fichero…"), () => _ = SaveAttachedAsync(item)));
             if (item.Author.Length > 0 || item.Modified is not null)
-                panel.Children.Add(Muted(string.Join(" · ", new[] { item.Author, item.Modified?.ToString("dd/MM/yyyy HH:mm") ?? "" }.Where(x => x.Length > 0))));
+                panel.Children.Add(Muted(string.Join(" · ", new[] { item.Author, item.Modified is { } at ? DayAndTime(at) : "" }.Where(x => x.Length > 0))));
             if (IsComment(item)) AddReplies(panel, picked, item);
-            panel.Children.Add(WideButton(Icons.Pin, "Fijar a la página", () => _ = FixPickedAsync()));
+            panel.Children.Add(WideButton(Icons.Pin, T("Fijar a la página"), () => _ = FixPickedAsync()));
         }
-        panel.Children.Add(WideButton(Icons.Trash, "Eliminar", () => _ = DeletePickedAsync()));
+        panel.Children.Add(WideButton(Icons.Trash, T("Eliminar"), () => _ = DeletePickedAsync()));
     }
 
     private void AddNoteBox(StackPanel panel, Picked picked, OverlayItem item, OverlaySpec spec)
     {
-        var box = new TextBox { Text = spec.Text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 90, MaxHeight = 260, PlaceholderText = "Escribe un comentario" };
+        var box = new TextBox { Text = spec.Text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 90, MaxHeight = 260, PlaceholderText = T("Escribe un comentario") };
         _noteBox = box;
         // Se guarda al salir del cuadro.
         box.LostFocus += (_, _) => { if ((box.Text ?? "") != spec.Text) _ = RestyleAsync(picked.Page, item, spec with { Text = box.Text ?? "" }); };
@@ -1300,7 +1300,7 @@ public sealed partial class MainWindow
 
     private async Task RestyleAsync(PageView page, OverlayItem item, OverlaySpec next)
     {
-        if (Restyled(page, item, next) is { } r) await PutOverlayAsync(page, r.Box, r.Spec, null, r.Item, "Cambiado.");
+        if (Restyled(page, item, next) is { } r) await PutOverlayAsync(page, r.Box, r.Spec, null, r.Item, T("Cambiado."));
     }
 
     /// <summary>Cómo queda un añadido con otro aspecto: su recuadro puede crecer o menguar.</summary>

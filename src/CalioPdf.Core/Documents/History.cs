@@ -116,7 +116,7 @@ public sealed record OtherChange(Func<byte[], byte[]> Run) : DocumentChange
 public abstract record TextChange(EditableBlock Block) : DocumentChange
 {
     internal override byte[] Repeat(byte[] bytes) => Repeat(bytes, TextEditService.FindAgain(bytes, Block)
-        ?? throw new NotSupportedException("otro cambio posterior depende de este texto."));
+        ?? throw new NotSupportedException(T("otro cambio posterior depende de este texto.")));
     protected abstract byte[] Repeat(byte[] bytes, EditableBlock block);
     /// <summary>El mismo cambio, sin cambiar la fuente.</summary>
     internal abstract TextChange WithoutFont();
@@ -183,7 +183,7 @@ public sealed record GroupMove(int PageIndex, IReadOnlyList<Moved> Pieces, Func<
         IReadOnlyList<EditableBlock> blocks = TextEditService.GetBlocks(TextEditService.OpenDocument(bytes), PageIndex);
         return (this with { Pieces = [.. Pieces.Select(p => p.Text is not { } old ? p : TextEditService.FindAgain(blocks, old) is { } now
             ? new Moved(now, null, Affine.Fit(p.From, p.To) is var f && f.Map(now.Bounds.Left, now.Bounds.Bottom) is var a && f.Map(now.Bounds.Right, now.Bounds.Top) is var b ? new(a.X, a.Y, b.X, b.Y) : p.To)
-            : throw new NotSupportedException("otro cambio posterior depende de este texto."))] }).Run(bytes);
+            : throw new NotSupportedException(T("otro cambio posterior depende de este texto.")))] }).Run(bytes);
     }
 
     /// <summary>Dónde quedan las líneas de un texto del grupo.</summary>
@@ -283,7 +283,7 @@ public sealed record TextHistory
         Check(state);
         if (then is null) return state;
         EditableBlock block = TextEditService.FindAgain(state.Bytes, Current)
-            ?? throw new NotSupportedException("no se encuentra el texto con su letra de antes.");
+            ?? throw new NotSupportedException(T("no se encuentra el texto con su letra de antes."));
         TextEdit last = then with { Block = block, Format = then.Format with { Family = null, DocumentFonts = null, OriginalFont = false } };
         byte[] start = state.Bytes, edited = last.Repeat(start);
         return ReferenceEquals(edited, start) ? state : Next(state, last, edited, state.PageIds);
@@ -304,6 +304,6 @@ public sealed record TextHistory
         using PdfiumDocument now = PdfiumDocument.Open(Version.Bytes), then = PdfiumDocument.Open(restored.Bytes);
         if (now.PageCount == then.PageCount
             && PageCheck.Compare(now, then, Current.PageIndex, [.. Zones.Select(z => new PdfContentBounds(z.Left - 6, z.Bottom - 6, z.Right + 6, z.Top + 6))]).OutsideRatio <= 0.0004) return;
-        throw new NotSupportedException("cambiaría también otra parte de la página, así que se deja como está.");
+        throw new NotSupportedException(T("cambiaría también otra parte de la página, así que se deja como está."));
     }
 }

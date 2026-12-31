@@ -72,7 +72,7 @@ public sealed record GridCell(IReadOnlyList<Block> Blocks)
 public sealed record Picture(PdfImage Image, double Width, double Height) : Block
 {
     public TextAlign Align { get; init; }
-    public string Alt { get; init; } = "Imagen";
+    public string Alt { get; init; } = T("Imagen");
 }
 
 /// <summary>Un dibujo propio (un código QR, una barra de color): se pinta en una caja con el origen abajo a la izquierda.</summary>
@@ -101,7 +101,7 @@ public sealed record Sheet
     public string Color { get; init; } = "#1A1A1A";
     public string? Title { get; init; }
     public string? Author { get; init; }
-    public string Language { get; init; } = "es-ES";
+    public string Language { get; init; } = Texts.DocumentLanguage;
     /// <summary>Encabezado y pie de cada página: (página, total) → bloques.</summary>
     public Func<int, int, IReadOnlyList<Block>>? Head { get; init; }
     public Func<int, int, IReadOnlyList<Block>>? Foot { get; init; }

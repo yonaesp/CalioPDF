@@ -12,87 +12,87 @@ namespace CalioPdf.Core.Tools;
 /// <summary>Marca de agua, fondo, encabezado y pie, y numeración.</summary>
 public static class MarkTools
 {
-    private const string Group = "Marcas y numeración";
+    private static string Group => T("Marcas y numeración");
     private const double Mm = 72 / 25.4;
-    private static readonly ToolField PagesField = new("páginas", "Páginas", FieldKind.Pages) { Hint = "Todas. O, por ejemplo: 1-3, 7, 10-" };
+    private static readonly ToolField PagesField = new("páginas", T("Páginas"), FieldKind.Pages) { Hint = T("Todas. O, por ejemplo: 1-3, 7, 10-") };
     private static readonly (string, string)[] Fonts = [("Arial", "Arial"), ("Times New Roman", "Times New Roman"), ("Calibri", "Calibri"), ("Courier New", "Courier New")];
     private static readonly (string, string)[] Places =
-        [("ai", "Arriba a la izquierda"), ("ac", "Arriba en el centro"), ("ad", "Arriba a la derecha"), ("bi", "Abajo a la izquierda"), ("bc", "Abajo en el centro"), ("bd", "Abajo a la derecha")];
+        [("ai", T("Arriba a la izquierda")), ("ac", T("Arriba en el centro")), ("ad", T("Arriba a la derecha")), ("bi", T("Abajo a la izquierda")), ("bc", T("Abajo en el centro")), ("bd", T("Abajo a la derecha"))];
 
     private static ToolField[] Style(string size) =>
     [
-        new("letra", "Letra", FieldKind.Choice, "Arial") { Choices = Fonts }, new("tamaño", "Tamaño", FieldKind.Number, size) { Min = 4, Max = 72 },
-        new("color", "Color", FieldKind.Color, "#404040"), new("margen", "Margen (mm)", FieldKind.Number, "10") { Min = 0, Max = 100 }, PagesField
+        new("letra", T("Letra"), FieldKind.Choice, "Arial") { Choices = Fonts }, new("tamaño", T("Tamaño"), FieldKind.Number, size) { Min = 4, Max = 72 },
+        new("color", T("Color"), FieldKind.Color, "#404040"), new("margen", T("Margen (mm)"), FieldKind.Number, "10") { Min = 0, Max = 100 }, PagesField
     ];
 
     public static IEnumerable<DocumentTool> All() =>
     [
-        new("marca-de-agua", Group, "Marca de agua", "Watermark", "Un texto o una imagen en todas las páginas", Watermark)
+        new("marca-de-agua", Group, T("Marca de agua"), "Watermark", T("Un texto o una imagen en todas las páginas"), Watermark)
         {
-            Words = "sello borrador confidencial copia logotipo", Preview = true, Accept = "Poner",
+            Words = T("sello borrador confidencial copia logotipo"), Preview = true, Accept = T("Poner"),
             Fields =
             [
-                new("tipo", "Qué se pone", FieldKind.Choice, "texto") { Choices = [("texto", "Un texto"), ("imagen", "Una imagen")] },
-                new("texto", "Texto", FieldKind.Lines, "BORRADOR") { When = "tipo=texto" },
-                new("imagen", "Imagen", FieldKind.File) { When = "tipo=imagen", Extensions = ["png", "jpg", "jpeg", "webp", "bmp", "gif"] },
-                new("ancho", "Ancho, en % de la página", FieldKind.Number, "70") { Min = 5, Max = 100, Step = 5 },
-                new("ángulo", "Giro (grados)", FieldKind.Number, "45") { Min = -180, Max = 180, Step = 15 },
-                new("opacidad", "Opacidad (%)", FieldKind.Number, "20") { Min = 2, Max = 100, Step = 5 },
-                new("color", "Color", FieldKind.Color, "#808080") { When = "tipo=texto" },
-                new("letra", "Letra", FieldKind.Choice, "Arial") { Choices = Fonts, When = "tipo=texto" },
-                new("repetir", "Repetida por toda la página", FieldKind.Check, "no"), new("detrás", "Detrás del texto", FieldKind.Check, "no"), PagesField
+                new("tipo", T("Qué se pone"), FieldKind.Choice, "texto") { Choices = [("texto", T("Un texto")), ("imagen", T("Una imagen"))] },
+                new("texto", T("Texto"), FieldKind.Lines, "BORRADOR") { When = "tipo=texto" },
+                new("imagen", T("Imagen"), FieldKind.File) { When = "tipo=imagen", Extensions = ["png", "jpg", "jpeg", "webp", "bmp", "gif"] },
+                new("ancho", T("Ancho, en % de la página"), FieldKind.Number, "70") { Min = 5, Max = 100, Step = 5 },
+                new("ángulo", T("Giro (grados)"), FieldKind.Number, "45") { Min = -180, Max = 180, Step = 15 },
+                new("opacidad", T("Opacidad (%)"), FieldKind.Number, "20") { Min = 2, Max = 100, Step = 5 },
+                new("color", T("Color"), FieldKind.Color, "#808080") { When = "tipo=texto" },
+                new("letra", T("Letra"), FieldKind.Choice, "Arial") { Choices = Fonts, When = "tipo=texto" },
+                new("repetir", T("Repetida por toda la página"), FieldKind.Check, "no"), new("detrás", T("Detrás del texto"), FieldKind.Check, "no"), PagesField
             ]
         },
-        new("encabezado", Group, "Encabezado y pie", "HeaderFooter", "Texto arriba y abajo de cada página", HeaderFooter)
+        new("encabezado", Group, T("Encabezado y pie"), "HeaderFooter", T("Texto arriba y abajo de cada página"), HeaderFooter)
         {
-            Words = "cabecera pie de página fecha título", Preview = true, Accept = "Poner",
+            Words = T("cabecera pie de página fecha título"), Preview = true, Accept = T("Poner"),
             Fields =
             [
-                new("ai", "Arriba, izquierda", FieldKind.Text) { Hint = "Vale {página}, {total}, {fecha} y {archivo}" }, new("ac", "Arriba, centro", FieldKind.Text), new("ad", "Arriba, derecha", FieldKind.Text),
-                new("bi", "Abajo, izquierda", FieldKind.Text), new("bc", "Abajo, centro", FieldKind.Text), new("bd", "Abajo, derecha", FieldKind.Text), .. Style("9")
+                new("ai", T("Arriba, izquierda"), FieldKind.Text) { Hint = T("Vale {página}, {total}, {fecha} y {archivo}") }, new("ac", T("Arriba, centro"), FieldKind.Text), new("ad", T("Arriba, derecha"), FieldKind.Text),
+                new("bi", T("Abajo, izquierda"), FieldKind.Text), new("bc", T("Abajo, centro"), FieldKind.Text), new("bd", T("Abajo, derecha"), FieldKind.Text), .. Style("9")
             ]
         },
-        new("números", Group, "Números de página", "PageNumbers", "Numera las páginas", i => Numbers(i, "números"))
+        new("números", Group, T("Números de página"), "PageNumbers", T("Numera las páginas"), i => Numbers(i, "números"))
         {
-            Words = "paginar numeración foliar", Preview = true, Accept = "Numerar",
+            Words = T("paginar numeración foliar"), Preview = true, Accept = T("Numerar"),
             Fields =
             [
-                new("formato", "Formato", FieldKind.Choice, "{página}") { Choices = [("{página}", "1"), ("{página} / {total}", "1 / 20"), ("Página {página}", "Página 1"), ("Página {página} de {total}", "Página 1 de 20"), ("- {página} -", "- 1 -")] },
-                new("sitio", "Sitio", FieldKind.Choice, "bc") { Choices = Places }, new("primero", "Empezar por", FieldKind.Number, "1") { Min = 0, Max = 99999 },
-                new("espejo", "Alternar en páginas pares (para encuadernar)", FieldKind.Check, "no"), .. Style("10")
+                new("formato", T("Formato"), FieldKind.Choice, "{página}") { Choices = [("{página}", "1"), ("{página} / {total}", "1 / 20"), ("Página {página}", T("Página 1")), ("Página {página} de {total}", T("Página 1 de 20")), ("- {página} -", "- 1 -")] },
+                new("sitio", T("Sitio"), FieldKind.Choice, "bc") { Choices = Places }, new("primero", T("Empezar por"), FieldKind.Number, "1") { Min = 0, Max = 99999 },
+                new("espejo", T("Alternar en páginas pares (para encuadernar)"), FieldKind.Check, "no"), .. Style("10")
             ]
         },
-        new("bates", Group, "Numeración Bates", "Bates", "Un número seguido con prefijo, para expedientes y juicios", i => Numbers(i, "bates"))
+        new("bates", Group, T("Numeración Bates"), "Bates", T("Un número seguido con prefijo, para expedientes y juicios"), i => Numbers(i, "bates"))
         {
-            Words = "expediente juzgado sello folio", Preview = true, Accept = "Numerar",
+            Words = T("expediente juzgado sello folio"), Preview = true, Accept = T("Numerar"),
             Fields =
             [
-                new("prefijo", "Prefijo", FieldKind.Text, "DOC-"), new("cifras", "Cifras", FieldKind.Number, "6") { Min = 1, Max = 12 }, new("primero", "Empezar por", FieldKind.Number, "1") { Min = 0, Max = 999999999 },
-                new("sufijo", "Sufijo", FieldKind.Text), new("sitio", "Sitio", FieldKind.Choice, "bd") { Choices = Places }, .. Style("9")
+                new("prefijo", T("Prefijo"), FieldKind.Text, "DOC-"), new("cifras", T("Cifras"), FieldKind.Number, "6") { Min = 1, Max = 12 }, new("primero", T("Empezar por"), FieldKind.Number, "1") { Min = 0, Max = 999999999 },
+                new("sufijo", T("Sufijo"), FieldKind.Text), new("sitio", T("Sitio"), FieldKind.Choice, "bd") { Choices = Places }, .. Style("9")
             ]
         },
-        new("fondo", Group, "Fondo o membrete", "Background", "Un color, una imagen o el papel con membrete de otro PDF, detrás del contenido", Background)
+        new("fondo", Group, T("Fondo o membrete"), "Background", T("Un color, una imagen o el papel con membrete de otro PDF, detrás del contenido"), Background)
         {
-            Words = "plantilla papel carta superponer", Preview = true, Accept = "Poner",
+            Words = T("plantilla papel carta superponer"), Preview = true, Accept = T("Poner"),
             Fields =
             [
-                new("tipo", "Qué se pone", FieldKind.Choice, "pdf") { Choices = [("pdf", "Otro PDF"), ("imagen", "Una imagen"), ("color", "Un color")] },
+                new("tipo", T("Qué se pone"), FieldKind.Choice, "pdf") { Choices = [("pdf", T("Otro PDF")), ("imagen", T("Una imagen")), ("color", T("Un color"))] },
                 new("pdf", "PDF", FieldKind.File) { When = "tipo=pdf", Extensions = ["pdf"] },
-                new("imagen", "Imagen", FieldKind.File) { When = "tipo=imagen", Extensions = ["png", "jpg", "jpeg", "webp", "bmp", "gif"] },
-                new("color", "Color", FieldKind.Color, "#FFF8E1") { When = "tipo=color" },
-                new("seguidas", "Cada página con la suya", FieldKind.Check, "no") { When = "tipo=pdf", Hint = "Si no, la primera del otro PDF va en todas" },
-                new("encima", "Encima del contenido", FieldKind.Check, "no") { When = "tipo=pdf" }, PagesField
+                new("imagen", T("Imagen"), FieldKind.File) { When = "tipo=imagen", Extensions = ["png", "jpg", "jpeg", "webp", "bmp", "gif"] },
+                new("color", T("Color"), FieldKind.Color, "#FFF8E1") { When = "tipo=color" },
+                new("seguidas", T("Cada página con la suya"), FieldKind.Check, "no") { When = "tipo=pdf", Hint = T("Si no, la primera del otro PDF va en todas") },
+                new("encima", T("Encima del contenido"), FieldKind.Check, "no") { When = "tipo=pdf" }, PagesField
             ]
         },
-        new("invertir-colores", Group, "Invertir los colores", "Invert", "Fondo oscuro y letra clara. Se puede quitar después", Invert) { Words = "modo noche oscuro negativo", Preview = true, Fields = [PagesField] },
-        new("quitar-marcas", Group, "Quitar marcas y numeración", "Eraser", "Quita lo que se puso con estas herramientas", i =>
+        new("invertir-colores", Group, T("Invertir los colores"), "Invert", T("Fondo oscuro y letra clara. Se puede quitar después"), Invert) { Words = T("modo noche oscuro negativo"), Preview = true, Fields = [PagesField] },
+        new("quitar-marcas", Group, T("Quitar marcas y numeración"), "Eraser", T("Quita lo que se puso con estas herramientas"), i =>
         {
             var (bytes, pages) = PageMarks.Remove(i.Bytes, i.Text("cuál") is { Length: > 0 } kind ? kind : null);
-            return pages == 0 ? new ToolResult(null, "No hay marcas puestas con este programa.") : ToolResult.Of(bytes, $"Quitadas de {pages} {(pages == 1 ? "página" : "páginas")}.");
+            return pages == 0 ? new ToolResult(null, T("No hay marcas puestas con este programa.")) : ToolResult.Of(bytes, T($"Quitadas de {pages} {(pages == 1 ? T("página") : T("páginas"))}."));
         })
         {
-            Words = "borrar marca de agua encabezado", Accept = "Quitar",
-            Fields = [new("cuál", "Qué se quita", FieldKind.Choice) { Choices = [("", "Todo"), ("marca", "La marca de agua"), ("encabezado", "El encabezado y el pie"), ("números", "Los números de página"), ("bates", "La numeración Bates"), ("fondo", "El fondo"), ("invertir", "Los colores invertidos")] }]
+            Words = T("borrar marca de agua encabezado"), Accept = T("Quitar"),
+            Fields = [new("cuál", T("Qué se quita"), FieldKind.Choice) { Choices = [("", T("Todo")), ("marca", T("La marca de agua")), ("encabezado", T("El encabezado y el pie")), ("números", T("Los números de página")), ("bates", T("La numeración Bates")), ("fondo", T("El fondo")), ("invertir", T("Los colores invertidos"))] }]
         }
     ];
 
@@ -100,31 +100,31 @@ public static class MarkTools
 
     private static PdfImage Picture(string path, out double aspect)
     {
-        if (path.Length == 0) throw new ToolError("falta elegir la imagen.");
+        if (path.Length == 0) throw new ToolError(T("falta elegir la imagen."));
         path = Creation.PhonePhoto.Readable(path);
         using SKBitmap bitmap = SKBitmap.Decode(path, Info(path))
-            ?? throw new ToolError("no se puede leer esa imagen.");
+            ?? throw new ToolError(T("no se puede leer esa imagen."));
         aspect = (double)bitmap.Width / bitmap.Height;
         return PdfImage.FromRgba(bitmap.Width, bitmap.Height, bitmap.GetPixelSpan()[..(bitmap.Width * bitmap.Height * 4)].ToArray());
 
         static SKImageInfo Info(string path)
         {
-            using SKCodec codec = SKCodec.Create(path) ?? throw new ToolError("no se puede leer esa imagen.");
-            if ((long)codec.Info.Width * codec.Info.Height > Limits.Pixels) throw new ToolError("esa imagen es demasiado grande: redúcela antes.");
+            using SKCodec codec = SKCodec.Create(path) ?? throw new ToolError(T("no se puede leer esa imagen."));
+            if ((long)codec.Info.Width * codec.Info.Height > Limits.Pixels) throw new ToolError(T("esa imagen es demasiado grande: redúcela antes."));
             return new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         }
     }
 
     private static ToolResult Done(ToolInput i, string kind, List<PageMarks.Drawing> drawings, bool behind, string what) => drawings.Count == 0
-        ? new ToolResult(i.Preview is null ? null : i.Bytes, "No hay ninguna página en la que ponerlo.")
-        : ToolResult.Of(PageMarks.Apply(i.Bytes, kind, drawings, behind), $"{what} en {drawings.Count} {(drawings.Count == 1 ? "página" : "páginas")}.");
+        ? new ToolResult(i.Preview is null ? null : i.Bytes, T("No hay ninguna página en la que ponerlo."))
+        : ToolResult.Of(PageMarks.Apply(i.Bytes, kind, drawings, behind), T($"{what} en {drawings.Count} {(drawings.Count == 1 ? T("página") : T("páginas"))}."));
 
     private static ToolResult Watermark(ToolInput i)
     {
         var sizes = PageMarks.Sizes(TextEditService.OpenDocument(i.Bytes));
         bool image = i.Text("tipo") == "imagen";
         string[] lines = i.Text("texto").Replace("\r", "").Split('\n');
-        if (!image && lines.All(l => l.Trim().Length == 0)) throw new ToolError("falta el texto.");
+        if (!image && lines.All(l => l.Trim().Length == 0)) throw new ToolError(T("falta el texto."));
         double aspect = 1;
         PdfImage? picture = image ? Picture(i.Text("imagen"), out aspect) : null;
         TrueTypeFont? font = image ? null : Font(i, i.Text("texto"));
@@ -161,12 +161,12 @@ public static class MarkTools
             }
             drawings.Add(new(page, w, h, c.RestoreState()));
         }
-        return Done(i, "marca", drawings, i.On("detrás"), "Marca de agua puesta");
+        return Done(i, "marca", drawings, i.On("detrás"), T("Marca de agua puesta"));
     }
 
-    private static string Fill(ToolInput i, string text, int page, int total, int number) => text
+    private static string Fill(ToolInput i, string text, int page, int total, int number) => Texts.Marks(text)
         .Replace("{página}", number.ToString(CultureInfo.InvariantCulture)).Replace("{pagina}", number.ToString(CultureInfo.InvariantCulture))
-        .Replace("{total}", total.ToString(CultureInfo.InvariantCulture)).Replace("{fecha}", DateTime.Now.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture))
+        .Replace("{total}", total.ToString(CultureInfo.InvariantCulture)).Replace("{fecha}", Day(DateTime.Now))
         .Replace("{hora}", DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture)).Replace("{archivo}", Path.GetFileNameWithoutExtension(i.Name));
 
     private static void Write(ToolInput i, PdfContentStreamBuilder c, TrueTypeFont font, string text, string place, double w, double h)
@@ -180,7 +180,7 @@ public static class MarkTools
     private static ToolResult HeaderFooter(ToolInput i)
     {
         string[] places = ["ai", "ac", "ad", "bi", "bc", "bd"];
-        if (places.All(p => i.Text(p).Trim().Length == 0)) throw new ToolError("escribe al menos un texto.");
+        if (places.All(p => i.Text(p).Trim().Length == 0)) throw new ToolError(T("escribe al menos un texto."));
         var sizes = PageMarks.Sizes(TextEditService.OpenDocument(i.Bytes));
         int total = i.Preview?.Total ?? sizes.Count;
         TrueTypeFont font = Font(i, string.Concat(places.Select(i.Text)) + i.Name + "0123456789/:");
@@ -195,7 +195,7 @@ public static class MarkTools
                 if (i.Text(place).Trim().Length > 0) Write(i, c, font, Fill(i, i.Text(place).Trim(), at, total, at + 1), place, w, h);
             drawings.Add(new(page, w, h, c.RestoreState()));
         }
-        return Done(i, "encabezado", drawings, false, "Encabezado y pie puestos");
+        return Done(i, "encabezado", drawings, false, T("Encabezado y pie puestos"));
     }
 
     private static ToolResult Numbers(ToolInput i, string kind)
@@ -222,7 +222,7 @@ public static class MarkTools
             Write(i, c, font, text, place, w, h);
             drawings.Add(new(page, w, h, c.RestoreState()));
         }
-        return Done(i, kind, drawings, false, "Numeración puesta");
+        return Done(i, kind, drawings, false, T("Numeración puesta"));
     }
 
     private static ToolResult Background(ToolInput i)
@@ -247,7 +247,7 @@ public static class MarkTools
                     c.Rectangle(0, 0, w, h).Clip().EndPath().DrawImage(picture, (w - iw) / 2, (h - ih) / 2, iw, ih);
                 }
                 return new PageMarks.Drawing(p, w, h, c.RestoreState());
-            })], true, "Fondo puesto");
+            })], true, T("Fondo puesto"));
         }
         PdfDocument other = TextEditService.OpenDocument(i.Pdf("pdf"));
         var from = PageMarks.Sizes(other);
@@ -258,7 +258,7 @@ public static class MarkTools
             int at = i.On("seguidas") ? i.Preview?.Index ?? p : 0;
             if (at < from.Count) pairs.Add((p, at));
         }
-        if (pairs.Count == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, "El otro PDF no tiene página para esas.");
+        if (pairs.Count == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, T("El otro PDF no tiene página para esas."));
         byte[] done = PageMarks.Place(TextEditService.OpenDocument(clean), other, pairs, "fondo", !i.On("encima"), n =>
         {
             var (w, h) = sizes[pairs[n].Page];
@@ -266,7 +266,7 @@ public static class MarkTools
             double s = Math.Min(w / sw, h / sh);
             return new Affine(s, 0, 0, s, (w - sw * s) / 2, (h - sh * s) / 2);
         });
-        return ToolResult.Of(done, $"Fondo puesto en {pairs.Count} {(pairs.Count == 1 ? "página" : "páginas")}.");
+        return ToolResult.Of(done, T($"Fondo puesto en {pairs.Count} {(pairs.Count == 1 ? T("página") : T("páginas"))}."));
     }
 
     private static ToolResult Invert(ToolInput i)
@@ -279,6 +279,6 @@ public static class MarkTools
             .SetGraphicsState(new PdfGraphicsState(1, 1, mode)).SetFillRgb(1, 1, 1).Rectangle(0, 0, sizes[p].Width, sizes[p].Height).Fill().RestoreState());
         byte[] bytes = PageMarks.Apply(i.Bytes, "invertir", [.. pages.Select(p => White(p, PdfBlendMode.Normal))], true);
         bytes = PageMarks.Apply(bytes, "invertir", [.. pages.Select(p => White(p, PdfBlendMode.Difference))], false, replace: false);
-        return ToolResult.Of(bytes, "Colores invertidos.");
+        return ToolResult.Of(bytes, T("Colores invertidos."));
     }
 }

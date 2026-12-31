@@ -1,6 +1,10 @@
+
+Español · English · Français · Deutsch · Italiano · Português
+
+
 CÓMO ABRIR @@NOMBRE@@ LA PRIMERA VEZ
 
-1. Arrastra @@NOMBRE@@ a la carpeta Aplicaciones.
+1. Arrastra @@NOMBRE@@ a la carpeta Aplicaciones (Applications).
 
 2. Ábrela con doble clic. El Mac dirá que no ha podido comprobarla, porque
    no está firmada con una cuenta de pago de Apple. Pulsa el botón gris de
@@ -16,3 +20,123 @@ Para abrir siempre los PDF con ella: clic derecho en un PDF > Obtener
 información > Abrir con > @@NOMBRE@@ > Cambiar todo.
 
 Sugerencias y fallos: soporte@caliopdf.com, o Ayuda > Sugerencias y fallos.
+
+
+--------------------------------------------------------------------------
+
+
+HOW TO OPEN @@NOMBRE@@ THE FIRST TIME
+
+1. Drag @@NOMBRE@@ to the Applications folder.
+
+2. Double-click it. The Mac will say it could not verify it, because it is
+   not signed with a paid Apple account. Click the gray button at the
+   bottom. Not the blue one: that moves it to the Trash.
+
+3. Open System Settings > Privacy & Security, scroll down to “Security” and
+   click “Open Anyway”, next to @@NOMBRE@@. It will ask for your Mac password
+   or your fingerprint.
+
+You only need to do this once. After that it opens like any other app.
+
+To always open PDFs with it: right-click a PDF > Get Info > Open with >
+@@NOMBRE@@ > Change All.
+
+Suggestions and problems: soporte@caliopdf.com, or Help > Suggestions and
+problems.
+
+
+--------------------------------------------------------------------------
+
+
+COMMENT OUVRIR @@NOMBRE@@ LA PREMIÈRE FOIS
+
+1. Faites glisser @@NOMBRE@@ dans le dossier Applications.
+
+2. Double-cliquez dessus. Le Mac dira qu’il n’a pas pu la vérifier, car elle
+   n’est pas signée avec un compte Apple payant. Cliquez sur le bouton gris,
+   en bas. Pas sur le bleu : il la met à la corbeille.
+
+3. Ouvrez Réglages Système > Confidentialité et sécurité, descendez jusqu’à
+   « Sécurité » et cliquez sur « Ouvrir quand même », à côté de @@NOMBRE@@.
+   Le mot de passe du Mac ou l’empreinte vous sera demandé.
+
+Une seule fois suffit. Ensuite, elle s’ouvre comme les autres.
+
+Pour toujours ouvrir les PDF avec elle : clic droit sur un PDF > Lire les
+informations > Ouvrir avec > @@NOMBRE@@ > Tout modifier.
+
+Suggestions et problèmes : soporte@caliopdf.com, ou Aide > Suggestions et
+problèmes.
+
+
+--------------------------------------------------------------------------
+
+
+@@NOMBRE@@ ZUM ERSTEN MAL ÖFFNEN
+
+1. Ziehen Sie @@NOMBRE@@ in den Ordner Programme (Applications).
+
+2. Öffnen Sie es mit einem Doppelklick. Der Mac meldet, dass er es nicht
+   überprüfen konnte, weil es nicht mit einem bezahlten Apple-Konto signiert
+   ist. Klicken Sie auf den grauen Knopf unten. Nicht auf den blauen: Der
+   legt es in den Papierkorb.
+
+3. Öffnen Sie Systemeinstellungen > Datenschutz & Sicherheit, blättern Sie
+   bis „Sicherheit“ und klicken Sie neben @@NOMBRE@@ auf „Dennoch öffnen“.
+   Der Mac fragt nach Ihrem Passwort oder Fingerabdruck.
+
+Das ist nur einmal nötig. Danach öffnet es sich wie jedes andere Programm.
+
+PDFs immer damit öffnen: Rechtsklick auf ein PDF > Informationen >
+Öffnen mit > @@NOMBRE@@ > Alle ändern.
+
+Vorschläge und Fehler: soporte@caliopdf.com, oder Hilfe > Vorschläge und
+Fehler.
+
+
+--------------------------------------------------------------------------
+
+
+COME APRIRE @@NOMBRE@@ LA PRIMA VOLTA
+
+1. Trascina @@NOMBRE@@ nella cartella Applicazioni (Applications).
+
+2. Aprila con un doppio clic. Il Mac dirà che non ha potuto verificarla,
+   perché non è firmata con un account Apple a pagamento. Premi il pulsante
+   grigio in basso. Non quello blu: la sposta nel Cestino.
+
+3. Apri Impostazioni di Sistema > Privacy e sicurezza, scorri fino a
+   “Sicurezza” e premi “Apri comunque”, accanto a @@NOMBRE@@. Ti chiederà la
+   password del Mac o l’impronta.
+
+Serve solo una volta. Da lì in poi si apre come tutte le altre.
+
+Per aprire sempre i PDF con lei: clic destro su un PDF > Ottieni
+informazioni > Apri con > @@NOMBRE@@ > Modifica tutti.
+
+Suggerimenti e problemi: soporte@caliopdf.com, o Aiuto > Suggerimenti e
+problemi.
+
+
+--------------------------------------------------------------------------
+
+
+COMO ABRIR O @@NOMBRE@@ PELA PRIMEIRA VEZ
+
+1. Arraste o @@NOMBRE@@ para a pasta Aplicativos (Applications).
+
+2. Abra-o com um clique duplo. O Mac dirá que não conseguiu verificá-lo,
+   porque não está assinado com uma conta paga da Apple. Clique no botão
+   cinza, embaixo. No azul, não: ele move o app para o Lixo.
+
+3. Abra Ajustes do Sistema > Privacidade e Segurança, desça até “Segurança”
+   e clique em “Abrir Mesmo Assim”, ao lado do @@NOMBRE@@. O Mac pedirá a
+   senha ou a digital.
+
+Só é preciso uma vez. Depois disso, ele abre como qualquer outro.
+
+Para abrir sempre os PDFs com ele: clique direito em um PDF > Obter
+Informações > Abrir com > @@NOMBRE@@ > Alterar Tudo.
+
+Sugestões e falhas: soporte@caliopdf.com, ou Ajuda > Sugestões e falhas.

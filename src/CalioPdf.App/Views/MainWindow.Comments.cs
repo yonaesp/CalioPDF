@@ -73,18 +73,18 @@ public sealed partial class MainWindow
         };
         drawn.Page.Redraw();
         if (spec.Kind == OverlayKind.Angle) SetStatus(drawn.Points.Count < 2 ? T("Ahora, un clic en el vértice.") : T($"{LabelOf(drawn.Page, spec, points)} · un clic en el otro lado para acabar."));
-        else if (spec.IsMeasure) SetStatus(LabelOf(drawn.Page, spec, points) + " · doble clic para acabar, Retroceso quita el último punto.");
+        else if (spec.IsMeasure) SetStatus(LabelOf(drawn.Page, spec, points) + T(" · doble clic para acabar, Retroceso quita el último punto."));
     }
 
     private async Task FinishVerticesAsync()
     {
         if (_vertices is not { } drawn || _placingSpec is not { } spec) return;
         int least = spec.Kind is OverlayKind.PolyLine or OverlayKind.Perimeter ? 2 : 3;
-        if (drawn.Points.Count < least) { SetStatus($"Hacen falta al menos {least} puntos."); return; }
+        if (drawn.Points.Count < least) { SetStatus(T($"Hacen falta al menos {least} puntos.")); return; }
         _vertices = null;
         (Rect box, OverlaySpec made) = ShapeBox(drawn.Page, spec, drawn.Points);
         StopPlacing();
-        await PutOverlayAsync(drawn.Page, box, made, null, null, made.IsMeasure ? $"{spec.Kind switch { OverlayKind.Area => "Área", OverlayKind.Angle => T("Ángulo"), _ => "Perímetro" }}: {made.Text}" : "Añadido. Arrástralo para moverlo; Supr lo borra.");
+        await PutOverlayAsync(drawn.Page, box, made, null, null, made.IsMeasure ? $"{spec.Kind switch { OverlayKind.Area => T("Área"), OverlayKind.Angle => T("Ángulo"), _ => T("Perímetro") }}: {made.Text}" : T("Añadido. Arrástralo para moverlo; Supr lo borra."));
     }
 
     /// <summary>La caja y los puntos de una forma. El margen deja sitio al trazo, a las ondas y al rótulo de la medida.</summary>
@@ -135,16 +135,16 @@ public sealed partial class MainWindow
         var decimals = new NumericUpDown { Value = now.Decimals, Minimum = 0, Maximum = 4, Increment = 1, FormatString = "0", Width = 120, MinHeight = 30 };
         Label Say(string text) => new() { Text = text, VerticalAlignment = VerticalAlignment.Center };
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        if (paperMm > 0) line.Children.AddRange([Say("Esta distancia es, en realidad,"), real, choice]);
-        else line.Children.AddRange([paper, Say("cm en el papel son"), real, choice]);
-        var body = new StackPanel { Spacing = 12, Children = { line, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Say("Decimales"), decimals } } } };
-        if (paperMm == 0) body.Children.Add(Muted("En un plano a 1:100, 1 cm son 1 m. Si no sabes la escala, mide algo que conozcas y pulsa «Ajustar la escala» en su panel."));
-        if (!await Dialogs.FormAsync(this, "Escala para medir", 520, body, "Aceptar")) return;
+        if (paperMm > 0) line.Children.AddRange([Say(T("Esta distancia es, en realidad,")), real, choice]);
+        else line.Children.AddRange([paper, Say(T("cm en el papel son")), real, choice]);
+        var body = new StackPanel { Spacing = 12, Children = { line, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Say(T("Decimales")), decimals } } } };
+        if (paperMm == 0) body.Children.Add(Muted(T("En un plano a 1:100, 1 cm son 1 m. Si no sabes la escala, mide algo que conozcas y pulsa «Ajustar la escala» en su panel.")));
+        if (!await Dialogs.FormAsync(this, T("Escala para medir"), 520, body, T("Aceptar"))) return;
         double onPaper = paperMm > 0 ? paperMm : (double)(paper.Value ?? 1) * 10;
         _prefs.Scale = new MeasureScale((double)(real.Value ?? 1) / (onPaper * 72 / 25.4), (string)choice.SelectedItem!, (int)(decimals.Value ?? 2));
         _prefs.Save();
         if (known is not null) await RestyleAsync(page!, known, known.Spec! with { Scale = _prefs.Scale });
-        SetStatus($"Escala: 1 cm son {(_prefs.Scale.PerPoint * 72 / 2.54).ToString("0.####", CultureInfo.GetCultureInfo("es-ES"))} {_prefs.Scale.Unit}.", Paleta.Good);
+        SetStatus(T($"Escala: 1 cm son {(_prefs.Scale.PerPoint * 72 / 2.54).ToString("0.####", Culture)} {_prefs.Scale.Unit}."), Paleta.Good);
     }
 
     // ───────────────────────── Llamada ─────────────────────────
@@ -174,14 +174,14 @@ public sealed partial class MainWindow
 
     private async Task StartErasingAsync()
     {
-        if (_session is not { CanModify: true }) { SetStatus(_session is null ? "Abre antes un PDF." : LockedMessage); return; }
+        if (_session is not { CanModify: true }) { SetStatus(_session is null ? T("Abre antes un PDF.") : LockedMessage); return; }
         if (!await CommitAllAsync()) return;
         StopPlacing();
         StopZone();
         if (_tool != Tool.Select) SetTool(Tool.Select);
         Pick(null);
         _erasing = true;
-        SetStatus("Pasa la goma por encima de un dibujo hecho a mano. Esc para terminar.");
+        SetStatus(T("Pasa la goma por encima de un dibujo hecho a mano. Esc para terminar."));
         UpdatePanel();
     }
 
@@ -234,7 +234,7 @@ public sealed partial class MainWindow
             foreach (var (item, left) in changes)
                 bytes = left is null ? OverlayService.Delete(bytes, [item]) : Overlays.Add(bytes, index, rotation, item.Bounds, left, null, item.Author, item);
             return bytes;
-        }, "Borrado. Esc para dejar la goma.");
+        }, T("Borrado. Esc para dejar la goma."));
     }
 
     private static bool Touched(Point[] trail, Point p)
@@ -255,16 +255,16 @@ public sealed partial class MainWindow
 
     private async Task AttachHereAsync(string? path = null)
     {
-        if (_session is null) { SetStatus("Abre antes un PDF."); return; }
+        if (_session is null) { SetStatus(T("Abre antes un PDF.")); return; }
         if (path is null)
         {
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Fichero para adjuntar" });
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = T("Fichero para adjuntar") });
             if (files.Count == 0 || files[0].TryGetLocalPath() is not { } local) return;
             path = local;
         }
         byte[] content;
         try { content = await File.ReadAllBytesAsync(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus($"No se pudo leer: {Reason.Of(e)}", Paleta.Bad); return; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus(T($"No se pudo leer: {Reason.Of(e)}"), Paleta.Bad); return; }
         await PlaceAsync(OverlayKind.Attachment, new OverlaySpec { Kind = OverlayKind.Attachment, Text = Path.GetFileName(path) });
         if (_placing == OverlayKind.Attachment) _attaching = (Path.GetFileName(path), content);
     }
@@ -276,14 +276,14 @@ public sealed partial class MainWindow
         PdfContentBounds box = page.ToUser(Inside(page, new Rect(at.X - 9 * s, at.Y - 11 * s, 18 * s, 22 * s)));
         int index = page.PageIndex;
         StopPlacing();
-        await RunEditAsync(b => OverlayService.Attach(b, index, box, file.Name, file.Content, Core.Tools.InfoTools.MimeOf(file.Name), Environment.UserName), $"«{file.Name}» adjuntado. Doble clic para guardarlo fuera.");
+        await RunEditAsync(b => OverlayService.Attach(b, index, box, file.Name, file.Content, Core.Tools.InfoTools.MimeOf(file.Name), Environment.UserName), T($"«{file.Name}» adjuntado. Doble clic para guardarlo fuera."));
     }
 
     private async Task SaveAttachedAsync(OverlayItem item)
     {
         if (_session is not { } session) return;
         var file = await Task.Run(() => OverlayService.AttachedFile(TextEditService.OpenDocument(session.Bytes), item));
-        if (file is not { } found) { SetStatus("No se pudo leer el fichero adjunto.", Paleta.Bad); return; }
+        if (file is not { } found) { SetStatus(T("No se pudo leer el fichero adjunto."), Paleta.Bad); return; }
         await SaveForeignAsync(found.Name, found.Content);
     }
 
@@ -291,7 +291,7 @@ public sealed partial class MainWindow
 
     private static string StateName(ReviewState state) => state switch
     {
-        ReviewState.Accepted => "Aceptado", ReviewState.Rejected => "Rechazado", ReviewState.Cancelled => "Cancelado", ReviewState.Completed => "Hecho", _ => "Sin estado"
+        ReviewState.Accepted => T("Aceptado"), ReviewState.Rejected => T("Rechazado"), ReviewState.Cancelled => T("Cancelado"), ReviewState.Completed => T("Hecho"), _ => T("Sin estado")
     };
 
     private void AddReplies(StackPanel panel, Picked picked, OverlayItem item)
@@ -304,12 +304,12 @@ public sealed partial class MainWindow
                 {
                     Children =
                     {
-                        new Label { Text = string.Join(" · ", new[] { reply.Author, reply.Modified?.ToString("dd/MM/yyyy HH:mm") ?? "" }.Where(x => x.Length > 0)), FontSize = 11, Foreground = Paleta.TextMuted },
+                        new Label { Text = string.Join(" · ", new[] { reply.Author, reply.Modified is { } at ? DayAndTime(at) : "" }.Where(x => x.Length > 0)), FontSize = 11, Foreground = Paleta.TextMuted },
                         new Label { Text = reply.Text, TextWrapping = TextWrapping.Wrap, FontSize = 12.5 }
                     }
                 }
             });
-        var answer = new TextBox { PlaceholderText = "Responder", AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, MinHeight = 30, FontSize = 13 };
+        var answer = new TextBox { PlaceholderText = T("Responder"), AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, MinHeight = 30, FontSize = 13 };
         answer.KeyDown += (_, e) =>
         {
             if (e.Key != Key.Enter || string.IsNullOrWhiteSpace(answer.Text)) return;
@@ -319,12 +319,12 @@ public sealed partial class MainWindow
         panel.Children.Add(answer);
         var states = new ComboBox { ItemsSource = Enum.GetValues<ReviewState>().Select(StateName).ToList(), SelectedIndex = (int)item.State, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 30, FontSize = 13 };
         states.SelectionChanged += (_, _) => { if (states.SelectedIndex >= 0 && states.SelectedIndex != (int)item.State) _ = ReplyAsync(picked.Page, item, "", (ReviewState)states.SelectedIndex); };
-        panel.Children.Add(FormatControls.Row("Estado", states));
+        panel.Children.Add(FormatControls.Row(T("Estado"), states));
     }
 
     private async Task ReplyAsync(PageView page, OverlayItem item, string text, ReviewState? state)
     {
-        await RunEditAsync(b => OverlayService.Reply(b, item, state is { } s && text.Length == 0 ? $"{StateName(s)} por {Environment.UserName}" : text, Environment.UserName, state), state is null ? "Respuesta añadida." : $"Estado: {StateName(state.Value)}.");
+        await RunEditAsync(b => OverlayService.Reply(b, item, state is { } s && text.Length == 0 ? $"{StateName(s)} por {Environment.UserName}" : text, Environment.UserName, state), state is null ? T("Respuesta añadida.") : T($"Estado: {StateName(state.Value)}."));
         RepickLike(page, item);
     }
 
@@ -334,13 +334,13 @@ public sealed partial class MainWindow
     {
         if (_session is not { } session || !await CommitAllAsync()) return;
         var items = _items.Where(i => i.Spec?.Kind is not (OverlayKind.Seal or OverlayKind.Signature)).ToList();
-        if (items.Count == 0) { SetStatus("Este PDF no tiene comentarios."); return; }
+        if (items.Count == 0) { SetStatus(T("Este PDF no tiene comentarios.")); return; }
         var (xml, written, left) = CommentExchange.Export(items, session.DisplayName);
-        if (written == 0) { SetStatus("Los objetos de este PDF (imágenes, sellos) no se pueden exportar como comentarios."); return; }
-        string name = Path.GetFileNameWithoutExtension(session.DisplayName) + " (comentarios).xfdf";
+        if (written == 0) { SetStatus(T("Los objetos de este PDF (imágenes, sellos) no se pueden exportar como comentarios.")); return; }
+        string name = Path.GetFileNameWithoutExtension(session.DisplayName) + T(" (comentarios).xfdf");
         if (to is not null) await File.WriteAllBytesAsync(to, xml);
         else if (!await SaveFilesAsync([(name, xml)], "")) return;
-        SetStatus($"{written} comentarios exportados." + (left > 0 ? $" {left} no se pueden exportar (imágenes o sellos)." : ""), Paleta.Good);
+        SetStatus(T($"{written} comentarios exportados.") + (left > 0 ? T($" {left} no se pueden exportar (imágenes o sellos).") : ""), Paleta.Good);
     }
 
     /// <summary>Un PDF nuevo con la lista de comentarios: página, quién, qué dice y sus respuestas.</summary>
@@ -348,9 +348,9 @@ public sealed partial class MainWindow
     {
         if (_session is not { } session || !await CommitAllAsync()) return;
         var items = _items.Where(IsComment).OrderBy(i => i.PageIndex).ThenByDescending(i => i.Bounds.Top).ToList();
-        if (items.Count == 0) { SetStatus("Este PDF no tiene comentarios."); return; }
+        if (items.Count == 0) { SetStatus(T("Este PDF no tiene comentarios.")); return; }
         foreach (int page in items.Select(i => i.PageIndex).Distinct()) await Task.Run(() => session.Render.GetText(page));
-        var rows = new List<GridRow> { new([new("Pág.", bold: true), new("Qué es", bold: true), new("Comentario", bold: true)]) };
+        var rows = new List<GridRow> { new([new(T("Pág."), bold: true), new(T("Qué es"), bold: true), new(T("Comentario"), bold: true)]) };
         foreach (OverlayItem item in items)
         {
             var said = new List<Block>();
@@ -358,8 +358,8 @@ public sealed partial class MainWindow
             if (marked.StartsWith('«')) said.Add(new Words([new Run(marked) { Italic = true }]) { After = 2 });
             if (text.Length > 0) said.Add(new Words(text) { After = 2 });
             foreach (CommentReply reply in item.Replies)
-                said.Add(new Words([new Run($"{(reply.Author.Length > 0 ? reply.Author : "Respuesta")}: ") { Bold = true }, new Run(reply.State is { } state ? StateName(state) : reply.Text)]) { Indent = 12, After = 2 });
-            if (said.Count == 0) said.Add(new Words("(sin texto)"));
+                said.Add(new Words([new Run($"{(reply.Author.Length > 0 ? reply.Author : T("Respuesta"))}: ") { Bold = true }, new Run(reply.State is { } state ? StateName(state) : reply.Text)]) { Indent = 12, After = 2 });
+            if (said.Count == 0) said.Add(new Words(T("(sin texto)")));
             var what = new List<Block> { new Words(item.Label) { After = 2 } };
             if (item.Author.Length > 0) what.Add(new Words(item.Author) { After = 2 });
             if (item.State != ReviewState.None) what.Add(new Words(StateName(item.State)));
@@ -367,23 +367,23 @@ public sealed partial class MainWindow
         }
         var fonts = (await _editorReady).Fonts;
         string name = Path.GetFileNameWithoutExtension(session.DisplayName);
-        byte[] made = await Task.Run(() => new Composer(fonts, new Sheet { Title = $"Comentarios de {name}" }).Build(
+        byte[] made = await Task.Run(() => new Composer(fonts, new Sheet { Title = T($"Comentarios de {name}") }).Build(
         [
-            new Words("Comentarios") { Bold = true, Size = 18, Heading = 1, After = 4 },
-            new Words($"{session.DisplayName} · {Plural(items.Count, "comentario", "comentarios")} · {DateTime.Now:dd/MM/yyyy}") { After = 12 },
+            new Words(T("Comentarios")) { Bold = true, Size = 18, Heading = 1, After = 4 },
+            new Words($"{session.DisplayName} · {Plural(items.Count, T("comentario"), T("comentarios"))} · {DateTime.Now:dd/MM/yyyy}") { After = 12 },
             new CalioPdf.Core.Creation.Grid(rows) { Widths = [0.6, 1.6, 5], Header = 1 }
         ]));
-        await ShowNewAsync(CalioPdf.Core.Documents.DocumentSession.Unsaved(made, $"Comentarios de {name}.pdf"));
-        SetStatus($"Resumen con {Plural(items.Count, "comentario", "comentarios")}. Guárdalo o imprímelo.", Paleta.Good);
+        await ShowNewAsync(CalioPdf.Core.Documents.DocumentSession.Unsaved(made, T($"Comentarios de {name}.pdf")));
+        SetStatus(T($"Resumen con {Plural(items.Count, T("comentario"), T("comentarios"))}. Guárdalo o imprímelo."), Paleta.Good);
     }
 
     private async Task ImportCommentsAsync(string? path = null)
     {
-        if (_session is not { } session) { SetStatus("Abre antes el PDF al que van los comentarios."); return; }
+        if (_session is not { } session) { SetStatus(T("Abre antes el PDF al que van los comentarios.")); return; }
         if (!session.CanModify) { SetStatus(LockedMessage, Paleta.Bad); return; }
         if (path is null)
         {
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Comentarios para añadir", FileTypeFilter = [new("Comentarios (XFDF) o PDF comentado") { Patterns = ["*.xfdf", "*.pdf"] }] });
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = T("Comentarios para añadir"), FileTypeFilter = [new(T("Comentarios (XFDF) o PDF comentado")) { Patterns = ["*.xfdf", "*.pdf"] }] });
             if (files.Count == 0 || files[0].TryGetLocalPath() is not { } local) return;
             path = local;
         }
@@ -394,10 +394,10 @@ public sealed partial class MainWindow
             // También desde otro PDF: la copia que alguien ha comentado.
             comments = await Task.Run(() => CommentExchange.Import(bytes.AsSpan().StartsWith("%PDF"u8) ? CommentExchange.Export(OverlayService.Read(TextEditService.OpenDocument(bytes)), "").Xml : bytes));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or InvalidDataException) { SetStatus($"No se pudo leer: {Reason.Of(e)}", Paleta.Bad); return; }
-        if (comments.Count == 0) { SetStatus("Ese fichero no trae comentarios."); return; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or InvalidDataException) { SetStatus(T($"No se pudo leer: {Reason.Of(e)}"), Paleta.Bad); return; }
+        if (comments.Count == 0) { SetStatus(T("Ese fichero no trae comentarios.")); return; }
         int added = 0, skipped = 0;
-        if (!await RunEditAsync(b => { (byte[] made, added, skipped) = CommentExchange.Apply(Overlays, b, comments); return made; }, "Comentarios añadidos.")) return;
-        SetStatus($"{added} comentarios añadidos." + (skipped > 0 ? $" {skipped} son de páginas que este PDF no tiene." : ""), Paleta.Good);
+        if (!await RunEditAsync(b => { (byte[] made, added, skipped) = CommentExchange.Apply(Overlays, b, comments); return made; }, T("Comentarios añadidos."))) return;
+        SetStatus(T($"{added} comentarios añadidos.") + (skipped > 0 ? T($" {skipped} son de páginas que este PDF no tiene.") : ""), Paleta.Good);
     }
 }

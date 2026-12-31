@@ -11,46 +11,46 @@ namespace CalioPdf.Core.Tools;
 /// <summary>Formularios: reconocer las casillas de un impreso, llevar y traer datos, y rellenar muchos de una vez.</summary>
 public static class FormTools
 {
-    private const string Group = "Formularios";
+    private static string Group => T("Formularios");
     private static readonly string[] DataFiles = ["csv", "xlsx", "json", "fdf", "xfdf"];
 
     public static IEnumerable<DocumentTool> All() =>
     [
-        new("reconocer-casillas", Group, "Reconocer casillas", "Detect", "Convierte un impreso en un formulario que se rellena", Detect)
+        new("reconocer-casillas", Group, T("Reconocer casillas"), "Detect", T("Convierte un impreso en un formulario que se rellena"), Detect)
         {
-            Words = "formulario detectar campos rellenar impreso preparar", Accept = "Reconocer", Fields = [new("páginas", "Páginas", FieldKind.Pages)]
+            Words = T("formulario detectar campos rellenar impreso preparar"), Accept = T("Reconocer"), Fields = [new("páginas", T("Páginas"), FieldKind.Pages)]
         },
-        new("exportar-datos", Group, "Sacar los datos", "Export", "Lo rellenado, a un fichero de datos", Export)
+        new("exportar-datos", Group, T("Sacar los datos"), "Export", T("Lo rellenado, a un fichero de datos"), Export)
         {
-            Words = "formulario exportar fdf xfdf csv json", Accept = "Sacar",
-            Fields = [new("formato", "Formato", FieldKind.Choice, "csv") { Choices = [("csv", "Hoja de cálculo (CSV)"), ("fdf", "FDF, el de Acrobat"), ("xfdf", "XFDF"), ("json", "JSON")] }]
+            Words = T("formulario exportar fdf xfdf csv json"), Accept = T("Sacar"),
+            Fields = [new("formato", T("Formato"), FieldKind.Choice, "csv") { Choices = [("csv", T("Hoja de cálculo (CSV)")), ("fdf", T("FDF, el de Acrobat")), ("xfdf", "XFDF"), ("json", T("JSON"))] }]
         },
-        new("importar-datos", Group, "Rellenar con un fichero", "Import", "Pone en cada casilla su dato", Import)
+        new("importar-datos", Group, T("Rellenar con un fichero"), "Import", T("Pone en cada casilla su dato"), Import)
         {
-            Words = "formulario importar fdf xfdf csv excel json", Accept = "Rellenar", Fields = [new("fichero", "Fichero de datos", FieldKind.File) { Extensions = DataFiles, Hint = "CSV o Excel con el nombre de las casillas en la primera fila, JSON, FDF o XFDF." }]
+            Words = T("formulario importar fdf xfdf csv excel json"), Accept = T("Rellenar"), Fields = [new("fichero", T("Fichero de datos"), FieldKind.File) { Extensions = DataFiles, Hint = T("CSV o Excel con el nombre de las casillas en la primera fila, JSON, FDF o XFDF.") }]
         },
-        new("combinar-datos", Group, "Rellenar uno por fila", "Merge", "Un documento por cada fila de una hoja de cálculo", Merge)
+        new("combinar-datos", Group, T("Rellenar uno por fila"), "Merge", T("Un documento por cada fila de una hoja de cálculo"), Merge)
         {
-            Words = "formulario combinar correspondencia excel csv lote masivo cartas certificados", Accept = "Crear",
+            Words = T("formulario combinar correspondencia excel csv lote masivo cartas certificados"), Accept = T("Crear"),
             Fields =
             [
-                new("fichero", "Hoja de cálculo", FieldKind.File) { Extensions = ["csv", "xlsx", "json"], Hint = "El nombre de las casillas, en la primera fila." },
-                new("salida", "Resultado", FieldKind.Choice, "uno") { Choices = [("uno", "Todos seguidos en un PDF"), ("varios", "Un PDF por fila")] },
-                new("nombre", "Columna que da nombre a cada PDF", FieldKind.Text) { When = "salida=varios", Hint = "Vacío: se numeran." },
-                new("fijo", "Dejarlo fijo, sin casillas", FieldKind.Check, "sí") { When = "salida=varios" }
+                new("fichero", T("Hoja de cálculo"), FieldKind.File) { Extensions = ["csv", "xlsx", "json"], Hint = T("El nombre de las casillas, en la primera fila.") },
+                new("salida", T("Resultado"), FieldKind.Choice, "uno") { Choices = [("uno", T("Todos seguidos en un PDF")), ("varios", T("Un PDF por fila"))] },
+                new("nombre", T("Columna que da nombre a cada PDF"), FieldKind.Text) { When = "salida=varios", Hint = T("Vacío: se numeran.") },
+                new("fijo", T("Dejarlo fijo, sin casillas"), FieldKind.Check, "sí") { When = "salida=varios" }
             ]
         },
-        new("vaciar-formulario", Group, "Vaciar el formulario", "Clear", "Cada casilla, como al principio", input =>
+        new("vaciar-formulario", Group, T("Vaciar el formulario"), "Clear", T("Cada casilla, como al principio"), input =>
         {
             Need(input.Bytes);
             byte[] cleared = FormService.Clear(input.Bytes, out int count);
-            return new ToolResult(count == 0 ? null : cleared, count == 0 ? "Ya estaba vacío." : $"{Many(count, "casilla vaciada", "casillas vaciadas")}.");
-        }) { Words = "borrar limpiar restablecer reset" },
-        new("aplanar-formulario", Group, "Dejar fijo lo rellenado", "Flatten", "Las casillas pasan a ser parte de la página", input =>
+            return new ToolResult(count == 0 ? null : cleared, count == 0 ? T("Ya estaba vacío.") : $"{Many(count, T("casilla vaciada"), T("casillas vaciadas"))}.");
+        }) { Words = T("borrar limpiar restablecer reset") },
+        new("aplanar-formulario", Group, T("Dejar fijo lo rellenado"), "Flatten", T("Las casillas pasan a ser parte de la página"), input =>
         {
             int count = Need(input.Bytes);
-            return ToolResult.Of(FormService.Flatten(input.Bytes), $"{Many(count, "casilla fijada", "casillas fijadas")}: ya no se pueden cambiar.");
-        }) { Words = "acoplar aplanar bloquear" }
+            return ToolResult.Of(FormService.Flatten(input.Bytes), T($"{Many(count, T("casilla fijada"), T("casillas fijadas"))}: ya no se pueden cambiar."));
+        }) { Words = T("acoplar aplanar bloquear") }
     ];
 
     private static string Many(int n, string one, string more) => n == 1 ? "1 " + one : $"{n} {more}";
@@ -58,22 +58,22 @@ public static class FormTools
     private static int Need(byte[] bytes)
     {
         int count = FormService.Read(bytes).Count(f => f.Kind != FormKind.Signature);
-        return count > 0 ? count : throw new ToolError("este PDF no tiene casillas. Si es un impreso, usa antes «Reconocer casillas».");
+        return count > 0 ? count : throw new ToolError(T("este PDF no tiene casillas. Si es un impreso, usa antes «Reconocer casillas»."));
     }
 
     private static ToolResult Detect(ToolInput input)
     {
         int total = PdfDocumentInformation.Read(TextEditService.OpenDocument(input.Bytes)).PageCount;
         byte[] made = FormService.Detect(input.Bytes, input.Pages(total).ToHashSet(), out int count, input.Cancel);
-        return new ToolResult(count == 0 ? null : made, count == 0 ? "No se ha encontrado ningún hueco que rellenar. Puedes poner las casillas a mano con «Preparar formulario»."
-            : $"{Many(count, "casilla puesta", "casillas puestas")}. Repásalas: puedes moverlas, cambiarlas o quitarlas.");
+        return new ToolResult(count == 0 ? null : made, count == 0 ? T("No se ha encontrado ningún hueco que rellenar. Puedes poner las casillas a mano con «Preparar formulario».")
+            : T($"{Many(count, T("casilla puesta"), T("casillas puestas"))}. Repásalas: puedes moverlas, cambiarlas o quitarlas."));
     }
 
     private static ToolResult Export(ToolInput input)
     {
         Need(input.Bytes);
         PdfDocument document = TextEditService.OpenDocument(input.Bytes);
-        string format = input.Text("formato"), name = Path.GetFileNameWithoutExtension(input.Name) + "-datos." + format;
+        string format = input.Text("formato"), name = Path.GetFileNameWithoutExtension(input.Name) + T("-datos.") + format;
         FormField[] fields = [.. FormService.Read(document).Where(f => f.Kind is not (FormKind.Button or FormKind.Signature)).DistinctBy(f => f.Name)];
         string Value(FormField f) => f.Kind is FormKind.Check or FormKind.Radio && f.Value == "Off" ? "" : f.Values.Count > 1 ? string.Join("; ", f.Values) : f.Value;
         byte[] data = format switch
@@ -82,9 +82,9 @@ public static class FormTools
             "xfdf" => PlainStates(PdfXfdfFormData.Write(PdfFormDataExporter.Export(document, input.Name)), fields),
             "json" => JsonSerializer.SerializeToUtf8Bytes(fields.ToDictionary(f => f.Name, Value), new CoreJson(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).DictionaryStringString),
             // Con punto y coma y la marca de UTF-8, el Excel en español lo abre bien con doble clic.
-            _ => [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(string.Join(';', fields.Select(f => Csv(f.Name))) + "\r\n" + string.Join(';', fields.Select(f => Csv(Value(f)))) + "\r\n")]
+            _ => [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(string.Join(CsvSeparator, fields.Select(f => Csv(f.Name))) + "\r\n" + string.Join(CsvSeparator, fields.Select(f => Csv(Value(f)))) + "\r\n")]
         };
-        return new ToolResult(null, $"{Many(fields.Length, "dato", "datos")} en {name}.") { Files = [(name, data)] };
+        return new ToolResult(null, T($"{Many(fields.Length, T("dato"), T("datos"))} en {name}.")) { Files = [(name, data)] };
     }
 
     /// <summary>El motor escribe el estado de una casilla como «/Off»; en XFDF va sin la barra, que es como lo lee Acrobat.</summary>
@@ -119,9 +119,9 @@ public static class FormTools
                 ".xlsx" => PdfDataRecordReader.FromXlsx(Sound(data)),
                 _ => CsvRows(data)
             };
-            return rows.Count > 0 ? rows : throw new ToolError("el fichero no tiene ninguna fila de datos.");
+            return rows.Count > 0 ? rows : throw new ToolError(T("el fichero no tiene ninguna fila de datos."));
         }
-        catch (Exception e) when (e is FormatException or JsonException or InvalidDataException or ArgumentException or System.Xml.XmlException) { throw new ToolError($"no se entiende el fichero de datos: {Documents.Reason.Of(e)}"); }
+        catch (Exception e) when (e is FormatException or JsonException or InvalidDataException or ArgumentException or System.Xml.XmlException) { throw new ToolError(T($"no se entiende el fichero de datos: {Documents.Reason.Of(e)}")); }
     }
 
     /// <summary>Una hoja con una sola letra en la última columna vale por filas de 16.384 casillas: se cuenta antes de leerla.</summary>
@@ -139,8 +139,8 @@ public static class FormTools
                 if (reader.NodeType != System.Xml.XmlNodeType.Element) continue;
                 if (reader.LocalName == "row") rows++;
                 else if (reader.LocalName == "c" && reader.GetAttribute("r") is { } place) widest = Math.Max(widest, place.TakeWhile(char.IsAsciiLetter).Take(4).Aggregate(0, (n, c) => n * 26 + (c & 31)));
-                if (widest > 5000) throw new InvalidDataException("tiene demasiadas columnas.");
-                if (rows * widest > 5_000_000) throw new InvalidDataException("tiene demasiadas filas: pártelo en varios.");
+                if (widest > 5000) throw new InvalidDataException(T("tiene demasiadas columnas."));
+                if (rows * widest > 5_000_000) throw new InvalidDataException(T("tiene demasiadas filas: pártelo en varios."));
             }
         }
         return data;
@@ -173,14 +173,14 @@ public static class FormTools
             {
                 table[^1].Add(cell.ToString());
                 cell.Clear();
-                if (table[^1].Count > 5000) throw new InvalidDataException("tiene demasiadas columnas.");
+                if (table[^1].Count > 5000) throw new InvalidDataException(T("tiene demasiadas columnas."));
             }
             else if (c == '\n')
             {
                 table[^1].Add(cell.ToString().TrimEnd('\r'));
                 cell.Clear();
                 table.Add([]);
-                if (table.Count > 100_000 || (long)table.Count * table[0].Count > 5_000_000) throw new InvalidDataException("tiene demasiadas filas: pártelo en varios.");
+                if (table.Count > 100_000 || (long)table.Count * table[0].Count > 5_000_000) throw new InvalidDataException(T("tiene demasiadas filas: pártelo en varios."));
             }
             else cell.Append(c);
         }
@@ -225,23 +225,23 @@ public static class FormTools
     private static ToolResult Import(ToolInput input)
     {
         Need(input.Bytes);
-        if (input.Text("fichero").Length == 0) throw new ToolError("falta elegir un fichero.");
+        if (input.Text("fichero").Length == 0) throw new ToolError(T("falta elegir un fichero."));
         IReadOnlyDictionary<string, string?> row = Rows(input.Text("fichero"))[0];
         ILookup<string, FormField> fields = ByKey(input.Bytes);
         Dictionary<string, IReadOnlyList<string>> values = Match(fields, row);
-        if (values.Count == 0) throw new ToolError("ningún nombre de columna del fichero coincide con una casilla. Con «Sacar los datos» ves cómo se llaman.");
+        if (values.Count == 0) throw new ToolError(T("ningún nombre de columna del fichero coincide con una casilla. Con «Sacar los datos» ves cómo se llaman."));
         int lost = row.Count(c => !string.IsNullOrWhiteSpace(c.Value) && !fields.Contains(Key(c.Key)));
-        return ToolResult.Of(FormService.Fill(input.Bytes, values), $"{Many(values.Count, "casilla rellenada", "casillas rellenadas")}.{(lost > 0 ? $" {Many(lost, "columna no tiene", "columnas no tienen")} casilla." : "")}");
+        return ToolResult.Of(FormService.Fill(input.Bytes, values), $"{Many(values.Count, T("casilla rellenada"), T("casillas rellenadas"))}.{(lost > 0 ? T($" {Many(lost, T("columna no tiene"), T("columnas no tienen"))} casilla.") : "")}");
     }
 
     private static ToolResult Merge(ToolInput input)
     {
         Need(input.Bytes);
-        if (input.Text("fichero").Length == 0) throw new ToolError("falta elegir un fichero.");
+        if (input.Text("fichero").Length == 0) throw new ToolError(T("falta elegir un fichero."));
         IReadOnlyList<IReadOnlyDictionary<string, string?>> rows = Rows(input.Text("fichero"));
-        if (rows.Count > 2000) throw new ToolError($"son {rows.Count} filas; el máximo de una vez son 2.000.");
+        if (rows.Count > 2000) throw new ToolError(T($"son {rows.Count} filas; el máximo de una vez son 2.000."));
         ILookup<string, FormField> fields = ByKey(input.Bytes);
-        if (Match(fields, rows[0]).Count == 0) throw new ToolError("ningún nombre de columna del fichero coincide con una casilla. Con «Sacar los datos» ves cómo se llaman.");
+        if (Match(fields, rows[0]).Count == 0) throw new ToolError(T("ningún nombre de columna del fichero coincide con una casilla. Con «Sacar los datos» ves cómo se llaman."));
         bool one = input.Text("salida") != "varios", still = one || input.On("fijo");
         string root = Path.GetFileNameWithoutExtension(input.Name), by = Key(input.Text("nombre"));
         var made = new List<(string Name, byte[] Data)>();
@@ -249,7 +249,7 @@ public static class FormTools
         for (int i = 0; i < rows.Count; i++)
         {
             input.Cancel.ThrowIfCancellationRequested();
-            input.Progress?.Invoke($"Rellenando {i + 1} de {rows.Count}…");
+            input.Progress?.Invoke(T($"Rellenando {i + 1} de {rows.Count}…"));
             byte[] filled = FormService.Fill(input.Bytes, Match(fields, rows[i]));
             if (still) filled = FormService.Flatten(filled);
             string called = by.Length == 0 ? "" : PageTools.Safe(rows[i].Where(c => Key(c.Key) == by).Select(c => c.Value ?? "").FirstOrDefault() ?? "");
@@ -257,8 +257,8 @@ public static class FormTools
             for (int n = 2; !names.Add(free); n++) free = $"{name} ({n})";
             made.Add((free + ".pdf", filled));
         }
-        if (!one) return new ToolResult(null, $"{Many(made.Count, "PDF relleno", "PDF rellenos")}.") { Files = made };
-        input.Progress?.Invoke("Juntando…");
-        return new ToolResult(PageOperations.Combine([.. made.Select(m => m.Data)]), $"{Many(made.Count, "documento relleno", "documentos rellenos")} en un PDF.") { OpensNew = true };
+        if (!one) return new ToolResult(null, $"{Many(made.Count, T("PDF relleno"), T("PDF rellenos"))}.") { Files = made };
+        input.Progress?.Invoke(T("Juntando…"));
+        return new ToolResult(PageOperations.Combine([.. made.Select(m => m.Data)]), T($"{Many(made.Count, T("documento relleno"), T("documentos rellenos"))} en un PDF.")) { OpensNew = true };
     }
 }

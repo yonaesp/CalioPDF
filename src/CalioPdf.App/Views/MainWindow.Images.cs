@@ -20,17 +20,17 @@ public partial class MainWindow
     {
         if (image.Kind == PageObjectKind.Image)
         {
-            yield return Item("Cambiar por otra…", "", () => _ = SwapImageAsync(image));
-            yield return Item("Copiar la imagen", "", () => _ = CopyImageAsync(image));
-            yield return Item("Guardar la imagen…", "", () => _ = SaveImageAsync(image));
+            yield return Item(T("Cambiar por otra…"), "", () => _ = SwapImageAsync(image));
+            yield return Item(T("Copiar la imagen"), "", () => _ = CopyImageAsync(image));
+            yield return Item(T("Guardar la imagen…"), "", () => _ = SaveImageAsync(image));
         }
         if (image.Kind != PageObjectKind.Path)
         {
-            yield return MenuGroup("Girar y recortar", [.. TurnItems()]);
-            yield return Item("Describir imagen…", "", () => _ = DescribeImageAsync(image));
+            yield return MenuGroup(T("Girar y recortar"), [.. TurnItems()]);
+            yield return Item(T("Describir imagen…"), "", () => _ = DescribeImageAsync(image));
             yield return new Separator();
         }
-        yield return Item(image.Kind switch { PageObjectKind.Image => "Eliminar la imagen", PageObjectKind.Path => "Eliminar el recuadro", _ => "Eliminar el dibujo" }, "Delete", () => _ = DeletePickedAsync());
+        yield return Item(image.Kind switch { PageObjectKind.Image => T("Eliminar la imagen"), PageObjectKind.Path => T("Eliminar el recuadro"), _ => T("Eliminar el dibujo") }, "Delete", () => _ = DeletePickedAsync());
     }
 
     private async Task SwapImageAsync(PageObject image, string? path = null)
@@ -39,7 +39,7 @@ public partial class MainWindow
         if (path is null && _testing) path = _testTarget;
         if (path is null)
         {
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Imagen nueva", FileTypeFilter = [ImageFiles] });
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = T("Imagen nueva"), FileTypeFilter = [ImageFiles] });
             if (files.FirstOrDefault()?.TryGetLocalPath() is not { } chosen) return;
             path = chosen;
         }
@@ -51,10 +51,10 @@ public partial class MainWindow
             using SKCodec? codec = SKCodec.Create(path);
             if (codec is { EncodedFormat: SKEncodedImageFormat.Jpeg, EncodedOrigin: SKEncodedOrigin.TopLeft }) jpeg = Core.Tools.JpegInfo.WithoutPrivate(await File.ReadAllBytesAsync(path));
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { SetStatus($"No se puede abrir esa imagen: {Reason.Of(e)}", Paleta.Bad); return; }
+        catch (Exception e) when (e is not OutOfMemoryException) { SetStatus(T($"No se puede abrir esa imagen: {Reason.Of(e)}"), Paleta.Bad); return; }
         Pick(null);
         // No se libera al terminar: «Restaurar» puede repetir el cambio.
-        await RunEditAsync(b => ImageSwap.Replace(b, image, picture, jpeg), "Imagen cambiada.");
+        await RunEditAsync(b => ImageSwap.Replace(b, image, picture, jpeg), T("Imagen cambiada."));
     }
 
     private async Task DescribeImageAsync(PageObject image)
@@ -63,33 +63,33 @@ public partial class MainWindow
         string? old;
         try { old = await Task.Run(() => ImageDescription.Read(session.Bytes, image)); }
         catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); old = null; }
-        string? text = _testing ? _testTarget : await Dialogs.AskTextAsync(this, "Describir imagen", "Qué se ve. Lo lee en voz alta el lector de pantalla de quien no puede verla.", value: old ?? "");
+        string? text = _testing ? _testTarget : await Dialogs.AskTextAsync(this, T("Describir imagen"), T("Qué se ve. Lo lee en voz alta el lector de pantalla de quien no puede verla."), value: old ?? "");
         if (text is null || text.Trim() == (old ?? "")) return;
-        await RunEditAsync(b => ImageDescription.Write(b, image, text), text.Trim().Length == 0 ? "Descripción quitada." : $"Descripción puesta: «{Short(text.Trim())}».");
+        await RunEditAsync(b => ImageDescription.Write(b, image, text), text.Trim().Length == 0 ? T("Descripción quitada.") : T($"Descripción puesta: «{Short(text.Trim())}»."));
     }
 
     private async Task<PdfiumImage?> ReadImageAsync(PageObject image)
     {
         if (_session is not { } session) return null;
-        if (!session.CanCopy) { SetStatus("El autor de este PDF no permite copiar su contenido.", Paleta.Bad); return null; }
+        if (!session.CanCopy) { SetStatus(T("El autor de este PDF no permite copiar su contenido."), Paleta.Bad); return null; }
         PdfiumImage? read = await Task.Run(() => session.Render.GetImage(image.PageIndex, image.Order));
-        if (read is null) SetStatus("No se puede leer esta imagen.", Paleta.Bad);
+        if (read is null) SetStatus(T("No se puede leer esta imagen."), Paleta.Bad);
         return read;
     }
 
     private async Task SaveImageAsync(PageObject image)
     {
         if (await ReadImageAsync(image) is not { } read) return;
-        string name = $"{Path.GetFileNameWithoutExtension(_session!.DisplayName)}_imagen";
+        string name = T($"{Path.GetFileNameWithoutExtension(_session!.DisplayName)}_imagen");
         bool original = read.Jpeg is not null;
-        if (await PickSaveAsync("Guardar la imagen", name + (original ? ".jpg" : ".png"), original ? [("Imagen JPG", "jpg"), ("Imagen PNG", "png")] : [("Imagen PNG", "png"), ("Imagen JPG", "jpg")]) is not { } path) return;
+        if (await PickSaveAsync(T("Guardar la imagen"), name + (original ? ".jpg" : ".png"), original ? [(T("Imagen JPG"), "jpg"), (T("Imagen PNG"), "png")] : [(T("Imagen PNG"), "png"), (T("Imagen JPG"), "jpg")]) is not { } path) return;
         bool jpg = Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg";
         try
         {
             await Task.Run(() => File.WriteAllBytes(path, jpg && original ? read.Jpeg! : !jpg && read.Pixels is { } p ? PageLayout.Png(p) : Convert(read, jpg)));
-            SetStatus($"Imagen guardada en {path}", Paleta.Good);
+            SetStatus(T($"Imagen guardada en {path}"), Paleta.Good);
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); SetStatus($"No se pudo guardar: {Reason.Of(e)}", Paleta.Bad); }
+        catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); SetStatus(T($"No se pudo guardar: {Reason.Of(e)}"), Paleta.Bad); }
 
         static byte[] Convert(PdfiumImage read, bool jpg)
         {
@@ -104,10 +104,10 @@ public partial class MainWindow
     private static SKBitmap Decode(PdfiumImage read)
     {
         using SKData data = SKData.CreateCopy(read.Pixels is { } p ? PageLayout.Png(p) : read.Jpeg!);
-        using SKCodec codec = SKCodec.Create(data) ?? throw new InvalidDataException("la imagen está dañada.");
+        using SKCodec codec = SKCodec.Create(data) ?? throw new InvalidDataException(T("la imagen está dañada."));
         // El tamaño lo dice la cabecera, y puede ser mentira: se mira antes de pedir la memoria.
-        if ((long)codec.Info.Width * codec.Info.Height > Pictures.MaxPixels) throw new InvalidDataException("la imagen es demasiado grande.");
-        return SKBitmap.Decode(codec) ?? throw new InvalidDataException("la imagen está dañada.");
+        if ((long)codec.Info.Width * codec.Info.Height > Pictures.MaxPixels) throw new InvalidDataException(T("la imagen es demasiado grande."));
+        return SKBitmap.Decode(codec) ?? throw new InvalidDataException(T("la imagen está dañada."));
     }
 
     private async Task CopyImageAsync(PageObject image)
@@ -118,9 +118,9 @@ public partial class MainWindow
             using SKBitmap bitmap = await Task.Run(() => Decode(read));
             using SKBitmap plain = bitmap.Copy(SKColorType.Bgra8888);
             var pixels = new PageBitmap(plain.Width, plain.Height, plain.GetPixelSpan().ToArray());
-            if (await ToClipboardAsync(pixels, AlphaFormat.Premul)) SetStatus($"Imagen copiada ({pixels.Width} × {pixels.Height}).", Paleta.Good);
+            if (await ToClipboardAsync(pixels, AlphaFormat.Premul)) SetStatus(T($"Imagen copiada ({pixels.Width} × {pixels.Height})."), Paleta.Good);
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); SetStatus($"No se pudo copiar: {Reason.Of(e)}", Paleta.Bad); }
+        catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); SetStatus(T($"No se pudo copiar: {Reason.Of(e)}"), Paleta.Bad); }
     }
 
     private async Task<bool> ToClipboardAsync(PageBitmap pixels, AlphaFormat alpha)

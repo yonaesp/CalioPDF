@@ -12,20 +12,20 @@ public static class CodeTools
 
     public static IEnumerable<DocumentTool> All() =>
     [
-        new("código", "Marcas y numeración", "Código QR o de barras", "Qr", "De una web, un texto, un contacto o una Wi-Fi, donde lo quieras de la página", Run)
+        new("código", T("Marcas y numeración"), T("Código QR o de barras"), "Qr", T("De una web, un texto, un contacto o una Wi-Fi, donde lo quieras de la página"), Run)
         {
-            Preview = true, Accept = "Poner", Words = "qr barras ean code128 datamatrix pdf417 enlace wifi contacto vcard",
+            Preview = true, Accept = T("Poner"), Words = T("qr barras ean code128 datamatrix pdf417 enlace wifi contacto vcard"),
             Fields =
             [
-                new("clase", "Clase", FieldKind.Choice, "qr") { Choices = Codes.Kinds },
-                new("qué", "Contenido", FieldKind.Choice, "texto") { When = "clase=qr", Choices = [("texto", "Web o texto"), ("contacto", "Un contacto"), ("wifi", "Una red Wi-Fi"), ("correo", "Escribir un correo"), ("teléfono", "Llamar a un teléfono")] },
-                new("texto", "Texto, dirección web o número", FieldKind.Text) { Hint = "https://…" },
-                new("contraseña", "Contraseña de la Wi-Fi", FieldKind.Password) { When = "qué=wifi" },
-                new("teléfono", "Teléfono", FieldKind.Text) { When = "qué=contacto" }, new("correo", "Correo", FieldKind.Text) { When = "qué=contacto" }, new("empresa", "Empresa", FieldKind.Text) { When = "qué=contacto" },
-                new("tamaño", "Tamaño (mm)", FieldKind.Number, "25") { Min = 8, Max = 200 },
-                new("sitio", "Sitio", FieldKind.Choice, "abajo-derecha") { Choices = [("arriba-izquierda", "Arriba, a la izquierda"), ("arriba-derecha", "Arriba, a la derecha"), ("centro", "En el centro"), ("abajo-izquierda", "Abajo, a la izquierda"), ("abajo-centro", "Abajo, en el centro"), ("abajo-derecha", "Abajo, a la derecha")] },
-                new("margen", "Separación del borde (mm)", FieldKind.Number, "12") { Max = 100 }, new("fondo", "Con fondo blanco", FieldKind.Check, "sí"), new("color", "Color", FieldKind.Color, "#000000"),
-                new("páginas", "Páginas", FieldKind.Pages, "1")
+                new("clase", T("Clase"), FieldKind.Choice, "qr") { Choices = Codes.Kinds },
+                new("qué", T("Contenido"), FieldKind.Choice, "texto") { When = "clase=qr", Choices = [("texto", T("Web o texto")), ("contacto", T("Un contacto")), ("wifi", T("Una red Wi-Fi")), ("correo", T("Escribir un correo")), ("teléfono", T("Llamar a un teléfono"))] },
+                new("texto", T("Texto, dirección web o número"), FieldKind.Text) { Hint = T("https://…") },
+                new("contraseña", T("Contraseña de la Wi-Fi"), FieldKind.Password) { When = "qué=wifi" },
+                new("teléfono", T("Teléfono"), FieldKind.Text) { When = "qué=contacto" }, new("correo", T("Correo"), FieldKind.Text) { When = "qué=contacto" }, new("empresa", T("Empresa"), FieldKind.Text) { When = "qué=contacto" },
+                new("tamaño", T("Tamaño (mm)"), FieldKind.Number, "25") { Min = 8, Max = 200 },
+                new("sitio", T("Sitio"), FieldKind.Choice, "abajo-derecha") { Choices = [("arriba-izquierda", T("Arriba, a la izquierda")), ("arriba-derecha", T("Arriba, a la derecha")), ("centro", T("En el centro")), ("abajo-izquierda", T("Abajo, a la izquierda")), ("abajo-centro", T("Abajo, en el centro")), ("abajo-derecha", T("Abajo, a la derecha"))] },
+                new("margen", T("Separación del borde (mm)"), FieldKind.Number, "12") { Max = 100 }, new("fondo", T("Con fondo blanco"), FieldKind.Check, "sí"), new("color", T("Color"), FieldKind.Color, "#000000"),
+                new("páginas", T("Páginas"), FieldKind.Pages, "1")
             ]
         },
     ];
@@ -33,7 +33,7 @@ public static class CodeTools
     private static string Content(ToolInput i)
     {
         string text = i.Text("texto").Trim();
-        if (text.Length == 0) throw new ToolError("escribe lo que tiene que llevar el código.");
+        if (text.Length == 0) throw new ToolError(T("escribe lo que tiene que llevar el código."));
         return i.Text("clase") != "qr" ? text : i.Text("qué") switch
         {
             "contacto" => Codes.Card(text, "", i.Text("empresa").Trim(), i.Text("teléfono").Trim(), i.Text("correo").Trim(), "", ""),
@@ -58,6 +58,6 @@ public static class CodeTools
             Codes.Draw(b, code, x, y, w, h, i.Text("color"));
             return new PageMarks.Drawing(p, pw, ph, b);
         }).ToList();
-        return ToolResult.Of(PageMarks.Apply(i.Bytes, "código", drawings, behind: false, replace: false), "Código puesto. Pruébalo con el móvil antes de imprimirlo.");
+        return ToolResult.Of(PageMarks.Apply(i.Bytes, "código", drawings, behind: false, replace: false), T("Código puesto. Pruébalo con el móvil antes de imprimirlo."));
     }
 }

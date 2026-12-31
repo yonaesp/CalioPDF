@@ -406,13 +406,13 @@ public sealed partial class MainWindow
                 return true;
             case "menubar":
             {
-                // menubar <Archivo> [> <Nuevo>]: despliega un menú de la barra, para verlo. Sin nada, los cierra.
+                // menubar <Archivo> [> <Nuevo>]: despliega un menú de la barra, para verlo; con un número, ese, en cualquier idioma. Sin nada, los cierra.
                 Menu bar = this.GetVisualDescendants().OfType<Menu>().First();
                 if (arg.Length == 0) { bar.Close(); await Settle(300); return true; }
                 ItemsControl level = bar;
                 foreach (string name in arg.Split(" > "))
                 {
-                    if (level.Items.OfType<MenuItem>().FirstOrDefault(i => (i.Header as string)?.Replace("_", "") == name) is not { } next) { log($"  FALLO no hay menú «{name}»"); return true; }
+                    if (level.Items.OfType<MenuItem>().FirstOrDefault(i => (i.Header as string)?.Replace("_", "") == name) is not { } next && (!int.TryParse(name, out int nth) || (next = level.Items.OfType<MenuItem>().ElementAtOrDefault(nth - 1)) is null)) { log($"  FALLO no hay menú «{name}»"); return true; }
                     next.IsSubMenuOpen = true;
                     level = next;
                     await Settle(300);
@@ -556,15 +556,15 @@ public sealed partial class MainWindow
             case "guidecheck":
             {
                 // Cada nombre en negrita de la guía tiene que estar en un menú, en una herramienta o en un botón de verdad.
-                static string Plain(string s) => s.Replace("_", "").TrimEnd('…', ' ');
-                var names = new HashSet<string>(["Editar", "Tachar", "Copiar el formato", "Restaurar como estaba"]);
+                static string Plain(string s) => s.Replace("_", "").TrimEnd('…', ' ', '\u00a0');
+                var names = new HashSet<string>([T("Editar"), T("Tachar"), T("Copiar el formato"), T("Restaurar como estaba")]);
                 void Collect(ItemsControl menu, string path)
                 {
                     foreach (MenuItem item in menu.Items.OfType<MenuItem>())
                         if (item.Header is string h) { names.Add(Plain(h)); names.Add(path + Plain(h)); Collect(item, path + Plain(h) + " › "); }
                 }
                 Collect(_menuBar, "");
-                foreach (ToolEntry tool in ToolEntries()) { names.Add(tool.Name); names.Add("Herramientas › " + tool.Name); }
+                foreach (ToolEntry tool in ToolEntries()) { names.Add(tool.Name); names.Add(T("Herramientas") + " › " + tool.Name); }
                 foreach (string word in (string[])["Copiar el formato", "Restaurar como estaba"]) if (!File.ReadAllText(Path.Combine(Environment.GetEnvironmentVariable("CALIOPDF_FUENTES") ?? "/workspace", "src/CalioPdf.App/Views/MainWindow.Objects.cs")).Contains($"\"{word}\"")) log($"  FALLO ya no existe «{word}»");
                 int seen = 0;
                 foreach (GuideChapter c in GuideChapter.Load())

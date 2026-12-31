@@ -130,7 +130,7 @@ public static partial class FormService
         var editor = new PdfIncrementalPageEditor(document);
         foreach (var (name, now) in values)
         {
-            if (fields[name].FirstOrDefault() is not { } field) throw new NotSupportedException($"el formulario no tiene la casilla «{name}».");
+            if (fields[name].FirstOrDefault() is not { } field) throw new NotSupportedException(T($"el formulario no tiene la casilla «{name}»."));
             Set(editor, field, now);
         }
         byte[] filled = editor.Build();
@@ -153,7 +153,7 @@ public static partial class FormService
             case FormKind.Radio: editor.SetRadioButtonValue(field.Name, first is "" or "Off" ? null : first); break;
             case FormKind.Combo: editor.SetChoiceFieldValue(field.Name, first, FontFor(Shown(field, first))); break;
             case FormKind.List: editor.SetChoiceFieldValues(field.Name, now, FontFor(string.Concat(now.Select(v => Shown(field, v))))); break;
-            default: throw new NotSupportedException("esa casilla no se rellena.");
+            default: throw new NotSupportedException(T("esa casilla no se rellena."));
         }
     }
 
@@ -273,8 +273,8 @@ public static partial class FormService
     {
         string root = kind switch
         {
-            FormKind.Text => "Texto", FormKind.Check => "Casilla", FormKind.Radio => "Opción", FormKind.Combo => "Desplegable", FormKind.List => "Lista",
-            FormKind.Button => "Botón", _ => "Firma"
+            FormKind.Text => T("Texto"), FormKind.Check => T("Casilla"), FormKind.Radio => T("Opción"), FormKind.Combo => T("Desplegable"), FormKind.List => T("Lista"),
+            FormKind.Button => T("Botón"), _ => T("Firma")
         };
         HashSet<string> taken = [.. fields.Select(f => f.Name)];
         for (int i = 1; ; i++) if (!taken.Contains(root + i)) return root + i;
@@ -284,7 +284,7 @@ public static partial class FormService
     {
         PdfDocument document = TextEditService.OpenDocument(source);
         var editor = new PdfIncrementalPageEditor(document);
-        if (Read(document).Any(f => f.Name == field.Name)) throw new NotSupportedException($"ya hay una casilla que se llama «{field.Name}».");
+        if (Read(document).Any(f => f.Name == field.Name)) throw new NotSupportedException(T($"ya hay una casilla que se llama «{field.Name}»."));
         Add(editor, field);
         return editor.Build();
     }
@@ -294,7 +294,7 @@ public static partial class FormService
         PdfContentBounds b = f.Bounds;
         var data = new PdfFormFieldMetadata { Tooltip = f.Tooltip.Length > 0 ? f.Tooltip : f.Name };
         var options = new PdfFormFieldOptions { ReadOnly = f.ReadOnly, Required = f.Required };
-        string[] texts = f.Options.Count > 0 ? [.. f.Options.Select(o => o.Text)] : ["Opción 1", "Opción 2"];
+        string[] texts = f.Options.Count > 0 ? [.. f.Options.Select(o => o.Text)] : [T("Opción 1"), T("Opción 2")];
         string? chosen = texts.Contains(f.Value) ? f.Value : null;
         double size = f.FontSize > 0 ? f.FontSize : Math.Clamp(Math.Round(b.Height * 0.6), 6, 12);
         TrueTypeFont? font = FontFor(f.Value + string.Concat(texts));
@@ -314,7 +314,7 @@ public static partial class FormService
                 break;
             case FormKind.List: editor.AddListBox(f.Page, f.Name, b.Left, b.Bottom, b.Width, b.Height, texts, chosen, size, font, data, options, choiceOptions: new PdfChoiceFieldOptions { AppearanceStyle = style }); break;
             case FormKind.Signature: editor.AddSignatureField(f.Page, f.Name, b.Left, b.Bottom, b.Width, b.Height, data, options, appearanceStyle: style); break;
-            default: throw new NotSupportedException("ese tipo de casilla no se crea así.");
+            default: throw new NotSupportedException(T("ese tipo de casilla no se crea así."));
         }
     }
 
@@ -322,7 +322,7 @@ public static partial class FormService
     public static byte[] AddOptions(byte[] source, string name, string tooltip, IReadOnlyList<(int Page, PdfContentBounds Bounds, string Value)> options, bool required)
     {
         PdfDocument document = TextEditService.OpenDocument(source);
-        if (Read(document).Any(f => f.Name == name)) throw new NotSupportedException($"ya hay una casilla que se llama «{name}».");
+        if (Read(document).Any(f => f.Name == name)) throw new NotSupportedException(T($"ya hay una casilla que se llama «{name}»."));
         return new PdfIncrementalPageEditor(document).AddRadioGroup(name, options.Select(o => new PdfRadioButtonOption(o.Page, o.Bounds.Left, o.Bounds.Bottom, o.Bounds.Width, o.Bounds.Height, Ascii(o.Value, "1"))),
             null, new PdfFormFieldMetadata { Tooltip = tooltip.Length > 0 ? tooltip : name }, new PdfFormFieldOptions { Required = required }).Build();
     }
@@ -348,14 +348,14 @@ public static partial class FormService
 
     /// <summary>La casilla número <paramref name="widget"/> de las que tiene ese campo: su número de objeto cambia de una versión a otra; esto, no.</summary>
     public static FormField Find(PdfDocument document, string name, int widget) =>
-        Read(document).Where(f => f.Name == name).ElementAtOrDefault(widget) ?? throw new NotSupportedException($"el formulario ya no tiene la casilla «{name}».");
+        Read(document).Where(f => f.Name == name).ElementAtOrDefault(widget) ?? throw new NotSupportedException(T($"el formulario ya no tiene la casilla «{name}»."));
 
     /// <summary>Cambia cómo es una casilla. Se quita y se vuelve a poner con sus datos, y así vale para todo: opciones, letra, líneas, límite.</summary>
     public static byte[] Change(byte[] source, string name, FormField to, FormFormat format, int decimals, FormTotal total, IReadOnlyList<string> of, bool keepScripts = false)
     {
         PdfDocument document = TextEditService.OpenDocument(source);
         FormField[] widgets = [.. Read(document).Where(f => f.Name == name)];
-        if (widgets.Length == 0) throw new NotSupportedException($"el formulario ya no tiene la casilla «{name}».");
+        if (widgets.Length == 0) throw new NotSupportedException(T($"el formulario ya no tiene la casilla «{name}»."));
         byte[] bytes = source;
         if (widgets[0].Kind is FormKind.Radio or FormKind.Button || widgets.Length > 1)
         {
@@ -366,7 +366,7 @@ public static partial class FormService
             if (to.Name != name) bytes = new PdfIncrementalPageEditor(TextEditService.OpenDocument(bytes)).RenameFormField(name, to.Name).Build();
             return bytes;
         }
-        if (to.Name != name && Read(document).Any(f => f.Name == to.Name)) throw new NotSupportedException($"ya hay una casilla que se llama «{to.Name}».");
+        if (to.Name != name && Read(document).Any(f => f.Name == to.Name)) throw new NotSupportedException(T($"ya hay una casilla que se llama «{to.Name}»."));
         PdfObject? scripts = keepScripts && FieldObject(document, widgets[0]) is var (_, was) ? PdfAccess.Get(document, was, "AA") : null;
         bytes = Add(Remove(source, name), to with { Page = widgets[0].Page });
         if (scripts is not null)
@@ -467,7 +467,7 @@ public static partial class FormService
             if (count >= MostDetected) break;
             if (already.Any(a => a.Page == f.Page && Math.Min(a.Bounds.Right, f.Bounds.Right) - Math.Max(a.Bounds.Left, f.Bounds.Left) > 1
                 && Math.Min(a.Bounds.Top, f.Bounds.Top) - Math.Max(a.Bounds.Bottom, f.Bounds.Bottom) > 1)) continue;
-            string clean = NotForName().Replace(f.Tooltip, " ").Trim(), root = clean.Length == 0 ? "Campo" : clean.Length > 50 ? clean[..50].Trim() : clean, name = root;
+            string clean = NotForName().Replace(f.Tooltip, " ").Trim(), root = clean.Length == 0 ? T("Campo") : clean.Length > 50 ? clean[..50].Trim() : clean, name = root;
             // Se sigue contando por donde iba: empezando desde el 2 cada vez, miles de casillas iguales no acabarían.
             while (!names.Add(name)) name = $"{root} {last[root] = last.GetValueOrDefault(root, 1) + 1}";
             Add(editor, f with { Name = name, Bare = true });

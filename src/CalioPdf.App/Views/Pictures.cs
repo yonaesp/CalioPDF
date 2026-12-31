@@ -16,17 +16,17 @@ public static class Pictures
     public static SKBitmap Load(string path, int maxSide = 4000)
     {
         path = CalioPdf.Core.Creation.PhonePhoto.Readable(path);
-        using SKCodec codec = SKCodec.Create(path) ?? throw new InvalidDataException("no es una imagen que se pueda abrir.");
+        using SKCodec codec = SKCodec.Create(path) ?? throw new InvalidDataException(T("no es una imagen que se pueda abrir."));
         // Un JPG enorme se puede abrir ya reducido, sin tenerlo entero en memoria.
         SKSizeI open = codec.Info.Size;
         if ((long)open.Width * open.Height > MaxPixels) open = codec.GetScaledDimensions(Math.Min(1, 2f * maxSide / Math.Max(open.Width, open.Height)));
-        if ((long)open.Width * open.Height > MaxPixels) throw new InvalidDataException("la imagen es demasiado grande.");
+        if ((long)open.Width * open.Height > MaxPixels) throw new InvalidDataException(T("la imagen es demasiado grande."));
         var info = new SKImageInfo(open.Width, open.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         var raw = new SKBitmap(info);
         if (codec.GetPixels(info, raw.GetPixels()) is not (SKCodecResult.Success or SKCodecResult.IncompleteInput))
         {
             raw.Dispose();
-            throw new InvalidDataException("la imagen está dañada.");
+            throw new InvalidDataException(T("la imagen está dañada."));
         }
         bool turned = codec.EncodedOrigin is SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
         double k = Math.Min(1, maxSide / (double)Math.Max(info.Width, info.Height));
@@ -79,7 +79,7 @@ public static class Pictures
         try
         {
             using SKPixmap source = bitmap.PeekPixels();
-            if (!source.ReadPixels(info, handle.AddrOfPinnedObject(), info.RowBytes)) throw new InvalidDataException("no se puede leer la imagen.");
+            if (!source.ReadPixels(info, handle.AddrOfPinnedObject(), info.RowBytes)) throw new InvalidDataException(T("no se puede leer la imagen."));
         }
         finally { handle.Free(); }
         return pixels;

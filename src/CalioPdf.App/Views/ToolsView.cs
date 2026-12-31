@@ -13,7 +13,7 @@ public sealed record ToolEntry(string Group, string Name, string Icon, string De
 /// <summary>Todas las herramientas, por grupos y con buscador. Tapa el documento mientras se elige.</summary>
 public sealed class ToolsView : Border
 {
-    private readonly TextBox _search = new() { PlaceholderText = "Buscar una herramienta: comprimir, firmar, tachar…", Width = 420, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly TextBox _search = new() { PlaceholderText = T("Buscar una herramienta: comprimir, firmar, tachar…"), Width = 420, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly StackPanel _list = new() { Spacing = 18 };
     private IReadOnlyList<ToolEntry> _entries = [];
     public event Action? Dismissed;
@@ -23,7 +23,7 @@ public sealed class ToolsView : Border
         Background = Paleta.ChromeAlt;
         IsVisible = false;
         var close = new Button { Content = Icons.Make(Icons.Close, 14), Background = Brushes.Transparent, Padding = new Thickness(8, 6) };
-        ToolTip.SetTip(close, "Volver al documento (Esc)");
+        ToolTip.SetTip(close, T("Volver al documento (Esc)"));
         close.Click += (_, _) => Dismissed?.Invoke();
         DockPanel.SetDock(close, Dock.Right);
         var head = new DockPanel { Margin = new Thickness(28, 20, 20, 14), Children = { close, _search } };
@@ -72,8 +72,8 @@ public sealed class ToolsView : Border
         _list.Children.Clear();
         bool searching = !string.IsNullOrWhiteSpace(_search.Text);
         var found = Matches().ToList();
-        if (found.Count == 0) { _list.Children.Add(new Label { Text = "No hay ninguna con ese nombre.", Foreground = Paleta.TextMuted }); return; }
-        foreach (var group in searching ? found.GroupBy(_ => "Resultados") : found.GroupBy(e => e.Group))
+        if (found.Count == 0) { _list.Children.Add(new Label { Text = T("No hay ninguna con ese nombre."), Foreground = Paleta.TextMuted }); return; }
+        foreach (var group in searching ? found.GroupBy(_ => T("Resultados")) : found.GroupBy(e => e.Group))
         {
             var cards = new WrapPanel { Orientation = Orientation.Horizontal };
             foreach (ToolEntry entry in group) cards.Children.Add(Card(entry));

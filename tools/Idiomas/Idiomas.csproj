@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);RS1036</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- El compilador de C# que ya trae el SDK: sin paquete nuevo. -->
+    <Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.dll" />
+    <Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.CSharp.dll" />
+    <None Include="usos.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

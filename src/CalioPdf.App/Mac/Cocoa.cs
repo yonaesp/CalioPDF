@@ -24,7 +24,7 @@ internal static class Cocoa
     private static readonly IntPtr AppKit = NativeLibrary.Load("/System/Library/Frameworks/AppKit.framework/AppKit");
     public static void Need(string framework) => NativeLibrary.Load($"/System/Library/Frameworks/{framework}.framework/{framework}");
 
-    public static IntPtr Class(string name) => objc_getClass(name) is var found && found != IntPtr.Zero ? found : throw new NotSupportedException($"este Mac no tiene {name}.");
+    public static IntPtr Class(string name) => objc_getClass(name) is var found && found != IntPtr.Zero ? found : throw new NotSupportedException(T($"este Mac no tiene {name}."));
     public static IntPtr Send(IntPtr to, string what) => Msg(to, sel_registerName(what));
     public static IntPtr Send(IntPtr to, string what, IntPtr a) => Msg(to, sel_registerName(what), a);
     public static IntPtr Send(IntPtr to, string what, IntPtr a, IntPtr b) => Msg(to, sel_registerName(what), a, b);
@@ -44,6 +44,13 @@ internal static class Cocoa
         string name = (Read(Send(Send(Class("NSUserDefaults"), "standardUserDefaults"), "stringForKey:", Text("AppleLocale"))) ?? "").Split('@')[0].Replace('_', '-');
         try { if (name.Length > 0) System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(name); }
         catch (System.Globalization.CultureNotFoundException) { }
+    }
+
+    /// <summary>El primero de los idiomas elegidos en el Mac («de-AT»). La región puede ser otra.</summary>
+    public static string Language()
+    {
+        IntPtr all = Send(Class("NSLocale"), "preferredLanguages");
+        return all == IntPtr.Zero || Send(all, "count") == IntPtr.Zero ? "en" : Read(Send(all, "firstObject")) ?? "en";
     }
 
     public static IntPtr New(string name) => Send(Send(Class(name), "alloc"), "init");

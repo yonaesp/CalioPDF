@@ -130,7 +130,7 @@ public static partial class PageReader
                     {
                         PageImage image = PictureReader.Read(data)[0];
                         double w = Math.Min(width, image.Width * 0.75);
-                        to.Add(new Picture(image.Image, w, w * image.Height / image.Width) { After = 8, Alt = (string?)e.Attribute("alt") is { Length: > 0 } alt ? alt : "Imagen" });
+                        to.Add(new Picture(image.Image, w, w * image.Height / image.Width) { After = 8, Alt = (string?)e.Attribute("alt") is { Length: > 0 } alt ? alt : T("Imagen") });
                     }
                     catch (NotSupportedException) { }
                 return;

@@ -135,25 +135,25 @@ public sealed partial class MainWindow
         if (session is null) return false;
         if (session.IsSigned && _signedAccepted != session)
         {
-            string answer = await Dialogs.AskAsync(this, "Documento firmado",
-                "Este PDF lleva firma digital. Si cambias sus páginas, la firma deja de valer. ¿Seguir?", "Seguir", "Cancelar");
-            if (answer != "Seguir") return false;
+            string answer = await Dialogs.AskAsync(this, T("Documento firmado"),
+                T("Este PDF lleva firma digital. Si cambias sus páginas, la firma deja de valer. ¿Seguir?"), T("Seguir"), T("Cancelar"));
+            if (answer != T("Seguir")) return false;
             _signedAccepted = session;
         }
         if (!session.CanModify) { SetStatus(LockedMessage, Paleta.Bad); return false; }
-        SetStatus("Trabajando…");
+        SetStatus(T("Trabajando…"));
         await _editGate.WaitAsync();
         byte[] source = session.Bytes;
         byte[] result;
         try { result = await Task.Run(() => operation(source)); }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is IOException or UnauthorizedAccessException)
         {
-            SetStatus($"No se pudo: {Reason.Of(e)}", Paleta.Bad);
+            SetStatus(T($"No se pudo: {Reason.Of(e)}"), Paleta.Bad);
             return false;
         }
         finally { _editGate.Release(); }
         if (session != _session) return false;
-        if (ReferenceEquals(result, source)) { SetStatus("Sin cambios."); return true; }
+        if (ReferenceEquals(result, source)) { SetStatus(T("Sin cambios.")); return true; }
         _selectAfterChange = selectAfter;
         session.Push(result, new OtherChange(operation) { MovesPages = true });
         SetStatus(done, Paleta.Good);
@@ -163,17 +163,17 @@ public sealed partial class MainWindow
     private Task RotateSelectedAsync(bool clockwise)
     {
         var pages = Selection;
-        if (pages.Count == 0) { SetStatus("Elige antes alguna página."); return Task.CompletedTask; }
+        if (pages.Count == 0) { SetStatus(T("Elige antes alguna página.")); return Task.CompletedTask; }
         return RunPageOperationAsync(b => PageOperations.Rotate(b, pages, clockwise),
-            $"{Plural(pages.Count, "página girada", "páginas giradas")} a la {(clockwise ? "derecha" : "izquierda")}.", pages);
+            T($"{Plural(pages.Count, T("página girada"), T("páginas giradas"))} a la {(clockwise ? T("derecha") : T("izquierda"))}."), pages);
     }
 
     private Task DeleteSelectedAsync()
     {
         var pages = Selection;
-        if (pages.Count == 0) { SetStatus("Elige antes alguna página."); return Task.CompletedTask; }
+        if (pages.Count == 0) { SetStatus(T("Elige antes alguna página.")); return Task.CompletedTask; }
         int next = Math.Min(pages[0], (_session?.PageCount ?? 1) - pages.Count - 1);
-        return RunPageOperationAsync(b => PageOperations.Delete(b, pages), $"{Plural(pages.Count, "página eliminada", "páginas eliminadas")}.",
+        return RunPageOperationAsync(b => PageOperations.Delete(b, pages), $"{Plural(pages.Count, T("página eliminada"), T("páginas eliminadas"))}.",
             [Math.Max(0, next)]);
     }
 
@@ -182,7 +182,7 @@ public sealed partial class MainWindow
         int count = _session?.PageCount ?? 0;
         List<int> order = PageOperations.NewOrder(count, pages, before);
         var moved = pages.Select(p => order.IndexOf(p)).Where(i => i >= 0).ToList();
-        return RunPageOperationAsync(b => PageOperations.Move(b, pages, before), $"{Plural(pages.Count, "página movida", "páginas movidas")}.", moved);
+        return RunPageOperationAsync(b => PageOperations.Move(b, pages, before), $"{Plural(pages.Count, T("página movida"), T("páginas movidas"))}.", moved);
     }
 
     /// <summary>Dónde se inserta: detrás de la última página elegida, o al final.</summary>
@@ -191,16 +191,16 @@ public sealed partial class MainWindow
     private Task InsertBlankAsync()
     {
         int at = InsertionPoint();
-        return RunPageOperationAsync(b => PageOperations.InsertBlank(b, at, Math.Max(0, at - 1)), "Página en blanco insertada.", [at]);
+        return RunPageOperationAsync(b => PageOperations.InsertBlank(b, at, Math.Max(0, at - 1)), T("Página en blanco insertada."), [at]);
     }
 
     private async Task InsertFromFileAsync()
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Insertar páginas de otro PDF",
+            Title = T("Insertar páginas de otro PDF"),
             AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Documentos PDF") { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] }]
+            FileTypeFilter = [new FilePickerFileType(T("Documentos PDF")) { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] }]
         });
         if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
         await InsertFileAsync(path, InsertionPoint());
@@ -210,27 +210,27 @@ public sealed partial class MainWindow
     {
         byte[] other;
         try { other = DocumentSession.Readable(await File.ReadAllBytesAsync(path)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus($"No se pudo leer: {Reason.Of(e)}", Paleta.Bad); return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus(T($"No se pudo leer: {Reason.Of(e)}"), Paleta.Bad); return false; }
         int added;
         try { using var probe = PdfiumDocument.Open(other); added = probe.PageCount; }
-        catch (Exception e) when (e is InvalidDataException or UnauthorizedAccessException) { SetStatus($"No se puede insertar: {Reason.Of(e)}", Paleta.Bad); return false; }
+        catch (Exception e) when (e is InvalidDataException or UnauthorizedAccessException) { SetStatus(T($"No se puede insertar: {Reason.Of(e)}"), Paleta.Bad); return false; }
         return await RunPageOperationAsync(b => PageOperations.InsertDocument(b, at, other),
-            $"{Plural(added, "página insertada", "páginas insertadas")} de {Path.GetFileName(path)}.", Enumerable.Range(at, added).ToList());
+            T($"{Plural(added, T("página insertada"), T("páginas insertadas"))} de {Path.GetFileName(path)}."), Enumerable.Range(at, added).ToList());
     }
 
     private Task ExtractSelectedAsync()
     {
         var pages = Selection;
-        if (pages.Count == 0) { SetStatus("Elige antes las páginas que quieres extraer."); return Task.CompletedTask; }
+        if (pages.Count == 0) { SetStatus(T("Elige antes las páginas que quieres extraer.")); return Task.CompletedTask; }
         return ExtractAsync(pages);
     }
 
     private async Task ExtractAsync(IReadOnlyList<int> pages)
     {
-        if (_session is null) { SetStatus("Abre antes un PDF."); return; }
-        if (!await CommitAllAsync() || _session is null || !await UnprotectedOutAsync(_session, "lo que se extrae")) return;
-        if (await PickSaveAsync(pages.Count == 1 ? "Extraer la página a un PDF nuevo" : "Extraer páginas a un PDF nuevo",
-                $"{Path.GetFileNameWithoutExtension(_session.DisplayName)}_{PageRange(pages)}.pdf", ("Documento PDF", "pdf")) is { } path) await ExtractToAsync(pages, path);
+        if (_session is null) { SetStatus(T("Abre antes un PDF.")); return; }
+        if (!await CommitAllAsync() || _session is null || !await UnprotectedOutAsync(_session, T("lo que se extrae"))) return;
+        if (await PickSaveAsync(pages.Count == 1 ? T("Extraer la página a un PDF nuevo") : T("Extraer páginas a un PDF nuevo"),
+                $"{Path.GetFileNameWithoutExtension(_session.DisplayName)}_{PageRange(pages)}.pdf", (T("Documento PDF"), "pdf")) is { } path) await ExtractToAsync(pages, path);
     }
 
     private async Task<bool> ExtractToAsync(IReadOnlyList<int> pages, string path)
@@ -241,12 +241,12 @@ public sealed partial class MainWindow
         {
             byte[] extracted = await Task.Run(() => session.Locked(PageOperations.Extract(source, pages)));
             await File.WriteAllBytesAsync(path, extracted);
-            SetStatus($"{Plural(pages.Count, "página extraída", "páginas extraídas")} a {Path.GetFileName(path)}.", Paleta.Good);
+            SetStatus(T($"{Plural(pages.Count, T("página extraída"), T("páginas extraídas"))} a {Path.GetFileName(path)}."), Paleta.Good);
             return true;
         }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is IOException or UnauthorizedAccessException)
         {
-            SetStatus($"No se pudo extraer: {Reason.Of(e)}", Paleta.Bad);
+            SetStatus(T($"No se pudo extraer: {Reason.Of(e)}"), Paleta.Bad);
             return false;
         }
     }
@@ -255,11 +255,11 @@ public sealed partial class MainWindow
     {
         if (_session is null) return;
         int pages = _session.PageCount;
-        if (pages < 2) { SetStatus("Un PDF de una página no se puede dividir."); return; }
-        int? every = await Dialogs.AskNumberAsync(this, "Dividir el documento",
-            $"El documento tiene {pages} páginas. ¿Cuántas páginas quieres en cada parte?", 1, pages - 1, Math.Max(1, pages / 2));
-        if (every is null || _session is null || !await UnprotectedOutAsync(_session, "cada parte")) return;
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Carpeta para las partes", AllowMultiple = false });
+        if (pages < 2) { SetStatus(T("Un PDF de una página no se puede dividir.")); return; }
+        int? every = await Dialogs.AskNumberAsync(this, T("Dividir el documento"),
+            T($"El documento tiene {pages} páginas. ¿Cuántas páginas quieres en cada parte?"), 1, pages - 1, Math.Max(1, pages / 2));
+        if (every is null || _session is null || !await UnprotectedOutAsync(_session, T("cada parte"))) return;
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T("Carpeta para las partes"), AllowMultiple = false });
         if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } folder) return;
         await SplitToAsync(every.Value, folder);
     }
@@ -279,12 +279,12 @@ public sealed partial class MainWindow
                 string to = Free(Path.Combine(folder, $"{stem}_parte{i + 1}.pdf"));
                 await Task.Run(() => File.WriteAllBytes(to, session.Locked(part)));
             }
-            SetStatus($"Dividido en {parts.Count} partes de hasta {every} páginas, en {folder}.", Paleta.Good);
+            SetStatus(T($"Dividido en {parts.Count} partes de hasta {every} páginas, en {folder}."), Paleta.Good);
             return true;
         }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is IOException or UnauthorizedAccessException)
         {
-            SetStatus($"No se pudo dividir: {Reason.Of(e)}", Paleta.Bad);
+            SetStatus(T($"No se pudo dividir: {Reason.Of(e)}"), Paleta.Bad);
             return false;
         }
     }
@@ -295,7 +295,7 @@ public sealed partial class MainWindow
         {
             Title = T("Combinar archivos: elige dos o más PDF"),
             AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("Documentos PDF") { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] }]
+            FileTypeFilter = [new FilePickerFileType(T("Documentos PDF")) { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] }]
         });
         var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().OrderBy(p => Path.GetFileName(p), StringComparer.CurrentCultureIgnoreCase).ToList();
         if (paths.Count == 0 || ToolCatalog.Find("combinar") is not { } tool) return;
@@ -307,7 +307,7 @@ public sealed partial class MainWindow
 
     private async Task<bool> CombinePathsAsync(IReadOnlyList<string> paths)
     {
-        SetStatus($"Combinando {paths.Count} archivos…");
+        SetStatus(T($"Combinando {paths.Count} archivos…"));
         try
         {
             byte[] combined = await Task.Run(async () =>
@@ -316,14 +316,14 @@ public sealed partial class MainWindow
                 foreach (string p in paths) data.Add(DocumentSession.Readable(await File.ReadAllBytesAsync(p)));
                 return PageOperations.Combine(data);
             });
-            DocumentSession made = DocumentSession.Unsaved(combined, "Combinado.pdf");
+            DocumentSession made = DocumentSession.Unsaved(combined, T("Combinado.pdf"));
             await ShowNewAsync(made);
-            SetStatus($"Combinados {paths.Count} archivos ({made.PageCount} páginas). Guárdalo con Ctrl+S.", Paleta.Good);
+            SetStatus(T($"Combinados {paths.Count} archivos ({made.PageCount} páginas). Guárdalo con Ctrl+S."), Paleta.Good);
             return true;
         }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is IOException or UnauthorizedAccessException)
         {
-            SetStatus($"No se pudo combinar: {Reason.Of(e)}", Paleta.Bad);
+            SetStatus(T($"No se pudo combinar: {Reason.Of(e)}"), Paleta.Bad);
             return false;
         }
     }
@@ -331,32 +331,32 @@ public sealed partial class MainWindow
     private static string Plural(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
 
     /// <summary>«págs_3-5» o «pág_2» para el nombre de un fichero.</summary>
-    private static string PageRange(IReadOnlyList<int> pages) => pages.Count == 1 ? $"pág_{pages[0] + 1}"
-        : pages[^1] - pages[0] + 1 == pages.Count ? $"págs_{pages[0] + 1}-{pages[^1] + 1}" : $"{pages.Count}_págs";
+    private static string PageRange(IReadOnlyList<int> pages) => pages.Count == 1 ? T($"pág_{pages[0] + 1}")
+        : pages[^1] - pages[0] + 1 == pages.Count ? T($"págs_{pages[0] + 1}-{pages[^1] + 1}") : T($"{pages.Count}_págs");
 
     // ───────────────────────── Panel derecho ─────────────────────────
 
     private void BuildOrganizePanel(StackPanel panel)
     {
         int count = _session?.PageCount ?? 0, selected = _organizer.Selected.Count;
-        panel.Children.Add(Heading("Organizar páginas"));
+        panel.Children.Add(Heading(T("Organizar páginas")));
         panel.Children.Add(Muted(selected == 0
-            ? $"{Plural(count, "página", "páginas")}. Elige con clic, Ctrl+clic o Mayús+clic; arrastra para cambiarlas de sitio."
-            : $"{Plural(selected, "página elegida", "páginas elegidas")} de {count}."));
+            ? T($"{Plural(count, T("página"), T("páginas"))}. Elige con clic, Ctrl+clic o Mayús+clic; arrastra para cambiarlas de sitio.")
+            : T($"{Plural(selected, T("página elegida"), T("páginas elegidas"))} de {count}.")));
 
-        panel.Children.Add(Group("Girar",
-            ActionButton(Icons.RotateLeft, "Izquierda", selected > 0, () => _ = RotateSelectedAsync(false)),
-            ActionButton(Icons.Rotate, "Derecha", selected > 0, () => _ = RotateSelectedAsync(true))));
-        panel.Children.Add(ActionButton(Icons.Trash, "Eliminar", selected > 0 && selected < count, () => _ = DeleteSelectedAsync()));
+        panel.Children.Add(Group(T("Girar"),
+            ActionButton(Icons.RotateLeft, T("Izquierda"), selected > 0, () => _ = RotateSelectedAsync(false)),
+            ActionButton(Icons.Rotate, T("Derecha"), selected > 0, () => _ = RotateSelectedAsync(true))));
+        panel.Children.Add(ActionButton(Icons.Trash, T("Eliminar"), selected > 0 && selected < count, () => _ = DeleteSelectedAsync()));
         panel.Children.Add(new Border { Height = 1, Background = Paleta.Divider, Margin = new Thickness(0, 4) });
-        panel.Children.Add(Muted(selected > 0 ? $"Insertar detrás de la página {_organizer.Selected.Max() + 1}:" : "Insertar al final:"));
-        panel.Children.Add(ActionButton(Icons.Insert, "Página en blanco", true, () => _ = InsertBlankAsync()));
-        panel.Children.Add(ActionButton(Icons.Open, "Páginas de otro PDF…", true, () => _ = InsertFromFileAsync()));
+        panel.Children.Add(Muted(selected > 0 ? T($"Insertar detrás de la página {_organizer.Selected.Max() + 1}:") : T("Insertar al final:")));
+        panel.Children.Add(ActionButton(Icons.Insert, T("Página en blanco"), true, () => _ = InsertBlankAsync()));
+        panel.Children.Add(ActionButton(Icons.Open, T("Páginas de otro PDF…"), true, () => _ = InsertFromFileAsync()));
         panel.Children.Add(new Border { Height = 1, Background = Paleta.Divider, Margin = new Thickness(0, 4) });
-        panel.Children.Add(ActionButton(Icons.Extract, "Extraer a un PDF nuevo…", selected > 0, () => _ = ExtractSelectedAsync()));
-        panel.Children.Add(ActionButton(Icons.Split, "Dividir en partes…", count > 1, () => _ = SplitAsync()));
-        panel.Children.Add(ActionButton(Icons.Combine, "Combinar archivos…", true, () => _ = CombineFilesAsync()));
-        panel.Children.Add(Muted("Supr elimina · Ctrl+A elige todas · doble clic abre la página · Ctrl+Z deshace"));
+        panel.Children.Add(ActionButton(Icons.Extract, T("Extraer a un PDF nuevo…"), selected > 0, () => _ = ExtractSelectedAsync()));
+        panel.Children.Add(ActionButton(Icons.Split, T("Dividir en partes…"), count > 1, () => _ = SplitAsync()));
+        panel.Children.Add(ActionButton(Icons.Combine, T("Combinar archivos…"), true, () => _ = CombineFilesAsync()));
+        panel.Children.Add(Muted(T("Supr elimina · Ctrl+A elige todas · doble clic abre la página · Ctrl+Z deshace")));
     }
 
     private static Control Group(string title, params Control[] buttons)

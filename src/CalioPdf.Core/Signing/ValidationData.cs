@@ -22,7 +22,7 @@ public static class ValidationData
     {
         fetch ??= Download;
         PdfDocument document = TextEditService.OpenDocument(signed);
-        if (PdfSignatureReader.Read(document).LastOrDefault(s => s.IsSigned && (field is null || s.FieldName == field)) is not { } signature) return (signed, "no se ha encontrado la firma");
+        if (PdfSignatureReader.Read(document).LastOrDefault(s => s.IsSigned && (field is null || s.FieldName == field)) is not { } signature) return (signed, T("no se ha encontrado la firma"));
         var cms = new SignedCms();
         cms.Decode(signature.Cms.Span);
         var certificates = new Dictionary<string, X509Certificate2>();
@@ -41,13 +41,13 @@ public static class ValidationData
                 if ((list = fetch(place)) is not null && IsList(ref list) && IsFrom(list, c, certificates.Values)) { lists[place] = list; break; } else list = null;
             if (list is null) missing.Add(c.GetNameInfo(X509NameType.SimpleName, false));
         }
-        if (lists.Count == 0) return (signed, "no se ha podido bajar ninguna lista de certificados anulados");
+        if (lists.Count == 0) return (signed, T("no se ha podido bajar ninguna lista de certificados anulados"));
         return (PdfPadesValidationDataWriter.Embed(document, signature, new PdfPadesValidationData
         {
             Certificates = [.. certificates.Values.Select(c => (ReadOnlyMemory<byte>)c.RawData)],
             CertificateRevocationLists = [.. lists.Values.Select(l => (ReadOnlyMemory<byte>)l)],
             ValidationTime = DateTimeOffset.Now
-        }), missing.Count == 0 ? null : $"falta la lista de anulados de {string.Join(", ", missing)}");
+        }), missing.Count == 0 ? null : T($"falta la lista de anulados de {string.Join(", ", missing)}"));
     }
 
     /// <summary>Los certificados de la firma y los de quienes los emitieron, hasta la raíz.</summary>

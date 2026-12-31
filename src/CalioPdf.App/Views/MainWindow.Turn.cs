@@ -16,11 +16,11 @@ public partial class MainWindow
 {
     private IEnumerable<Control> TurnItems()
     {
-        yield return IconItem(Icons.RotateLeft, "Girar a la izquierda", () => _ = TurnPickedAsync(ImageTurn.Left));
-        yield return IconItem(Icons.RotateRight, "Girar a la derecha", () => _ = TurnPickedAsync(ImageTurn.Right));
-        yield return IconItem(Icons.FlipAcross, "Voltear a lo ancho", () => _ = TurnPickedAsync(ImageTurn.Across));
-        yield return IconItem(Icons.FlipDown, "Voltear a lo alto", () => _ = TurnPickedAsync(ImageTurn.Down));
-        yield return IconItem(Icons.Crop, "Recortar…", () => _ = CropPickedAsync());
+        yield return IconItem(Icons.RotateLeft, T("Girar a la izquierda"), () => _ = TurnPickedAsync(ImageTurn.Left));
+        yield return IconItem(Icons.RotateRight, T("Girar a la derecha"), () => _ = TurnPickedAsync(ImageTurn.Right));
+        yield return IconItem(Icons.FlipAcross, T("Voltear a lo ancho"), () => _ = TurnPickedAsync(ImageTurn.Across));
+        yield return IconItem(Icons.FlipDown, T("Voltear a lo alto"), () => _ = TurnPickedAsync(ImageTurn.Down));
+        yield return IconItem(Icons.Crop, T("Recortar…"), () => _ = CropPickedAsync());
     }
 
     private StackPanel TurnRow()
@@ -34,11 +34,11 @@ public partial class MainWindow
             b.Click += (_, _) => _ = run();
             row.Children.Add(b);
         }
-        Add(Icons.RotateLeft, "Girar a la izquierda", () => TurnPickedAsync(ImageTurn.Left));
-        Add(Icons.RotateRight, "Girar a la derecha", () => TurnPickedAsync(ImageTurn.Right));
-        Add(Icons.FlipAcross, "Voltear a lo ancho", () => TurnPickedAsync(ImageTurn.Across));
-        Add(Icons.FlipDown, "Voltear a lo alto", () => TurnPickedAsync(ImageTurn.Down));
-        Add(Icons.Crop, "Recortar", CropPickedAsync);
+        Add(Icons.RotateLeft, T("Girar a la izquierda"), () => TurnPickedAsync(ImageTurn.Left));
+        Add(Icons.RotateRight, T("Girar a la derecha"), () => TurnPickedAsync(ImageTurn.Right));
+        Add(Icons.FlipAcross, T("Voltear a lo ancho"), () => TurnPickedAsync(ImageTurn.Across));
+        Add(Icons.FlipDown, T("Voltear a lo alto"), () => TurnPickedAsync(ImageTurn.Down));
+        Add(Icons.Crop, T("Recortar"), CropPickedAsync);
         return row;
     }
 
@@ -47,7 +47,7 @@ public partial class MainWindow
         if (_picked is not { Field: null } picked) return;
         PageView page = picked.Page;
         PageGeometry g = page.Geometry;
-        string done = how is ImageTurn.Left or ImageTurn.Right ? "Girada." : "Volteada.";
+        string done = how is ImageTurn.Left or ImageTurn.Right ? T("Girada.") : T("Volteada.");
         // Con la página de lado, lo ancho de la vista es lo alto del PDF.
         if (g.Rotation % 2 != 0) how = how switch { ImageTurn.Across => ImageTurn.Down, ImageTurn.Down => ImageTurn.Across, _ => how };
         if (picked.Image is { Kind: not PageObjectKind.Path } image)
@@ -66,24 +66,24 @@ public partial class MainWindow
         if (_picked is not { Field: null } picked || picked.Image is { Kind: PageObjectKind.Path }) return;
         PageView page = picked.Page;
         Tool before = _tool;
-        await StartZoneAsync(new ZoneMode("Recortar la imagen", "Arrastra sobre la imagen la parte que quieres conservar.", "Recortar")
+        await StartZoneAsync(new ZoneMode(T("Recortar la imagen"), T("Arrastra sobre la imagen la parte que quieres conservar."), T("Recortar"))
         {
             Immediate = true, DimOutside = true,
             Run = async zones =>
             {
-                if (zones[0].Page != page.PageIndex) { SetStatus("Marca la zona sobre la imagen."); return false; }
+                if (zones[0].Page != page.PageIndex) { SetStatus(T("Marca la zona sobre la imagen.")); return false; }
                 PdfContentBounds keep = zones[0].Area;
                 if (picked.Image is { } image)
                 {
                     PdfContentBounds own = InEngine(page, keep);
-                    if (!await RunEditAsync(b => PageSurgeon.Crop(b, image, own), "Recortada.")) return false;
+                    if (!await RunEditAsync(b => PageSurgeon.Crop(b, image, own), T("Recortada."))) return false;
                     StopZone();
                     if (before == Tool.EditText) SetTool(Tool.EditText);
                     await RepickImageAsync(page, image);
                 }
                 else if (picked.Overlay is { } item)
                 {
-                    if (!await RunEditAsync(b => OverlayService.Crop(b, item, keep), "Recortada.")) return false;
+                    if (!await RunEditAsync(b => OverlayService.Crop(b, item, keep), T("Recortada."))) return false;
                     StopZone();
                     RepickLike(page, item);
                 }
@@ -145,7 +145,7 @@ public partial class MainWindow
         {
             SetStatus(T("Leyendo el texto de la imagen…"));
             var chosen = _prefs.Tools.GetValueOrDefault("ocr");
-            string[] languages = [.. new[] { chosen?.GetValueOrDefault("idioma") ?? "spa", chosen?.GetValueOrDefault("otro") ?? "" }.Where(l => l.Length > 0).Distinct()];
+            string[] languages = [.. new[] { chosen?.GetValueOrDefault("idioma") ?? OcrLanguages.Usual, chosen?.GetValueOrDefault("otro") ?? "" }.Where(l => l.Length > 0).Distinct()];
             text = await Task.Run(() => OcrService.ReadArea(session.Render, index, zone, languages, CancellationToken.None));
         }
         if (text.Length == 0) { SetStatus(T("En esa zona no hay texto que copiar."), Paleta.Bad); return; }
@@ -165,7 +165,7 @@ public partial class MainWindow
         PageView? page = _groupPage ?? _picked?.Page;
         if (page is null) return;
         List<OverlayItem> items = [.. PiecesOf(page).Where(p => p.Overlay is not null).Select(p => p.Overlay!).OrderBy(i => i.Index)];
-        if (items.Count == 0 || !await RunEditAsync(b => OverlayService.Reorder(b, items, front), front ? "Delante de lo demás." : "Detrás de lo demás.")) return;
+        if (items.Count == 0 || !await RunEditAsync(b => OverlayService.Reorder(b, items, front), front ? T("Delante de lo demás.") : T("Detrás de lo demás."))) return;
         string said = _status.Text ?? "";
         SetGroup(page, _items.Where(i => items.Any(o => o.ObjectNumber == i.ObjectNumber)).Select(i => new Piece(Overlay: i)));
         SetStatus(said, Paleta.Good);
@@ -178,7 +178,7 @@ public partial class MainWindow
         OverlaySpec? from = _picked?.Overlay?.Spec ?? _group.Select(p => p.Overlay?.Spec).FirstOrDefault(s => s is not null);
         if (from is null) return;
         _dress = from;
-        SetStatus("Formato copiado. Elige otro añadido y pulsa Ctrl+Mayús+V.");
+        SetStatus(T("Formato copiado. Elige otro añadido y pulsa Ctrl+Mayús+V."));
     }
 
     /// <summary>De un añadido a otro pasa lo que los dos entienden: el color siempre; la letra, solo entre textos.</summary>
@@ -197,12 +197,12 @@ public partial class MainWindow
         PageView? page = _groupPage ?? _picked?.Page;
         if (_dress is not { } like || page is null) return;
         List<OverlayItem> items = [.. PiecesOf(page).Where(p => p.Overlay?.Spec is { Stretches: false, Kind: not OverlayKind.Seal }).Select(p => p.Overlay!)];
-        if (items.Count == 0) { SetStatus("Elige antes algo que hayas añadido: un texto, una marca, una forma…"); return; }
+        if (items.Count == 0) { SetStatus(T("Elige antes algo que hayas añadido: un texto, una marca, una forma…")); return; }
         var next = items.Select(i => Restyled(page, i, Dress(i.Spec!, like))).OfType<(OverlayItem Item, Rect Box, OverlaySpec Spec)>()
             .Select(r => (r.Item, r.Spec, To: page.ToUser(r.Box))).ToList();
         int index = page.PageIndex, rotation = page.Geometry.Rotation;
-        if (!await RunEditAsync(b => next.Aggregate(b, (bytes, r) => Overlays.Add(bytes, index, rotation, r.To, r.Spec, null, Environment.UserName, r.Item)), "Formato pegado.")) return;
+        if (!await RunEditAsync(b => next.Aggregate(b, (bytes, r) => Overlays.Add(bytes, index, rotation, r.To, r.Spec, null, Environment.UserName, r.Item)), T("Formato pegado."))) return;
         SetGroup(page, _items.Where(i => i.PageIndex == page.PageIndex && items.Any(o => o.Index == i.Index)).Select(i => new Piece(Overlay: i)));
-        SetStatus(items.Count == 1 ? "Formato pegado." : $"Formato pegado en {items.Count}.", Paleta.Good);
+        SetStatus(items.Count == 1 ? T("Formato pegado.") : T($"Formato pegado en {items.Count}."), Paleta.Good);
     }
 }

@@ -66,7 +66,9 @@ public sealed partial class MainWindow
         foreach (MenuItem item in _menuBar?.Items.OfType<MenuItem>() ?? [])
         {
             item.ClearValue(PaddingProperty);
-            if (Bounds.Width < 720) item.Padding = new Thickness(8, item.Padding.Top, 8, item.Padding.Bottom);
+            // El alemán, con sus nombres más largos, pide aún menos aire que el castellano.
+            double air = Texts.Language == "es" ? 8 : 5;
+            if (Bounds.Width < 720) item.Padding = new Thickness(air, item.Padding.Top, air, item.Padding.Bottom);
         }
         foreach (Control part in _barSteps.SelectMany(s => s)) Show(part, true);
         double room = Bounds.Width - 16 - 12;
@@ -93,7 +95,7 @@ public sealed partial class MainWindow
     /// <summary>Algo ha fallado sin que nadie lo esperase: el documento sigue abierto, pero que no parezca que el botón no hace nada.</summary>
     internal void SayFailure(Exception e)
     {
-        try { SetStatus($"Eso no ha salido bien: {Reason.Of(e)} El documento sigue abierto.", Paleta.Bad); OfferReport("Algo ha fallado. Puedes contarlo para que se arregle."); }
+        try { SetStatus(T($"Eso no ha salido bien: {Reason.Of(e)} El documento sigue abierto."), Paleta.Bad); OfferReport(T("Algo ha fallado. Puedes contarlo para que se arregle.")); }
         catch (Exception) { }
     }
 
@@ -114,7 +116,7 @@ public sealed partial class MainWindow
         _rightBorder.IsVisible = place && _panelOpen == true;
         _panelHandle.IsVisible = place;
         _panelHandle.Content = Icons.Make(_panelOpen == true ? Icons.Next : Icons.Prev, 10, Paleta.TextMuted, 2);
-        ToolTip.SetTip(_panelHandle, _panelOpen == true ? "Plegar el panel" : "Abrir el panel de herramientas");
+        ToolTip.SetTip(_panelHandle, _panelOpen == true ? T("Plegar el panel") : T("Abrir el panel de herramientas"));
     }
 
     private void TogglePanel()
@@ -150,7 +152,7 @@ public sealed partial class MainWindow
             Content = new StackPanel
             {
                 Orientation = Orientation.Horizontal, Spacing = 8,
-                Children = { Icons.Make(Icons.Open, 18, Brushes.White), new Label { Text = "Abrir un PDF", Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center } }
+                Children = { Icons.Make(Icons.Open, 18, Brushes.White), new Label { Text = T("Abrir un PDF"), Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center } }
             },
             Background = Paleta.AccentBrush, Padding = new Thickness(20, 11), CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Center
         };
@@ -159,14 +161,14 @@ public sealed partial class MainWindow
 
         var cards = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, -12, -12) };
         void Add(string icon, string color, string name, string text, Action run) => cards.Children.Add(StartCard(icon, color, name, text, run));
-        Add(Icons.EditText, "#1473E6", "Editar", "Textos e imágenes", () => _ = OpenThenAsync(() => { SetTool(Tool.EditText); return Task.CompletedTask; }));
-        Add(Icons.Signature, "#8A4FD3", "Firmar", "Con certificado o a mano", () => _ = OpenThenAsync(() => SignWithCertificateAsync()));
-        Add(Icons.Combine, "#D9730D", "Combinar", "Varios en un solo PDF", () => _ = CombineFilesAsync());
-        Add(Icons.Compress, "#C4314B", "Comprimir", "Para que ocupe menos", () => OpenThenTool("comprimir"));
-        Add(Icons.Word, "#2B5FB4", "Pasar a Word", "Para seguir escribiendo", () => OpenThenTool("a-word"));
-        Add(Icons.Ocr, "#0F8A6C", "Reconocer texto", "En escaneos y fotos", () => OpenThenTool("ocr"));
-        Add(Icons.Add, "#5B6B7B", "Crear PDF", "De Word, fotos…", () => _ = CreateFromFileAsync());
-        Add(Icons.Grid, "#5B6B7B", "Ver todas", "Las demás herramientas", ShowTools);
+        Add(Icons.EditText, "#1473E6", T("Editar"), T("Textos e imágenes"), () => _ = OpenThenAsync(() => { SetTool(Tool.EditText); return Task.CompletedTask; }));
+        Add(Icons.Signature, "#8A4FD3", T("Firmar"), T("Con certificado o a mano"), () => _ = OpenThenAsync(() => SignWithCertificateAsync()));
+        Add(Icons.Combine, "#D9730D", T("Combinar"), T("Varios en un solo PDF"), () => _ = CombineFilesAsync());
+        Add(Icons.Compress, "#C4314B", T("Comprimir"), T("Para que ocupe menos"), () => OpenThenTool("comprimir"));
+        Add(Icons.Word, "#2B5FB4", T("Pasar a Word"), T("Para seguir escribiendo"), () => OpenThenTool("a-word"));
+        Add(Icons.Ocr, "#0F8A6C", T("Reconocer texto"), T("En escaneos y fotos"), () => OpenThenTool("ocr"));
+        Add(Icons.Add, "#5B6B7B", T("Crear PDF"), T("De Word, fotos…"), () => _ = CreateFromFileAsync());
+        Add(Icons.Grid, "#5B6B7B", T("Ver todas"), T("Las demás herramientas"), ShowTools);
 
         var head = new DockPanel
         {
@@ -178,13 +180,13 @@ public sealed partial class MainWindow
                     Spacing = 4, VerticalAlignment = VerticalAlignment.Center,
                     Children =
                     {
-                        new Label { Text = "¿Qué quieres hacer?", FontSize = 24, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain, TextWrapping = TextWrapping.Wrap },
-                        new Label { Text = "Elige una tarea, o arrastra aquí un archivo.", FontSize = 13.5, Foreground = Paleta.TextMuted, TextWrapping = TextWrapping.Wrap }
+                        new Label { Text = T("¿Qué quieres hacer?"), FontSize = 24, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain, TextWrapping = TextWrapping.Wrap },
+                        new Label { Text = T("Elige una tarea, o arrastra aquí un archivo."), FontSize = 13.5, Foreground = Paleta.TextMuted, TextWrapping = TextWrapping.Wrap }
                     }
                 }
             }
         };
-        _recentTitle = new Label { Text = "Recientes", FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain, Margin = new Thickness(0, 10, 0, 0) };
+        _recentTitle = new Label { Text = T("Recientes"), FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain, Margin = new Thickness(0, 10, 0, 0) };
         // 788: cuatro tarjetas de 188 y tres huecos de 12, para que acaben donde el botón de abrir.
         var page = new StackPanel { Spacing = 22, MaxWidth = 788, Margin = new Thickness(28, 32, 28, 28), VerticalAlignment = VerticalAlignment.Top, Children = { head, cards, new StackPanel { Spacing = 8, Children = { _recentTitle, _recentList } } } };
         _dropFrame = new Border { Background = Paleta.ChromeAlt, BorderBrush = Paleta.ChromeAlt, BorderThickness = new Thickness(3), Child = new ScrollViewer { Content = page } };
@@ -211,7 +213,12 @@ public sealed partial class MainWindow
                 Children =
                 {
                     badge,
-                    new Label { Text = name, FontSize = 14.5, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain, Margin = new Thickness(0, 9, 0, 0) },
+                    // «Reconnaître le texte» no cabe a este tamaño: se encoge lo justo.
+                    new Viewbox
+                    {
+                        StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 9, 0, 0),
+                        Child = new Label { Text = name, FontSize = 14.5, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain }
+                    },
                     new Label { Text = text, FontSize = 12, Foreground = Paleta.TextMuted, TextTrimming = TextTrimming.CharacterEllipsis }
                 }
             }
@@ -226,7 +233,7 @@ public sealed partial class MainWindow
     private Control RecentRow(string path)
     {
         var forget = new Button { Content = Icons.Make(Icons.Close, 10, Paleta.TextMuted), Background = Brushes.Transparent, Padding = new Thickness(7), VerticalAlignment = VerticalAlignment.Center };
-        ToolTip.SetTip(forget, "Quitar de la lista");
+        ToolTip.SetTip(forget, T("Quitar de la lista"));
         forget.Click += (_, e) => { e.Handled = true; _prefs.Recent.Remove(path); _prefs.Save(); RefreshRecent(); };
         var row = new Button
         {
@@ -263,7 +270,7 @@ public sealed partial class MainWindow
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Elige el PDF", FileTypeFilter = [new FilePickerFileType("Documentos PDF") { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] }]
+            Title = T("Elige el PDF"), FileTypeFilter = [new FilePickerFileType(T("Documentos PDF")) { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] }]
         });
         if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
         // Con contraseña o dañado, no se ha abierto: el aviso ya está en la barra de estado, y la herramienta iría a parar a otro documento.
@@ -278,7 +285,7 @@ public sealed partial class MainWindow
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Elige lo que quieres pasar a PDF", FileTypeFilter = [new FilePickerFileType("Word, Excel, imágenes, texto…") { Patterns = [.. Importer.Extensions.Select(e => "*" + e)] }]
+            Title = T("Elige lo que quieres pasar a PDF"), FileTypeFilter = [new FilePickerFileType(T("Word, Excel, imágenes, texto…")) { Patterns = [.. Importer.Extensions.Select(e => "*" + e)] }]
         });
         if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) await OpenFileAsync(path);
     }

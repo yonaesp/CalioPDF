@@ -24,7 +24,7 @@ public static class PageCopies
         foreach (int index in pages.Distinct())
         {
             PageNode page = nodes[index];
-            if (!page.Dictionary.TryGetValue(N("Parent"), out PdfObject? up) || up is not PdfIndirectReference parent) throw new NotSupportedException("El índice de páginas de este PDF está mal hecho.");
+            if (!page.Dictionary.TryGetValue(N("Parent"), out PdfObject? up) || up is not PdfIndirectReference parent) throw new NotSupportedException(T("El índice de páginas de este PDF está mal hecho."));
             List<PdfObject> list = Kids(parent.ObjectNumber);
             int at = list.FindIndex(k => k is PdfIndirectReference r && r.ObjectNumber == page.Reference.ObjectNumber);
             for (int n = 0; n < copies; n++)

@@ -43,7 +43,7 @@ public sealed partial class MainWindow
 
     private async Task StartZoneAsync(ZoneMode mode)
     {
-        if (_session is null) { SetStatus("Abre antes un PDF."); return; }
+        if (_session is null) { SetStatus(T("Abre antes un PDF.")); return; }
         if (!mode.OnlyLooks && !_session.CanModify) { SetStatus(LockedMessage, Paleta.Bad); return; }
         if (!await CommitAllAsync()) return;
         if (_tool != Tool.Select) SetTool(Tool.Select);
@@ -109,7 +109,7 @@ public sealed partial class MainWindow
 
     private async Task ApplyZonesAsync()
     {
-        if (_zone is not { Zones.Count: > 0 } mode) { SetStatus("Marca antes una zona, arrastrando en la página."); return; }
+        if (_zone is not { Zones.Count: > 0 } mode) { SetStatus(T("Marca antes una zona, arrastrando en la página.")); return; }
         if (await mode.Run([.. mode.Zones]) && _zone == mode) StopZone();
     }
 
@@ -119,10 +119,10 @@ public sealed partial class MainWindow
         panel.Children.Add(Muted(mode.Hint));
         mode.Options?.Invoke(panel);
         if (mode.Many && mode.Zones.Count > 0)
-            panel.Children.Add(WideButton(Icons.Undo, $"Quitar la última ({mode.Zones.Count})", () => { mode.Zones.RemoveAt(mode.Zones.Count - 1); ShowZones(); }));
+            panel.Children.Add(WideButton(Icons.Undo, T($"Quitar la última ({mode.Zones.Count})"), () => { mode.Zones.RemoveAt(mode.Zones.Count - 1); ShowZones(); }));
         var apply = new Button { Content = mode.Apply, Background = Paleta.AccentBrush, Foreground = Brushes.White, Padding = new Thickness(16, 6), IsEnabled = mode.Zones.Count > 0, IsVisible = !mode.Immediate };
         apply.Click += (_, _) => _ = ApplyZonesAsync();
-        var cancel = new Button { Content = "Cancelar", Padding = new Thickness(16, 6) };
+        var cancel = new Button { Content = T("Cancelar"), Padding = new Thickness(16, 6) };
         cancel.Click += (_, _) => { StopZone(); SetStatus(""); };
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, apply } });
     }
@@ -133,7 +133,7 @@ public sealed partial class MainWindow
     private async Task RedactZonesAsync()
     {
         var chosen = _pages.SelectMany(p => p.SelectedText.Select(b => (p.PageIndex, new PdfContentBounds(b.Left - 1, b.Bottom - 0.5, b.Right + 1, b.Top + 0.5)))).ToList();
-        var mode = new ZoneMode("Tachar datos", "Arrastra sobre lo que haya que tapar. Al aplicar, se borra del documento: no se puede recuperar del fichero guardado.", "Tachar")
+        var mode = new ZoneMode(T("Tachar datos"), T("Arrastra sobre lo que haya que tapar. Al aplicar, se borra del documento: no se puede recuperar del fichero guardado."), T("Tachar"))
         {
             Many = true,
             Run = async zones =>
@@ -141,9 +141,9 @@ public sealed partial class MainWindow
                 if (!await SignedChangeAcceptedAsync()) return false;
                 string note = "";
                 var own = zones.Where(z => z.Page < _pages.Count).Select(z => (z.Page, InEngine(_pages[z.Page], z.Area))).ToList();
-                SetStatus("Tachando…");
-                if (!await RunEditAsync(b => ProtectTools.Redact(b, own, "", CancellationToken.None, out note), "Tachado.")) return false;
-                SetStatus($"{(own.Count == 1 ? "1 zona tachada" : $"{own.Count} zonas tachadas")}. Guarda el documento para que el fichero quede limpio.{note}", Paleta.Good);
+                SetStatus(T("Tachando…"));
+                if (!await RunEditAsync(b => ProtectTools.Redact(b, own, "", CancellationToken.None, out note), T("Tachado.", "datos"))) return false;
+                SetStatus(T($"{(own.Count == 1 ? T("1 zona tachada") : T($"{own.Count} zonas tachadas"))}. Guarda el documento para que el fichero quede limpio.{note}"), Paleta.Good);
                 return true;
             }
         };
@@ -159,7 +159,7 @@ public sealed partial class MainWindow
     private async Task<bool> SignedChangeAcceptedAsync()
     {
         if (_session is not { IsSigned: true } session || _signedAccepted == session) return true;
-        if (await Dialogs.AskAsync(this, "Documento firmado", "Este PDF lleva firma digital. Si lo cambias, la firma deja de valer. ¿Seguir?", "Seguir", "Cancelar") != "Seguir") return false;
+        if (await Dialogs.AskAsync(this, T("Documento firmado"), T("Este PDF lleva firma digital. Si lo cambias, la firma deja de valer. ¿Seguir?"), T("Seguir"), T("Cancelar")) != T("Seguir")) return false;
         _signedAccepted = session;
         // Con la pregunta delante se puede haber pasado a otro documento.
         return session == _session;
@@ -169,9 +169,9 @@ public sealed partial class MainWindow
 
     private async Task CropByHandAsync()
     {
-        string[] which = ["Solo esta página", "Todas", "Las pares", "Las impares"];
+        string[] which = [T("Solo esta página"), T("Todas"), T("Las pares"), T("Las impares")];
         int chosen = 0;
-        await StartZoneAsync(new ZoneMode("Recortar", "Arrastra para marcar la parte que se queda.", "Recortar")
+        await StartZoneAsync(new ZoneMode(T("Recortar"), T("Arrastra para marcar la parte que se queda."), T("Recortar"))
         {
             DimOutside = true,
             Options = panel =>
@@ -190,7 +190,7 @@ public sealed partial class MainWindow
                 (values["modo"], values["izquierda"], values["arriba"], values["derecha"], values["abajo"]) = ("medida", Mm(r.Left), Mm(r.Top), Mm(page.Width - r.Right), Mm(page.Height - r.Bottom));
                 values["páginas"] = chosen switch { 0 => $"{page.PageIndex + 1}", 2 => "pares", 3 => "impares", _ => "" };
                 if (await RunToolAsync(tool, values, text => Avalonia.Threading.Dispatcher.UIThread.Post(() => SetStatus(text)), CancellationToken.None) is not { } problem) return true;
-                SetStatus($"No se pudo: {problem}", Paleta.Bad);
+                SetStatus(T($"No se pudo: {problem}"), Paleta.Bad);
                 return false;
             }
         });

@@ -9,12 +9,15 @@ internal static class Program
     {
         AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write(e.ExceptionObject as Exception, crash: true);
         TaskScheduler.UnobservedTaskException += (_, e) => { CrashLog.Write(e.Exception); e.SetObserved(); };
+        if (OperatingSystem.IsMacOS()) Mac.Cocoa.UseRegion();
+        // Antes que nada: muchos textos se leen una sola vez.
+        Texts.Use(Environment.GetEnvironmentVariable("CALIOPDF_IDIOMA") is { Length: > 0 } asked ? asked : Views.Preferences.ChosenLanguage() is { Length: > 0 } chosen ? chosen
+            : Texts.FromSystem(OperatingSystem.IsMacOS() ? Mac.Cocoa.Language() : System.Globalization.CultureInfo.CurrentUICulture.Name));
         if (args is ["--poner-impresora", ..] or ["--quitar-impresora", ..])
         {
             CrashLog.Off = true;
             return Windows.VirtualPrinter.RunElevated(args[0] == "--poner-impresora", args.ElementAtOrDefault(1));
         }
-        if (OperatingSystem.IsMacOS()) Mac.Cocoa.UseRegion();
         if (CommandLine.Wants(args)) return CommandLine.Run(args);
         // Las pruebas con guion abren cada una su ventana.
         bool testing = Environment.GetEnvironmentVariable("CALIOPDF_PRUEBA") is { Length: > 0 };
