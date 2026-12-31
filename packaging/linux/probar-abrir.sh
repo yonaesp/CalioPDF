@@ -13,6 +13,7 @@ foto() { import -window root "$S/$1.png" 2> /dev/null; }
 mira() { for i in $(seq 30); do grep -rqsF -- "$1" "$D"/*.json && break; sleep 1; done; sleep 2; foto "$2"; grep -rqsF -- "$1" "$D"/*.json && echo "bien    abierto: $1" || { echo "FALLO no se ha abierto: $1"; F=1; }; }
 T=$(date +%s%N); "$EXE" "$S/uno.pdf" > "$S/uno.out" 2>&1 & A=$!
 timeout 30 xdotool search --sync --onlyvisible --name 'Calio PDF' > /dev/null 2>&1 && echo "RESULTADO la ventana tarda $(( ($(date +%s%N) - T) / 1000000 )) ms"
+xdotool search --onlyvisible --class CalioPDF > /dev/null 2>&1 && echo "bien    la ventana lleva el nombre que espera el menú (StartupWMClass)" || { echo "FALLO la ventana se llama de otra manera, y el panel no la junta con su icono"; F=1; }
 mira uno.pdf abrir-1
 timeout 20 "$EXE" "$S/con acentós y espacios.pdf" > "$S/dos.out" 2>&1 && echo "bien    el segundo se lo pasa a la ventana abierta y acaba" || { echo "FALLO el segundo no se cierra solo"; F=1; }
 mira 'y espacios.pdf' abrir-2

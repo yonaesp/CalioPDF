@@ -17,7 +17,6 @@
   <launchable type="desktop-id">@@ID@@.desktop</launchable>
   <url type="homepage">@@WEB@@</url>
   <url type="bugtracker">@@CODIGO@@/issues</url>
-  <url type="vcs-browser">@@CODIGO@@</url>
   <developer id="com.caliopdf"><name>yonaesp</name></developer>
   <categories><category>Office</category></categories>
   <provides><mediatype>application/pdf</mediatype></provides>

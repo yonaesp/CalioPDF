@@ -1,18 +1,19 @@
 #!/bin/bash
 # La versión para Linux (x64), en dos formas: packaging/linux/empaquetar.sh <versión>    Deja dist/linux/<Id>-<v>-linux-x64.AppImage y .deb
 # Se hace en Ubuntu 22.04 a propósito: lo que se compila en uno más nuevo no abre en las distribuciones de hace unos años. Hace falta clang, zlib1g-dev, squashfs-tools, dpkg y rsvg-convert o imagemagick.
+# PUBLICADO=<carpeta>: lo ya publicado, para ensayar solo el empaquetado.
 # RUNTIME=<fichero>: el arranque de AppImage, ya bajado y comprobado (github.com/AppImage/type2-runtime). Sin él, solo sale el .deb.
 set -euo pipefail
 cd "$(dirname "$0")/../.."; . packaging/marca.sh
 V=${1:?falta la versión}; D=dist/linux; P=$D/publicado; A=$D/caja; L=$A/usr/lib/${APPID,,}; ID=com.caliopdf.$APPID; N=${APPID,,}
 rm -rf ./dist/linux/publicado ./dist/linux/caja ./dist/linux/deb; mkdir -p "$P" "$L" "$A/usr/bin" "$A/usr/share/applications" "$A/usr/share/metainfo"
-dotnet publish src/CalioPdf.App -c Release -r linux-x64 -o "$P" -p:Version="$V" -p:Nativo=1 -nologo -v q
+if [ -n "${PUBLICADO:-}" ]; then cp -r "$PUBLICADO/." "$P/"; else dotnet publish src/CalioPdf.App -c Release -r linux-x64 -o "$P" -p:Version="$V" -p:Nativo=1 -nologo -v q; fi
 [ -x "$P/$APPID" ] && [ ! -e "$P/$APPID.dll" ] || { echo "FALLO: no ha salido el programa a código máquina"; exit 1; }
 cp "$P/$APPID" "$P"/*.so "$L/"; cp -r "$P/idiomas" "$L/idiomas"; chmod 755 "$L/$APPID"; chmod 644 "$L"/*.so
 # Lo más nuevo que se pide a la distribución: con 2.35, desde Ubuntu 22.04, Debian 12 y Fedora 36.
 for F in "$L/$APPID" "$L"/*.so; do
-  G=$(objdump -T "$F" | grep -o 'GLIBC_2\.[0-9]*' | sort -Vu | tail -1); [ "$(printf '%s\nGLIBC_2.35\n' "$G" | sort -V | tail -1)" = GLIBC_2.35 ] || { echo "FALLO: $(basename "$F") pide $G"; exit 1; }; done
-NUGET_PACKAGES=${NUGET_PACKAGES:-$HOME/.nuget/packages} packaging/licencias.sh "$L" linux-x64 "$(find src/CalioPdf.App/obj/Release src/CalioPdf.App/bin/Release -path '*linux-x64*' -name "$APPID.deps.json" | head -1)"
+  G=$(objdump -T "$F" | grep -o 'GLIBC_2\.[0-9]*' | sort -Vu | tail -1); [ "$(printf '%s\nGLIBC_%s\n' "$G" "${GLIBC:-2.35}" | sort -V | tail -1)" = "GLIBC_${GLIBC:-2.35}" ] || { echo "FALLO: $(basename "$F") pide $G"; exit 1; }; done
+NUGET_PACKAGES=${NUGET_PACKAGES:-$HOME/.nuget/packages} packaging/licencias.sh "$L" linux-x64 "${DEPS:-$(find src/CalioPdf.App/obj/Release src/CalioPdf.App/bin/Release -path '*linux-x64*' -name "$APPID.deps.json" | head -1)}"
 ln -s "../lib/$N/$APPID" "$A/usr/bin/$N"
 for T in 64 128 256 512; do I=$A/usr/share/icons/hicolor/${T}x$T/apps; mkdir -p "$I"; convert packaging/mac/icono-1024.png -resize ${T}x$T "PNG32:$I/$ID.png"; done
 sed "s/@@NOMBRE@@/$APPNAME/g; s/@@PROGRAMA@@/$APPID/g; s/@@ORDEN@@/$N/g; s/@@ID@@/$ID/g" packaging/linux/app.desktop > "$A/usr/share/applications/$ID.desktop"
