@@ -74,7 +74,10 @@ jobs:
           # Sin tarjeta de sonido, una de mentira: lo que suena se graba.
           pulseaudio --start --exit-idle-time=-1; pactl load-module module-null-sink sink_name=oido > /dev/null; pactl set-default-sink oido; pactl info | grep 'Default Sink'
       - name: Qué hace cada navegador al pasar una página a PDF
-        run: packaging/linux/probar-navegador.sh
+        run: |
+          packaging/linux/probar-navegador.sh
+          # El Chromium suelto de estas máquinas y el Edge se cierran solos (su caja de seguridad no está bien puesta); Chrome sí va. Se quita el primero para probar con uno que funcione.
+          sudo rm -f /usr/bin/chromium
       - name: Pasar los guiones
         env:
           MENSAJE: ${{ github.event.head_commit.message }}
