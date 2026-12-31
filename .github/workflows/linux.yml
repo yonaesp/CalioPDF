@@ -73,6 +73,8 @@ jobs:
           sudo lpadmin -d "$(lpstat -e | head -1)"
           # Sin tarjeta de sonido, una de mentira: lo que suena se graba.
           pulseaudio --start --exit-idle-time=-1; pactl load-module module-null-sink sink_name=oido > /dev/null; pactl set-default-sink oido; pactl info | grep 'Default Sink'
+      - name: Qué hace cada navegador al pasar una página a PDF
+        run: packaging/linux/probar-navegador.sh
       - name: Pasar los guiones
         env:
           MENSAJE: ${{ github.event.head_commit.message }}
