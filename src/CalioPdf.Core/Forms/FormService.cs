@@ -102,7 +102,7 @@ public static partial class FormService
                 {
                     Page = page, ObjectNumber = w.ObjectNumber, Generation = w.Generation, Name = w.FieldName, Kind = k,
                     Bounds = new PdfContentBounds(Math.Min(w.Left, w.Right), Math.Min(w.Bottom, w.Top), Math.Max(w.Left, w.Right), Math.Max(w.Bottom, w.Top)),
-                    Value = w.Value.TrimStart('/'), Values = w.Values, OnValue = w.OnValue.TrimStart('/'), Tooltip = w.Tooltip, Default = w.DefaultValue.TrimStart('/'),
+                    Value = k == FormKind.Signature ? HasSignature(document, w.ObjectNumber, w.Generation) ? "firmada" : "" : w.Value.TrimStart('/'), Values = w.Values, OnValue = w.OnValue.TrimStart('/'), Tooltip = w.Tooltip, Default = w.DefaultValue.TrimStart('/'),
                     Options = [.. w.Options.Select(o => (o.ExportValue, o.DisplayValue))],
                     ReadOnly = (w.Flags & ReadOnlyFlag) != 0, Required = (w.Flags & RequiredFlag) != 0,
                     Multiline = k == FormKind.Text && (w.Flags & MultilineFlag) != 0, Password = k == FormKind.Text && (w.Flags & PasswordFlag) != 0,
@@ -119,13 +119,84 @@ public static partial class FormService
         PdfAccess.Get(document, document.Trailer, "Root") is PdfDictionary root && PdfAccess.Get(document, root, "AcroForm") is PdfDictionary form
         && PdfAccess.Get(document, form, "Fields") is PdfArray { Count: > 0 };
 
+    /// <summary>La casilla ya lleva una firma. Se mira en ella y en quien la contiene, que es donde la dejan algunos programas.</summary>
+    private static bool HasSignature(PdfDocument document, int number, int generation)
+    {
+        PdfDictionary? node;
+        try { node = PdfAccess.Resolve(document, new PdfIndirectReference(number, generation)) as PdfDictionary; }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return false; }
+        for (int up = 0; node is not null && up < 32; up++)
+        {
+            if (PdfAccess.Get(document, node, "V") is PdfDictionary { Count: > 0 }) return true;
+            node = PdfAccess.Get(document, node, "Parent") as PdfDictionary;
+        }
+        return false;
+    }
+
+    /// <summary>Muchos formularios traen las casillas sin dibujar y piden al visor que lo haga. Así no se pueden firmar: lo firmado sería una cosa y lo que se ve, otra.
+    /// Se dibujan las que tienen algo escrito, con su mismo valor, y se quita la petición.</summary>
+    public static byte[] Drawn(byte[] source)
+    {
+        PdfDocument document = TextEditService.OpenDocument(source);
+        if (!Asks(document, out _)) return source;
+        // Una firma de antes no se toca: rehacer las casillas la dejaría como «cambiado después de firmar».
+        List<FormField> fields = [.. Read(document)];
+        if (fields.Any(f => f is { Kind: FormKind.Signature, Value.Length: > 0 })) return source;
+        foreach (FormField field in fields.Where(f => f.Kind is FormKind.Text or FormKind.Combo or FormKind.List && (f.Value.Length > 0 || f.Values.Count > 0)).DistinctBy(f => f.Name))
+        {
+            if (PdfAccess.Resolve(document, new PdfIndirectReference(field.ObjectNumber, field.Generation)) is PdfDictionary widget
+                && PdfAccess.Get(document, widget, "AP") is PdfDictionary look && PdfAccess.Get(document, look, "N") is PdfStream) continue;
+            var editor = new PdfIncrementalPageEditor(OpenUpright(ref source));
+            Set(editor, field, field.Kind == FormKind.List && field.Values.Count > 0 ? field.Values : [field.Value]);
+            source = editor.Build();
+        }
+        document = OpenUpright(ref source);
+        if (!Asks(document, out PdfDictionary form)) return source;
+        var update = new PdfIncrementalUpdateBuilder(document);
+        PdfDictionary quiet = PdfAccess.With(form, ("NeedAppearances", null));
+        var reference = (PdfIndirectReference)document.Trailer[PdfAccess.N("Root")];
+        var root = (PdfDictionary)PdfAccess.Resolve(document, reference);
+        if (root.FirstOrDefault(e => e.Key.ValueAsLatin1() == "AcroForm").Value is PdfIndirectReference own) update.ReplaceObject(own.ObjectNumber, quiet);
+        else update.ReplaceObject(reference.ObjectNumber, PdfAccess.With(root, ("AcroForm", quiet)));
+        return update.Build();
+    }
+
+    /// <summary>Hay programas que escriben el rectángulo de la casilla empezando por arriba. La norma lo admite, y el motor no: se le da ya derecho.</summary>
+    private static PdfDocument OpenUpright(ref byte[] source)
+    {
+        PdfDocument document = TextEditService.OpenDocument(source);
+        if (!HasForm(document)) return document;
+        PdfIncrementalUpdateBuilder? update = null;
+        foreach (PageNode page in PdfAccess.Pages(document))
+        {
+            if (PdfAccess.Get(document, page.Dictionary, "Annots") is not PdfArray notes) continue;
+            foreach (PdfObject note in notes)
+            {
+                if (note is not PdfIndirectReference own || PdfAccess.Resolve(document, own) is not PdfDictionary widget || PdfAccess.Get(document, widget, "Subtype") is not PdfName kind || kind.ValueAsLatin1() != "Widget"
+                    || PdfAccess.Get(document, widget, "Rect") is not PdfArray { Count: 4 } rect) continue;
+                double[] r = [.. rect.Select(v => PdfAccess.Number(PdfAccess.Resolve(document, v)))];
+                if (r[0] <= r[2] && r[1] <= r[3]) continue;
+                (update ??= new PdfIncrementalUpdateBuilder(document)).ReplaceObject(own.ObjectNumber, PdfAccess.With(widget, ("Rect", PdfAccess.Numbers(Math.Min(r[0], r[2]), Math.Min(r[1], r[3]), Math.Max(r[0], r[2]), Math.Max(r[1], r[3])))));
+            }
+        }
+        if (update is null) return document;
+        source = update.Build();
+        return TextEditService.OpenDocument(source);
+    }
+
+    private static bool Asks(PdfDocument document, out PdfDictionary form)
+    {
+        form = (PdfAccess.Get(document, document.Trailer, "Root") is PdfDictionary root ? PdfAccess.Get(document, root, "AcroForm") as PdfDictionary : null) ?? new PdfDictionary([]);
+        return PdfAccess.Get(document, form, "NeedAppearances") is PdfBoolean { Value: true };
+    }
+
     // ───────────────────────── Rellenar ─────────────────────────
 
     /// <summary>Pone los valores y rehace lo que se calcula con ellos. En una lista con varias elegidas van todas; una casilla se quita con vacío.</summary>
     public static byte[] Fill(byte[] source, IReadOnlyDictionary<string, IReadOnlyList<string>> values)
     {
         if (values.Count == 0) return source;
-        PdfDocument document = TextEditService.OpenDocument(source);
+        PdfDocument document = OpenUpright(ref source);
         ILookup<string, FormField> fields = Read(document).ToLookup(f => f.Name);
         var editor = new PdfIncrementalPageEditor(document);
         foreach (var (name, now) in values)
@@ -166,7 +237,7 @@ public static partial class FormService
     /// <summary>Los totales se rehacen y los números, importes y fechas se enseñan con su formato (el valor guardado queda sin él).</summary>
     private static byte[] Recalculate(byte[] source, IReadOnlyCollection<string> touched)
     {
-        PdfDocument document = TextEditService.OpenDocument(source);
+        PdfDocument document = OpenUpright(ref source);
         IReadOnlyList<PdfFormFieldScript> scripts = PdfFormCalculation.ReadScripts(document);
         if (scripts.Count == 0) return source;
         HashSet<string> computed = [.. scripts.Where(s => s.Trigger == PdfFormScriptTrigger.Calculate).Select(s => s.FieldName)];
@@ -252,7 +323,7 @@ public static partial class FormService
     /// <summary>Deja todo como estaba al abrir el formulario en blanco: cada casilla, con su valor inicial.</summary>
     public static byte[] Clear(byte[] source, out int count)
     {
-        PdfDocument document = TextEditService.OpenDocument(source);
+        PdfDocument document = OpenUpright(ref source);
         var editor = new PdfIncrementalPageEditor(document);
         count = 0;
         foreach (FormField field in Read(document).Where(f => f.Kind is not (FormKind.Button or FormKind.Signature)).DistinctBy(f => f.Name))
@@ -265,7 +336,7 @@ public static partial class FormService
     }
 
     /// <summary>Las casillas dejan de serlo: lo escrito queda como parte de la página.</summary>
-    public static byte[] Flatten(byte[] source) => PdfFormFlattener.Flatten(TextEditService.OpenDocument(source));
+    public static byte[] Flatten(byte[] source) => PdfFormFlattener.Flatten(OpenUpright(ref source));
 
     // ───────────────────────── Crear y cambiar ─────────────────────────
 
@@ -282,7 +353,7 @@ public static partial class FormService
 
     public static byte[] Add(byte[] source, FormField field)
     {
-        PdfDocument document = TextEditService.OpenDocument(source);
+        PdfDocument document = OpenUpright(ref source);
         var editor = new PdfIncrementalPageEditor(document);
         if (Read(document).Any(f => f.Name == field.Name)) throw new NotSupportedException(T($"ya hay una casilla que se llama «{field.Name}»."));
         Add(editor, field);
@@ -321,7 +392,7 @@ public static partial class FormService
     /// <summary>Un grupo de opciones: al marcar una se desmarcan las demás. Una casilla por opción.</summary>
     public static byte[] AddOptions(byte[] source, string name, string tooltip, IReadOnlyList<(int Page, PdfContentBounds Bounds, string Value)> options, bool required)
     {
-        PdfDocument document = TextEditService.OpenDocument(source);
+        PdfDocument document = OpenUpright(ref source);
         if (Read(document).Any(f => f.Name == name)) throw new NotSupportedException(T($"ya hay una casilla que se llama «{name}»."));
         return new PdfIncrementalPageEditor(document).AddRadioGroup(name, options.Select(o => new PdfRadioButtonOption(o.Page, o.Bounds.Left, o.Bounds.Bottom, o.Bounds.Width, o.Bounds.Height, Ascii(o.Value, "1"))),
             null, new PdfFormFieldMetadata { Tooltip = tooltip.Length > 0 ? tooltip : name }, new PdfFormFieldOptions { Required = required }).Build();
@@ -334,11 +405,11 @@ public static partial class FormService
         return plain is "" or "Off" ? empty : plain;
     }
 
-    public static byte[] Remove(byte[] source, string name) => new PdfIncrementalPageEditor(TextEditService.OpenDocument(source)).RemoveFormField(name).Build();
+    public static byte[] Remove(byte[] source, string name) => new PdfIncrementalPageEditor(OpenUpright(ref source)).RemoveFormField(name).Build();
 
     public static byte[] Move(byte[] source, string name, int widget, PdfContentBounds to)
     {
-        PdfDocument document = TextEditService.OpenDocument(source);
+        PdfDocument document = OpenUpright(ref source);
         FormField field = Find(document, name, widget);
         byte[] moved = new PdfIncrementalPageEditor(document).SetFormWidgetRectangle(field.ObjectNumber, field.Generation, to.Left, to.Bottom, to.Right, to.Top).Build();
         // Al cambiar de tamaño, el dibujo de dentro se estira: se rehace a su medida.
@@ -353,7 +424,7 @@ public static partial class FormService
     /// <summary>Cambia cómo es una casilla. Se quita y se vuelve a poner con sus datos, y así vale para todo: opciones, letra, líneas, límite.</summary>
     public static byte[] Change(byte[] source, string name, FormField to, FormFormat format, int decimals, FormTotal total, IReadOnlyList<string> of, bool keepScripts = false)
     {
-        PdfDocument document = TextEditService.OpenDocument(source);
+        PdfDocument document = OpenUpright(ref source);
         FormField[] widgets = [.. Read(document).Where(f => f.Name == name)];
         if (widgets.Length == 0) throw new NotSupportedException(T($"el formulario ya no tiene la casilla «{name}»."));
         byte[] bytes = source;
@@ -385,7 +456,7 @@ public static partial class FormService
     /// <summary>Los guarda con las órdenes de Acrobat, y así también valen al abrirlo allí.</summary>
     public static byte[] SetScripts(byte[] source, string name, FormFormat format, int decimals, FormTotal total, IReadOnlyList<string> of)
     {
-        PdfDocument document = TextEditService.OpenDocument(source);
+        PdfDocument document = OpenUpright(ref source);
         if (FieldObject(document, Find(document, name, 0)) is not var (reference, dictionary)) return source;
         string args = $"{decimals}, 2, 0, 0, \"{(format == FormFormat.Money ? " €" : "")}\", false";
         (string? format, string? key) f = format switch
@@ -455,7 +526,7 @@ public static partial class FormService
     /// <summary>Busca en la página los huecos, recuadros y líneas de puntos de un impreso y pone en cada uno su casilla.</summary>
     public static byte[] Detect(byte[] source, IReadOnlySet<int> pages, out int count, CancellationToken cancel = default)
     {
-        PdfDocument document = TextEditService.OpenDocument(source);
+        PdfDocument document = OpenUpright(ref source);
         IReadOnlyList<FormField> already = Read(document);
         HashSet<string> names = [.. already.Select(f => f.Name)];
         var editor = new PdfIncrementalPageEditor(document);

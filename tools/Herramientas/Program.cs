@@ -9,6 +9,67 @@ using SkiaSharp;
 // Uso: Herramientas <carpeta o pdf> <salida> [herramienta,…] [clave=valor…]. Los PDF que salen quedan en <salida> para pasarles qpdf --check.
 if (args[0] == "ver") { Sheet(args[1], args[2], args.Length > 3 ? args[3] : ""); return 0; }
 if (args[0] == "crear") return Create(args[1], args[2], args.Length > 3 ? args[3] : "a4");
+if (args[0] == "flujo")
+{
+    // flujo <pdf> <página>: lo que entiende la conversión de esa página, para mirar por qué una tabla sale mal.
+    using var seen = CalioPdf.Core.Rendering.PdfiumDocument.Open(File.ReadAllBytes(args[1]));
+    void Show(CalioPdf.Core.Conversion.FlowItem item, int deep)
+    {
+        string box = $"{item.Box.Left:0},{item.Box.Bottom:0} {item.Box.Right:0},{item.Box.Top:0}";
+        Console.WriteLine(new string(' ', deep * 2) + item switch
+        {
+            CalioPdf.Core.Conversion.FlowText t => $"texto [{box}] {t.Lines} «{t.Whole}»",
+            CalioPdf.Core.Conversion.FlowLine l => $"línea [{box}] {string.Join(" ¦ ", l.Parts.Select(x => x.Whole))}",
+            CalioPdf.Core.Conversion.FlowTable t => $"tabla {t.Lines} [{box}] {t.Rows.Count - 1}×{t.Columns.Count - 1}",
+            _ => $"{item.GetType().Name} [{box}]"
+        });
+        if (item is CalioPdf.Core.Conversion.FlowTable table) foreach (var cell in table.Cells) { Console.WriteLine(new string(' ', deep * 2 + 1) + $"celda {cell.Row},{cell.Column}"); foreach (var inside in cell.Items) Show(inside, deep + 2); }
+    }
+    foreach (var item in CalioPdf.Core.Conversion.PageLayout.Read(CalioPdf.Core.Editing.TextEditService.OpenDocument(File.ReadAllBytes(args[1])), seen, int.Parse(args[2]) - 1).Items) Show(item, 0);
+    return 0;
+}
+if (args[0] == "flujos")
+{
+    // flujos <carpeta> <parte> <de cuántas>: por página, qué tablas ve la conversión y cuántas letras lleva. Para comparar dos versiones con diff.
+    int number = 0;
+    foreach (string path in Directory.EnumerateFiles(args[1], "*.pdf").Order())
+    {
+        if (number++ % int.Parse(args[3]) != int.Parse(args[2])) continue;
+        try
+        {
+            using var doc = CalioPdf.Core.Rendering.PdfiumDocument.Open(File.ReadAllBytes(path));
+            var engine = CalioPdf.Core.Editing.TextEditService.OpenDocument(File.ReadAllBytes(path));
+            for (int n = 0; n < Math.Min(doc.PageCount, 12); n++)
+            {
+                var items = CalioPdf.Core.Conversion.PageLayout.Read(engine, doc, n).Items;
+                int Letters(CalioPdf.Core.Conversion.FlowItem i) => CalioPdf.Core.Conversion.SheetWriter.Plain(i).Count(c => !char.IsWhiteSpace(c));
+                IEnumerable<CalioPdf.Core.Conversion.FlowTable> Tables(IEnumerable<CalioPdf.Core.Conversion.FlowItem> all) => all.OfType<CalioPdf.Core.Conversion.FlowTable>().SelectMany(t => Tables(t.Cells.SelectMany(c => c.Items)).Prepend(t));
+                // Con FLUJOS_HUELLA, además, una huella de todo: textos, letra, color, cajas e imágenes. Vale para un cambio que no tiene que cambiar nada.
+                if (Environment.GetEnvironmentVariable("FLUJOS_HUELLA") is not null)
+                {
+                    using var print = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+                    void Say(string t) => print.AppendData(System.Text.Encoding.UTF8.GetBytes(t));
+                    void One(CalioPdf.Core.Conversion.FlowItem i)
+                    {
+                        Say($"{i.GetType().Name} {i.Box.Left:0.00} {i.Box.Bottom:0.00} {i.Box.Right:0.00} {i.Box.Top:0.00}|");
+                        if (i is CalioPdf.Core.Conversion.FlowText t) { Say($"{t.Align} {t.Justified} {t.Lines} {t.Leading:0.00} {t.Mark} {t.Hang:0.00} {t.Size}|"); foreach (var r in t.Runs) Say($"{r.Text}|{r.Family}|{r.Size}|{r.Bold}|{r.Italic}|{r.Color}|{r.Back}|"); }
+                        else if (i is CalioPdf.Core.Conversion.FlowImage m) { Say(m.Jpeg.ToString()); if (m.Jpeg) print.AppendData(m.Data); else { using var b = SkiaSharp.SKBitmap.Decode(m.Data); Say($"{b.Width}x{b.Height}"); print.AppendData(b.Bytes); } }
+                        else if (i is CalioPdf.Core.Conversion.FlowLine l) foreach (var x in l.Parts) One(x);
+                        else if (i is CalioPdf.Core.Conversion.FlowTable b) { Say($"{b.Lines} {b.Color} {string.Join(",", b.Columns.Select(c => c.ToString("0.00")))} {string.Join(",", b.Rows.Select(c => c.ToString("0.00")))}|"); foreach (var c in b.Cells) { Say($"{c.Row} {c.Column} {c.RowSpan} {c.ColumnSpan} {c.Fill}|"); foreach (var x in c.Items) One(x); } }
+                    }
+                    foreach (var i in items) One(i);
+                    Console.WriteLine($"{Path.GetFileName(path)} p{n + 1} huella {Convert.ToHexString(print.GetHashAndReset())[..20]}");
+                }
+                Console.WriteLine($"{Path.GetFileName(path)} p{n + 1} letras {items.Sum(Letters)} tablas {string.Join(" ", Tables(items).Select(t => $"{t.Lines}{t.Rows.Count - 1}x{t.Columns.Count - 1}").GroupBy(x => x).Order(Comparer<IGrouping<string, string>>.Create((a, b) => string.CompareOrdinal(a.Key, b.Key))).Select(x => $"{x.Key}·{x.Count()}"))}");
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"{Path.GetFileName(path)} {e.GetType().Name}"); }
+    }
+    return 0;
+}
+if (args[0] == "tiempos") return TimeTest.Run(args[1], args.Length > 2 ? args[2] : null);
+if (args[0] == "planos") return DrawingTest.Run(args[1], args.Length > 2 ? args[2] : null);
+if (args[0] == "trozos") return PartTest.Run(args[1]);
 if (args[0] == "imprimir") return PrintTest.Run(args.Length > 1 ? args[1] : null);
 if (args[0] == "juntar") return Join(args[1], args[2]);
 if (args[0] == "pdfa") return Archive(args[1], args[2]);

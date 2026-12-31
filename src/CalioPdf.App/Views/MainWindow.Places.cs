@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Threading;
 using CalioPdf.Core.Documents;
+using CalioPdf.Core.Editing;
 using CalioPdf.Core.Overlay;
 
 namespace CalioPdf.App.Views;
@@ -23,6 +24,31 @@ public sealed partial class MainWindow
         if (place.At >= tab.Session.PageCount || !double.IsFinite(place.At) || place.Zoom is not (> 0.01 and < 100)) return;
         (tab.Placed, tab.Zoom, tab.FitWidth, tab.FitPage) = (true, place.Zoom, place.FitWidth, place.FitPage);
         if (place.At > 0.02) tab.StartAt = place.At;
+    }
+
+    /// <summary>La primera vez que se abre, como pide el propio documento. Después manda por dónde se dejó.</summary>
+    private async Task OpenAsSaidAsync(DocTab tab)
+    {
+        if (_testing && !_placesInTests || tab.Placed) return;
+        DocumentSession session = tab.Session;
+        OpeningView? said = await Task.Run(() => { try { lock (session.EngineLock) return OpeningView.Read(session.Engine); } catch (Exception e) when (e is ObjectDisposedException || TextEditService.IsEngineRefusal(e)) { return null; } });
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        // Si entretanto ya se ha movido por el documento, se queda donde está.
+        if (said is null || tab != _tab || _scroll.Offset.Y > 1) return;
+        if (said.Whole) { _fitPage = _fitWidth = true; ApplyZoom(FitZoom(), keepFit: true); UpdateChrome(); }
+        else if (said.Zoom is { } zoom) { _fitPage = _fitWidth = false; ApplyZoom(zoom); }
+        if (said.Page > 0 && said.Page < _pages.Count)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            if (tab != _tab) return;
+            GoToPage(said.Page);
+        }
+        if (said.Panel.Length == 0) return;
+        await _navLoading;
+        if (tab != _tab) return;
+        Side? side = said.Panel switch { "marcadores" when _nav.Bookmarks.Count > 0 => Side.Bookmarks, "miniaturas" => Side.Pages, "adjuntos" when _nav.HasFiles => Side.Files, "capas" when _nav.Layers.Count > 0 => Side.Layers, _ => null };
+        // En una ventana estrecha el panel taparía la página.
+        if (side is { } wanted && Bounds.Width >= 900) ShowSide(wanted);
     }
 
     /// <summary>Apunta por dónde se va. Devuelve si ha cambiado algo.</summary>

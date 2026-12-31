@@ -21,6 +21,7 @@ public sealed partial class MainWindow
                 GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
                 log($"  memoria ({arg}): {Environment.WorkingSet / 1048576} MB, {GC.GetTotalMemory(false) / 1048576} de .NET");
                 return true;
+            case "pan": { double[] by = [.. arg.Split(',').Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture))]; _scroll.Offset += new Vector(by[0], by[1]); await Settle(300); return true; }
             case "sharp": await Settle(700); CheckSharp(arg, log); return true;
             case "scroll": _scroll.Offset = new Vector(_scroll.Offset.X, double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)); await Settle(900); return true;
             case "scrollall":

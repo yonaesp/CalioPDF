@@ -176,6 +176,7 @@ public sealed partial class MainWindow
         box.Foreground = Brushes.Black;
         box.AddHandler(KeyDownEvent, (_, e) =>
         {
+            if (OfferKey(e.Key)) { e.Handled = true; return; }
             if (e.Key == Key.Tab) { e.Handled = true; _ = StepFieldAsync(field, e.Held().HasFlag(KeyModifiers.Shift) ? -1 : 1); }
             else if (e.Key is Key.Enter && (!field.Multiline || e.Held().HasFlag(KeyModifiers.Control))) { e.Handled = true; _ = CommitFieldAsync(); }
             else if (e.Key == Key.Escape) { e.Handled = true; StopFilling(); SetStatus(""); }
@@ -185,6 +186,7 @@ public sealed partial class MainWindow
         Canvas.SetTop(box, r.Center.Y - box.Height / 2);
         page.Children.Add(box);
         if (field.IsDate) FlyoutBase.SetAttachedFlyout(box, DateFlyout(box));
+        else OfferWritten(page, box, field);
         Dispatcher.UIThread.Post(() => { box.Focus(); box.SelectAll(); if (field.IsDate && !_testing) FlyoutBase.ShowAttachedFlyout(box); }, DispatcherPriority.Input);
         SetStatus(T($"{field.Label} · Tab, la siguiente · Esc, dejarla como estaba"));
     }
@@ -209,6 +211,7 @@ public sealed partial class MainWindow
         if (_filling is not { } f) return;
         _filling = null;
         FlyoutBase.GetAttachedFlyout(f.Box)?.Hide();
+        CloseOffer();
         f.Page.Children.Remove(f.Box);
         _scroll.Focus();
     }
@@ -226,6 +229,7 @@ public sealed partial class MainWindow
             text = day.ToString("dd'/'MM'/'yyyy");
         }
         StopFilling();
+        RememberWritten(f.Field, text);
         return text.ReplaceLineEndings("\n") == f.Field.Value.ReplaceLineEndings("\n") || f.Field.IsNumber && FormService.ParseNumber(text) == FormService.ParseNumber(f.Field.Value) && text.Trim().Length > 0 || await FillAsync(f.Field, text);
     }
 

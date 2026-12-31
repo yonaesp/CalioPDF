@@ -132,6 +132,8 @@ public sealed class TextEditService(FontResolver fonts)
 
     public static IReadOnlyList<EditableBlock> GetBlocks(PdfDocument document, int pageIndex)
     {
+        // Son dos lecturas de la misma página que no se necesitan una a otra: a la vez, los recuadros salen casi en la mitad.
+        Task<IReadOnlyList<PdfParagraphCandidate>> finding = Aside(() => PdfParagraphEditor.FindParagraphs(document, pageIndex));
         PdfPageContent content = new PdfPageContentReader(document).Read(pageIndex);
         // Una página de verdad no pasa de unos miles de palabras, y agruparlas las compara entre sí: con muchísimas más no acabaría.
         if (content.Words.Count > 40_000 || (long)content.Words.Count * content.Lines.Count > 100_000_000) return [];
@@ -146,7 +148,7 @@ public sealed class TextEditService(FontResolver fonts)
             .SelectMany(l => SplitLayers(l.Row).SelectMany(r => SplitColumns(r, l.Line, drawn)))
             .ToList();
         IReadOnlyList<PdfParagraphCandidate> candidates;
-        try { candidates = PdfParagraphEditor.FindParagraphs(document, pageIndex); }
+        try { candidates = finding.GetAwaiter().GetResult(); }
         catch (Exception e) when (IsEngineRefusal(e)) { candidates = []; }
 
         var blocks = new List<EditableBlock>();
@@ -394,6 +396,7 @@ public sealed class TextEditService(FontResolver fonts)
     /// cada línea pudiera cambiarse sola; <paramref name="format"/>, el formato para todo el bloque.</summary>
     public EditOutcome Apply(byte[] source, EditableBlock block, string newText, bool forceReflow = false, TextFormat? format = null)
     {
+        using IDisposable? reads = PageReads.Begin();
         format ??= TextFormat.None;
         if (block.Over.Count > 0) return ApplyUnder(source, block, newText, forceReflow, format);
         newText = newText.Replace("\r\n", "\n").Replace('\r', '\n');
@@ -477,16 +480,27 @@ public sealed class TextEditService(FontResolver fonts)
             foreach (char c in of.Normalize(System.Text.NormalizationForm.FormKD)) if (char.IsLetterOrDigit(c)) count[c] = count.GetValueOrDefault(c) + 1;
             return count;
         }
-        Dictionary<char, int> OnPage(byte[] bytes) => Letters(string.Concat(new PdfPageContentReader(OpenDocument(bytes)).Read(pageIndex).Letters.Select(l => l.Value)));
-        Dictionary<char, int> before = OnPage(source), old = Letters(row.Text), wanted = Letters(text);
+        Dictionary<char, int> OnPage(byte[] bytes) => Letters(string.Concat(PageReads.Page(bytes, pageIndex).Letters.Select(l => l.Value)));
+        // Se cuentan mientras se escribe: lo uno no espera a lo otro.
+        Task<Dictionary<char, int>> counting = Aside(() => OnPage(source));
+        Dictionary<char, int> old = Letters(row.Text), wanted = Letters(text);
         foreach (var way in ways)
         {
             if (way() is not { } made) continue;
             Dictionary<char, int> after = OnPage(made.Document);
             // Lo que se ha quitado a propósito puede faltar; lo recién escrito puede no leerse (una letra sin su código), y no es una pérdida.
+            Dictionary<char, int> before = counting.GetAwaiter().GetResult();
             if (before.All(b => after.GetValueOrDefault(b.Key) >= b.Value - Math.Max(0, old.GetValueOrDefault(b.Key) - wanted.GetValueOrDefault(b.Key)))) return made;
         }
         throw new NotSupportedException(T("El cambio se llevaría parte del texto de al lado."));
+    }
+
+    /// <summary>Algo que se puede hacer a la vez. Si al final no hace falta y además falla, no es un fallo de nadie.</summary>
+    private static Task<T> Aside<T>(Func<T> work)
+    {
+        Task<T> task = Task.Run(work);
+        task.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return task;
     }
 
     /// <summary>Reescribe solo las palabras que cambian y corre lo que va detrás lo que hayan crecido o menguado, sin volver a escribirlo: así
@@ -516,15 +530,17 @@ public sealed class TextEditService(FontResolver fonts)
         TextRow piece = row.Of(part, box);
         try
         {
+            // Se corre lo que hay hasta el siguiente hueco de columna; lo de más allá no se mueve.
+            int last = b == words.Count ? b - 1 : SegmentEnd(words, b - 1, row.FontSize) - 1;
+            // La palabra nueva y la partida de lo de detrás salen del mismo original: se hacen a la vez.
+            Task<byte[]>? splitting = last < b ? null : Aside(() => ReplaceRow(source, block.PageIndex, piece, old, region).Document);
             var written = ReplaceRow(source, block.PageIndex, piece, wanted, region);
             if (b == words.Count) return written;
-            // Se corre lo que hay hasta el siguiente hueco de columna; lo de más allá no se mueve.
-            int last = SegmentEnd(words, b - 1, row.FontSize) - 1;
             var rest = new PdfContentBounds(words[b].Bounds.Left - 0.3, row.Bounds.Bottom - 0.5, words[Math.Max(b, last)].Bounds.Right + 0.3, row.Bounds.Top + 0.5);
             // El motor separa lo de detrás en otra orden al escribir. Con el texto viejo primero, para que al apartarlo no haya nada encima.
-            byte[] split = last < b ? source : ReplaceRow(source, block.PageIndex, piece, old, region).Document;
+            byte[] split = splitting?.GetAwaiter().GetResult() ?? source;
             // Una negrita hecha dibujando dos veces la misma línea: el motor la lee una vez, pero escribe la palabra una sola y deja lo demás doble.
-            if (last >= b && new PdfPageContentReader(OpenDocument(split)).Read(block.PageIndex).Letters.Where(l => Holds(rest, l.BoundingBox)).Sum(l => Solid(l.Value).Length)
+            if (last >= b && PageReads.Page(split, block.PageIndex).Letters.Where(l => Holds(rest, l.BoundingBox)).Sum(l => Solid(l.Value).Length)
                 != words.Skip(b).Take(last - b + 1).Sum(w => Solid(w.Text).Length)) return null;
             WordBox? now = FindWritten(written.Document, block.PageIndex, piece, Solid(wanted), box.Left);
             // Si ha quedado encima de lo de detrás, no se distingue: se mide sin ello.
@@ -563,7 +579,7 @@ public sealed class TextEditService(FontResolver fonts)
     {
         using PdfiumDocument page = PdfiumDocument.Open(source);
         double limit = page.GetGeometry(pageIndex).Width - row.FontSize;
-        foreach (PdfExtractedWord w in new PdfPageContentReader(OpenDocument(source)).Read(pageIndex).Words)
+        foreach (PdfExtractedWord w in PageReads.Page(source, pageIndex).Words)
             if (w.BoundingBox.Left >= last.Right - 0.5 && Math.Min(w.BoundingBox.Top, last.Top) - Math.Max(w.BoundingBox.Bottom, last.Bottom) > 0.2 * (last.Top - last.Bottom))
                 limit = Math.Min(limit, w.BoundingBox.Left - row.FontSize * 0.3);
         return limit;
@@ -659,7 +675,7 @@ public sealed class TextEditService(FontResolver fonts)
     /// justo eso.</summary>
     private static WordBox? FindWritten(byte[] edited, int pageIndex, TextRow old, string wanted, double left)
     {
-        PdfPageContent content = new PdfPageContentReader(OpenDocument(edited)).Read(pageIndex);
+        PdfPageContent content = PageReads.Page(edited, pageIndex);
         foreach (PdfExtractedLine line in content.Lines)
         {
             if (line.WritingDirection != PdfWritingDirection.LeftToRight || Math.Abs(line.BoundingBox.Bottom - old.Bounds.Bottom) > 1.5 * old.FontSize) continue;
@@ -774,7 +790,7 @@ public sealed class TextEditService(FontResolver fonts)
         format ??= TextFormat.None;
         PdfDocument document = OpenDocument(source);
         PdfContentBounds region = part ?? Grow(row.Bounds);
-        PdfTextLineInspection inspection = PdfTextLineEditor.Inspect(document, pageIndex, region);
+        PdfTextLineInspection inspection = PageReads.Line(source, pageIndex, region);
         if (!inspection.CanEdit) throw new NotSupportedException(Refusal(inspection.Blocker));
         var embedded = new EmbeddedFonts(document);
         var request = new FontRequest(inspection.FontName, inspection.Bold, inspection.Italic, text, inspection.ProgramName);
@@ -840,7 +856,7 @@ public sealed class TextEditService(FontResolver fonts)
         var request = new FontRequest(candidate.FontName, inspection?.Bold == true, inspection?.Italic == true, text, inspection?.ProgramName ?? "");
         ResolvedFont font = (format.ChangesFont ? Styled(request, format) : Fonts.Resolve(request, embedded))
             ?? throw new NotSupportedException(T("No hay ninguna fuente que pueda escribir este texto."));
-        PdfPageContent content = new PdfPageContentReader(document).Read(block.PageIndex);
+        PdfPageContent content = PageReads.Page(source, block.PageIndex);
         double size = format.Size ?? candidate.FontSize;
         double leading = candidate.Leading * (size / candidate.FontSize) * (format.Leading ?? 1);
         PdfParagraphAlignment alignment = format.Align switch
@@ -866,7 +882,9 @@ public sealed class TextEditService(FontResolver fonts)
     }
 
     /// <summary>Abre con el lector estricto y, si el PDF está algo roto, con el que repara.</summary>
-    public static PdfDocument OpenDocument(byte[] bytes)
+    public static PdfDocument OpenDocument(byte[] bytes) => PageReads.Open(bytes);
+
+    internal static PdfDocument OpenFresh(byte[] bytes)
     {
         try { return PdfDocument.Open(bytes); }
         catch (Exception e) when (IsEngineRefusal(e) || e.GetType().Name.Contains("Syntax")) { return PdfDocument.OpenWithCompatibilityRecovery(bytes); }

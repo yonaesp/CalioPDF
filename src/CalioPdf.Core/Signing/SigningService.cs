@@ -176,7 +176,10 @@ public sealed class SigningService(OverlayService overlays)
     public (byte[] Document, string? Warning) Sign(byte[] source, SigningCertificate certificate, SignRequest request, SealOptions? seal)
     {
         DateTimeOffset now = DateTimeOffset.Now;
+        source = FormService.Drawn(source);
         PdfDocument document = TextEditService.OpenDocument(source);
+        // La casilla se busca aquí otra vez: al preparar el fichero ha podido cambiar de número.
+        if (request.Field is { } asked && FormService.Read(document).FirstOrDefault(f => f.Kind == FormKind.Signature && f.Name == asked.Name) is { } same) request = request with { Field = same };
         string field = request.Field?.Name ?? PdfDetachedSignatureWriter.FindAvailableSignatureFieldName(document, preferNewField: true);
         if (seal is not null) document = PdfDocument.Open(AddSeal(source, field, seal, SealText(certificate, now, request.Reason), request.Field));
         byte[] signed = PdfDetachedSignatureWriter.Sign(document, data => Cms(data, certificate), new PdfSignatureOptions

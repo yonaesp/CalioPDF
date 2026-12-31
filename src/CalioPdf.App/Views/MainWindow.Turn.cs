@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Platform;
+using CalioPdf.Core.Conversion;
 using CalioPdf.Core.Documents;
 using CalioPdf.Core.Ocr;
 using CalioPdf.Core.Overlay;
@@ -92,24 +93,34 @@ public partial class MainWindow
         });
     }
 
-    /// <summary>La instantánea copia el texto de la zona, y no su imagen. Dura mientras la app está abierta.</summary>
-    private bool _snapshotText;
+    private enum SnapshotKind { Picture, Text, Table }
+
+    /// <summary>Lo que copia la instantánea: la imagen de la zona, su texto o la tabla que hay en ella. Dura mientras la app está abierta.</summary>
+    private SnapshotKind _snapshotKind;
+    /// <summary>La última tabla copiada, por si se quiere guardar en un fichero.</summary>
+    private SheetBlock? _copiedTable;
 
     /// <summary>Copia una parte de la página, tal como se ve, para pegarla en un correo o en un documento; o el texto que hay en ella.</summary>
-    private Task SnapshotAsync(bool? text = null)
+    private Task SnapshotAsync(SnapshotKind? kind = null)
     {
         if (_session is { CanCopy: false }) return Refuse(T("El autor de este PDF no permite copiar su contenido."));
-        _snapshotText = text ?? _snapshotText;
+        _snapshotKind = kind ?? _snapshotKind;
+        _copiedTable = null;
         return StartZoneAsync(new ZoneMode(T("Instantánea"), T("Arrastra sobre lo que quieras copiar. Esc para terminar."), T("Copiar"))
         {
             Immediate = true, OnlyLooks = true,
             Options = panel =>
             {
-                var picture = new RadioButton { Content = T("Como imagen"), IsChecked = !_snapshotText, GroupName = "instantánea" };
-                var words = new RadioButton { Content = new TextBlock { Text = T("Como texto, también de un escaneo"), TextWrapping = Avalonia.Media.TextWrapping.Wrap }, IsChecked = _snapshotText, GroupName = "instantánea" };
-                words.IsCheckedChanged += (_, _) => _snapshotText = words.IsChecked == true;
-                panel.Children.Add(picture);
-                panel.Children.Add(words);
+                void Choice(string text, SnapshotKind kind)
+                {
+                    var one = new RadioButton { Content = new TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap }, IsChecked = _snapshotKind == kind, GroupName = "instantánea" };
+                    one.IsCheckedChanged += (_, _) => { if (one.IsChecked == true) _snapshotKind = kind; };
+                    panel.Children.Add(one);
+                }
+                Choice(T("Como imagen"), SnapshotKind.Picture);
+                Choice(T("Como texto, también de un escaneo"), SnapshotKind.Text);
+                Choice(T("Como tabla, para pegarla en Excel"), SnapshotKind.Table);
+                if (_copiedTable is not null) panel.Children.Add(WideButton(Icons.Save, T("Guardar la tabla en Excel…"), () => _ = SaveTableAsync()));
             },
             Run = async zones =>
             {
@@ -121,11 +132,12 @@ public partial class MainWindow
                 var zone = (Left: box.Left / page.Width, Top: box.Top / page.Height, Right: box.Right / page.Width, Bottom: box.Bottom / page.Height);
                 try
                 {
-                    if (_snapshotText) await CopyZoneTextAsync(session, index, area, zone);
+                    if (_snapshotKind == SnapshotKind.Text) await CopyZoneTextAsync(session, index, area, zone);
+                    else if (_snapshotKind == SnapshotKind.Table) await CopyTableAsync(session, index, area);
                     else
                     {
                         // A 200 ppp, más nítida que la pantalla.
-                        PageBitmap part = await Task.Run(() => session.Render.Render(index, 200.0 / 72).Crop(zone.Left, zone.Top, zone.Right, zone.Bottom));
+                        PageBitmap part = await Task.Run(() => session.View.Render(index, 200.0 / 72).Crop(zone.Left, zone.Top, zone.Right, zone.Bottom));
                         if (await ToClipboardAsync(part, AlphaFormat.Opaque)) SetStatus(T($"Zona copiada como imagen ({part.Width} × {part.Height}). Marca otra, o Esc para terminar."), Paleta.Good);
                     }
                 }
@@ -134,6 +146,34 @@ public partial class MainWindow
                 return false;
             }
         });
+    }
+
+    /// <summary>La tabla de una zona, con tabuladores: al pegarla en Excel cada dato cae en su celda.</summary>
+    private async Task CopyTableAsync(DocumentSession session, int index, PdfContentBounds area)
+    {
+        SetStatus(T("Leyendo la tabla…"));
+        PageGeometry g = session.Render.GetGeometry(index);
+        var zone = new PdfContentBounds(area.Left - g.CropLeft, area.Bottom - g.CropBottom, area.Right - g.CropLeft, area.Top - g.CropBottom);
+        SheetBlock? table = await Task.Run(() => { lock (session.EngineLock) return SheetWriter.Zone(PageLayout.Read(session.Engine, session.Render, index), zone); });
+        if (table is null) { SetStatus(T("Ahí no hay texto. Si es un escaneo, pasa antes «Reconocer texto»."), Paleta.Bad); return; }
+        _copiedTable = table;
+        await CopyToClipboardAsync(SheetWriter.Tabbed(table), session);
+        SetStatus(T($"Copiado: {Plural(table.Rows.Count, T("fila"), T("filas"))} y {Plural(table.Widths.Count, T("columna"), T("columnas"))}. Ya se puede pegar en Excel."), Paleta.Good);
+        if (_zone is not null) UpdatePanel();
+    }
+
+    private async Task SaveTableAsync()
+    {
+        if (_copiedTable is not { } table || _session is not { } session) return;
+        await SaveForeignAsync(Path.GetFileNameWithoutExtension(session.DisplayName) + T(" - tabla") + ".xlsx", SheetWriter.Excel([(T("Tabla"), [table])]));
+    }
+
+    /// <summary>La tabla que coge el texto seleccionado.</summary>
+    private async Task CopySelectionAsTableAsync()
+    {
+        if (_session is not { } session || !HasTextSelection || SelectedRanges().ToList() is not [var range, ..]) return;
+        var boxes = session.Render.GetText(range.Page).Boxes(range.From, range.To);
+        if (boxes.Count > 0) await CopyTableAsync(session, range.Page, new(boxes.Min(b => b.Left) - 1, boxes.Min(b => b.Bottom) - 1, boxes.Max(b => b.Right) + 1, boxes.Max(b => b.Top) + 1));
     }
 
     /// <summary>El texto de la zona o, si es la imagen de un escaneo, el que se lea en ella con los idiomas elegidos en «Reconocer texto».</summary>
@@ -201,7 +241,7 @@ public partial class MainWindow
         var next = items.Select(i => Restyled(page, i, Dress(i.Spec!, like))).OfType<(OverlayItem Item, Rect Box, OverlaySpec Spec)>()
             .Select(r => (r.Item, r.Spec, To: page.ToUser(r.Box))).ToList();
         int index = page.PageIndex, rotation = page.Geometry.Rotation;
-        if (!await RunEditAsync(b => next.Aggregate(b, (bytes, r) => Overlays.Add(bytes, index, rotation, r.To, r.Spec, null, Environment.UserName, r.Item)), T("Formato pegado."))) return;
+        if (!await RunEditAsync(b => next.Aggregate(b, (bytes, r) => Overlays.Add(bytes, index, rotation, r.To, r.Spec, null, AuthorName, r.Item)), T("Formato pegado."))) return;
         SetGroup(page, _items.Where(i => i.PageIndex == page.PageIndex && items.Any(o => o.Index == i.Index)).Select(i => new Piece(Overlay: i)));
         SetStatus(items.Count == 1 ? T("Formato pegado.") : T($"Formato pegado en {items.Count}."), Paleta.Good);
     }

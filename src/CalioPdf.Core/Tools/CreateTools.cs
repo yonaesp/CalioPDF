@@ -1,5 +1,7 @@
 using CalioPdf.Core.Creation;
 using CalioPdf.Core.Documents;
+using CalioPdf.Core.Editing;
+using CalioPdf.Core.Pdf;
 using KillerPdf.Engine.Authoring;
 
 namespace CalioPdf.Core.Tools;
@@ -8,7 +10,7 @@ namespace CalioPdf.Core.Tools;
 public static class CreateTools
 {
     private static string Group => T("Crear");
-    private static readonly (string, string)[] Papers = [("a4", "A4"), ("a3", "A3"), ("a5", "A5"), ("carta", T("Carta")), ("legal", T("Legal"))];
+    private static readonly (string, string)[] Papers = [("a4", "A4"), ("a3", "A3"), ("a2", "A2"), ("a1", "A1"), ("a0", "A0"), ("a5", "A5"), ("carta", T("Carta")), ("legal", T("Legal"))];
 
     private static ToolField Paper(params (string, string)[] first) => new("papel", T("Tamaño"), FieldKind.Choice, first.Length > 0 ? first[0].Item1 : "a4") { Choices = [.. first, .. Papers] };
     private static ToolField Turn(bool auto = true) => new("orientación", T("Orientación"), FieldKind.Choice, auto ? "auto" : "vertical") { Choices = auto ? [("auto", T("Automática")), ("vertical", T("Vertical")), ("horizontal", T("Horizontal"))] : [("vertical", T("Vertical")), ("horizontal", T("Horizontal"))] };
@@ -92,24 +94,43 @@ public static class CreateTools
     {
         string[] files = i.Paths("ficheros");
         if (files.Length == 0) throw new ToolError(T("falta elegir los ficheros."));
+        var (parts, notes) = Pieces(i, files);
+        byte[] all = JoinTools.Together(parts, i);
+        return new ToolResult(all, string.Join(" ", [T("PDF creado."), .. notes])) { Title = files.Length == 1 ? parts[0].Name : T("Documento") };
+    }
+
+    /// <summary>Cada fichero, ya en PDF y solo con las páginas que se quieran. Detrás de la ruta puede ir un tabulador y las páginas: «informe.pdf⇥1-3».</summary>
+    internal static (List<(string Name, byte[] Bytes)> Parts, List<string> Notes) Pieces(ToolInput i, string[] files)
+    {
         var parts = new List<(string Name, byte[] Bytes)>();
-        string Name(string file) => Path.GetFileNameWithoutExtension(file);
         var notes = new List<string>();
         for (int n = 0; n < files.Length; n++)
         {
-            i.Progress?.Invoke(T($"{n + 1} de {files.Length}: {Path.GetFileName(files[n])}"));
+            string[] entry = files[n].Split('\t');
+            string file = entry[0], name = Path.GetFileName(file);
+            i.Progress?.Invoke(T($"{n + 1} de {files.Length}: {name}"));
             i.Cancel.ThrowIfCancellationRequested();
             try
             {
-                if (Path.GetExtension(files[n]).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) { parts.Add((Name(files[n]), Documents.DocumentSession.Readable(File.ReadAllBytes(files[n])))); continue; }
-                (byte[] made, string? note) = Guard(() => Importer.ToPdf(files[n], i.Fonts, Options(i), i.Cancel));
-                parts.Add((Name(files[n]), made));
-                if (note is not null && !notes.Contains(note)) notes.Add(note);
+                byte[] made;
+                if (Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) made = Documents.DocumentSession.Readable(File.ReadAllBytes(file));
+                else
+                {
+                    (made, string? note) = Guard(() => Importer.ToPdf(file, i.Fonts, Options(i), i.Cancel));
+                    if (note is not null && !notes.Contains(note)) notes.Add(note);
+                }
+                if (entry.Length > 1 && entry[1].Trim() is { Length: > 0 } wanted)
+                {
+                    int count = PdfAccess.Pages(TextEditService.OpenDocument(made)).Count;
+                    List<int> pages = [.. PageRange.Parse(wanted, count)];
+                    if (pages.Count == 0) throw new ToolError(T("no tiene esas páginas."));
+                    if (!pages.SequenceEqual(Enumerable.Range(0, count))) made = PageOperations.Extract(made, pages);
+                }
+                parts.Add((Path.GetFileNameWithoutExtension(file), made));
             }
-            catch (ToolError ex) when (files.Length > 1) { throw new ToolError($"«{Path.GetFileName(files[n])}»: {ex.Message}"); }
+            catch (ToolError ex) when (files.Length > 1) { throw new ToolError($"«{name}»: {ex.Message}"); }
         }
-        byte[] all = JoinTools.Together(parts, i);
-        return new ToolResult(all, string.Join(" ", [T("PDF creado."), .. notes])) { Title = files.Length == 1 ? Path.GetFileNameWithoutExtension(files[0]) : T("Documento") };
+        return (parts, notes);
     }
 
     private static byte[] Blank(ToolInput i)

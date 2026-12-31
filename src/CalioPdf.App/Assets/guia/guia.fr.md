@@ -48,6 +48,7 @@ Un examen, un imprimé ou une liste : une coche après l’autre.
 > Si vous changez la taille d’une coche, les suivantes ont la même. C’est pareil avec les tampons et les signatures.
 > Si le PDF est un formulaire, cliquez sur le premier champ : [[Tab]] passe au suivant.
 > Un imprimé sans champs ? **Outils › Reconnaître les champs** les ajoute pour vous.
+> Ce que vous écrivez dans un formulaire est proposé dans le suivant qui le demande : nom, adresse, numéro fiscal. Tout reste sur votre ordinateur, et cela se désactive dans **Édition › Préférences**.
 
 # Signer
 @icono Signature
@@ -58,6 +59,7 @@ Un examen, un imprimé ou une liste : une coche après l’autre.
 1. **Signer › Nouvelle signature manuscrite** : dessinez-la, écrivez-la ou prenez-la d’une photo.
 2. Cliquez à l’endroit voulu. Elle est gardée pour la prochaine fois.
 3. Pour signer avec un certificat numérique, **Signer › Signer avec un certificat**.
+> Beaucoup de documents ? **Signer › Signer plusieurs PDF** les signe tous en tapant le mot de passe une seule fois, au même endroit sur chacun.
 > Signez en dernier : toute modification ultérieure invalide la signature avec certificat.
 > **Signer › Vérifier les signatures du document** dit qui a signé et si quelque chose a changé ensuite.
 
@@ -70,7 +72,8 @@ Un rectangle noir par-dessus n’efface rien : le texte est toujours dessous. I
 1. **Outils › Caviarder des zones**, ou [[Maj+Y]].
 2. Faites glisser sur chaque donnée. Vous pouvez en marquer plusieurs.
 3. Cliquez sur **Caviarder** et enregistrez le document.
-> **Chercher et caviarder des données** ne cherche que les noms que vous indiquez, les numéros d’identité, les adresses e-mail ou les téléphones.
+> **Chercher et caviarder des données** trouve les noms que vous indiquez, les numéros d’identité, les adresses e-mail ou les téléphones. La liste s’affiche d’abord : décochez ce que vous voulez garder.
+> La même donnée au même endroit sur toutes les pages ? Marquez-en une et cliquez sur **Répéter la dernière sur toutes les pages**.
 > Avant de l’envoyer, **Supprimer les données masquées** efface l’auteur, les dates et ce qui ne se voit pas.
 
 # Commenter et relire
@@ -81,10 +84,9 @@ Un rectangle noir par-dessus n’efface rien : le texte est toujours dessous. I
 Sélectionnez un texte avec la souris : une barre s’affiche à côté avec les actions habituelles.
 1. Choisissez copier, surligner, souligner, barrer ou commenter.
 2. Pour une note isolée, [[S]] et un clic. Pour montrer avec une flèche, **Commenter › Légende**.
-3. Répondez aux commentaires et marquez-les comme résolus dans le volet de droite.
+3. Répondez aux commentaires et marquez-les comme résolus dans le volet de droite. Pour les voir tous ensemble, les rechercher et les trier, ouvrez l’onglet des commentaires à gauche.
 > [[U]] surligne ; [[Maj+U]] passe à souligner et à barrer.
 > **Copier la mise en forme** ([[Ctrl+Maj+C]]) reporte la couleur et la police d’un élément ajouté sur un autre.
-> Sur un plan, **Commenter › Mesurer une distance** : indiquez d’abord l’échelle. Cela mesure aussi les périmètres, les surfaces et les angles.
 
 # Pages : ordonner, combiner et diviser
 @icono Pages
@@ -94,8 +96,9 @@ Sélectionnez un texte avec la souris : une barre s’affiche à côté avec le
 Les pages, comme des cartes sur la table.
 1. **Organiser les pages** : faites-les glisser pour changer l’ordre.
 2. Faites pivoter, supprimez, dupliquez ou extrayez celles que vous choisissez.
-3. **Fichier › Combiner des fichiers** réunit plusieurs PDF en un seul, dans l’ordre voulu. Une couverture et une table des matières peuvent être ajoutées au début : un clic sur un titre mène à sa page.
+3. **Fichier › Combiner des fichiers** réunit plusieurs PDF, documents Word et images en un seul. Pour chacun, vous choisissez les pages à inclure. Une couverture et une table des matières peuvent être ajoutées au début : un clic sur un titre mène à sa page.
 > Vous pouvez aussi faire glisser un PDF depuis l’Explorateur et le déposer entre deux pages.
+> Le clic droit extrait les pages sélectionnées, les extrait et les retire, ou enregistre chacune dans son PDF.
 > [[Ctrl+Maj+D]] supprime la page affichée ; [[Ctrl+Maj+T]] en ajoute une vierge après.
 
 # Numérisations, Word et Excel
@@ -107,6 +110,29 @@ De la photo d’un papier à quelque chose que l’on peut chercher, copier ou m
 3. **Fichier › Convertir** le transforme en Word, Excel, PowerPoint ou texte.
 > **Fichier › Ouvrir** convertit en PDF un fichier Word, une photo du téléphone ou un e-mail enregistré (.eml ou .msg), avec ses pièces jointes dedans.
 > Les tableaux arrivent dans Excel avec les montants sous forme de nombres, prêts à être additionnés.
+> Un seul tableau : **Édition › Copier un tableau pour Excel**, faites glisser autour et collez-le dans votre feuille.
+
+# Imprimer
+@icono Print
+@slug imprimer
+Ce que vous voyez dans l’aperçu est ce qui sort de l’imprimante.
+1. [[Ctrl+P]]. Dans « Papier », **Selon la page** choisit A3 pour un plan A3 et A4 pour une lettre, si l’imprimante les a.
+2. Dans « Taille », **Réduire les grandes** laisse à sa taille ce qui tient sur la feuille. **Taille réelle** ne la change jamais.
+3. Choisissez les pages, les copies et l’impression recto verso.
+> **Livret** ordonne les pages pour plier les feuilles en deux et les agrafer.
+> **Affiche sur plusieurs feuilles** découpe un grand plan en feuilles à coller, avec des repères de coupe.
+> **Seulement les champs remplis** imprime les données sur un formulaire que vous avez déjà sur papier.
+
+# Plans
+@icono Ruler
+@slug plans
+Ils s’ouvrent, se mesurent et s’impriment à l’échelle, ceux d’AutoCAD aussi.
+1. **Fichier › Ouvrir** convertit en PDF un plan DWG ou DXF : chaque présentation sur sa feuille, avec ses calques.
+2. **Commenter › Mesurer une distance**. Si le plan contient son échelle, elle est utilisée automatiquement ; sinon, choisissez-la dans **Commenter › Échelle de mesure**.
+3. Faites glisser d’un point à l’autre. L’aimant attire le pointeur vers les extrémités et les croisements des lignes ; [[Alt]] le relâche.
+> Cela mesure aussi les périmètres, les surfaces et les angles. **Commenter › Exporter les mesures vers Excel** les met dans une liste, avec les totaux.
+> Les calques s’affichent et se masquent dans le volet de gauche ([[F4]]), et l’impression suit ce que vous voyez.
+> Quand un plan est converti, vous êtes informé de ce qui n’a pas pu être dessiné, comme les solides 3D. Les photos apparaissent si elles sont dans le même dossier.
 
 # Traiter beaucoup de fichiers à la fois
 @icono Magic
@@ -129,6 +155,9 @@ Les petites choses que l’on fait cent fois par jour.
 2. [[Z]] puis faites glisser : cette zone remplit la fenêtre.
 3. Faites glisser avec la molette enfoncée pour vous déplacer dans la page, avec n’importe quel outil. Sans molette, maintenez [[Espace]] et faites glisser.
 > [[G]] copie une zone comme image, prête à coller dans un e-mail, ou son texte, même sur une numérisation.
+> Avec un fort zoom, un cadre sur la vignette montre la partie affichée : faites-le glisser pour aller ailleurs.
+> Dans [[Ctrl+F]], vous pouvez demander le mot entier ou respecter la casse, et voir tous les résultats dans une liste.
+> Chaque document s’ouvre là où vous l’avez laissé. Dans **Fichier › Ouvrir un récent**, l’épingle en garde un toujours en haut.
 > Toujours les mêmes documents ? Dans **Édition › Préférences**, « Rouvrir ce qui l’était la dernière fois » les affiche au démarrage, à la page où vous étiez.
 > **Affichage › Deux documents à la fois** place un autre PDF à côté et les fait défiler ensemble ; le maillon les sépare. Un clic sur l’autre, et c’est lui que vous modifiez.
 > Vous préférez une fenêtre sombre ? **Édition › Préférences**, « Aspect de la fenêtre ». Le mode nuit, dans **Affichage**, assombrit aussi la page.

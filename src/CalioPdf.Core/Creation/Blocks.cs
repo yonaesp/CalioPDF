@@ -108,7 +108,7 @@ public sealed record Sheet
 
     public static (double Width, double Height) Paper(string name, bool landscape = false)
     {
-        (double w, double h) = name switch { "a3" => (841.89, 1190.55), "a5" => (419.53, 595.28), "carta" => (612.0, 792.0), "legal" => (612.0, 1008.0), _ => (595.28, 841.89) };
+        (double w, double h) = name switch { "a0" => (2383.94, 3370.39), "a1" => (1683.78, 2383.94), "a2" => (1190.55, 1683.78), "a3" => (841.89, 1190.55), "a5" => (419.53, 595.28), "carta" => (612.0, 792.0), "legal" => (612.0, 1008.0), _ => (595.28, 841.89) };
         return landscape ? (h, w) : (w, h);
     }
 }

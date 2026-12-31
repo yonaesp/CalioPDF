@@ -162,6 +162,66 @@ public sealed class DocumentSession : IDisposable
     public static DocumentSession Rescued(byte[] bytes, string suggestedName) => new(bytes, null) { _suggestedName = suggestedName, _saved = null, Dirty = true, _dirtyInside = true };
     private bool _dirtyInside;
 
+    // ───────────────────────── Capas a la vista ─────────────────────────
+
+    /// <summary>Las capas que se han encendido o apagado solo para mirar: por su orden y su nombre, que no cambian al guardar. El documento no se toca.</summary>
+    private readonly Dictionary<(int Index, string Name), bool> _layers = [];
+    private readonly Lock _viewLock = new();
+    private (PdfiumDocument Document, int Version)? _view;
+
+    public IReadOnlyDictionary<(int Index, string Name), bool> LayersShown => _layers;
+    /// <summary>Cambia cada vez que se mira de otra manera: lo que se estaba pintando ya no vale.</summary>
+    public int Look { get; private set; }
+
+    /// <summary>El documento tal como se está mirando. Es <see cref="Render"/>, salvo que haya capas encendidas o apagadas a mano. Solo para pintar.</summary>
+    public PdfiumDocument View
+    {
+        get
+        {
+            lock (_viewLock)
+            {
+                if (_layers.Count == 0) return Render;
+                if (_view is { } ready && ready.Version == Version) return ready.Document;
+                int version = Version;
+                byte[] bytes = WithLayers(null);
+                _view?.Document.Dispose();
+                _view = null;
+                if (ReferenceEquals(bytes, Bytes)) return Render;
+                _view = (PdfiumDocument.Open(bytes), version);
+                return _view.Value.Document;
+            }
+        }
+    }
+
+    /// <summary>Con las capas como se están mirando, para imprimir. Sin <paramref name="bytes"/>, este documento.</summary>
+    public byte[] WithLayers(byte[]? bytes)
+    {
+        if (_layers.Count == 0) return bytes ?? Bytes;
+        PdfDocument Document() => bytes is null ? Engine : TextEditService.OpenDocument(bytes);
+        try
+        {
+            lock (EngineLock)
+            {
+                PdfDocument document = Document();
+                Dictionary<int, bool> wanted = LayerView.Read(document).Where(l => _layers.ContainsKey((l.Index, l.Name))).ToDictionary(l => l.Number, l => _layers[(l.Index, l.Name)]);
+                return wanted.Count == 0 ? bytes ?? Bytes : LayerView.Show(document, wanted, printToo: true);
+            }
+        }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return bytes ?? Bytes; }
+    }
+
+    public void ShowLayers(IEnumerable<(LayerInfo Layer, bool Visible)> wanted)
+    {
+        lock (_viewLock)
+        {
+            foreach (var (layer, visible) in wanted)
+                if (visible == layer.Visible) _layers.Remove((layer.Index, layer.Name)); else _layers[(layer.Index, layer.Name)] = visible;
+            Look++;
+            _view?.Document.Dispose();
+            _view = null;
+        }
+    }
+
     public PdfDocument Engine
     {
         get
@@ -510,5 +570,5 @@ public sealed class DocumentSession : IDisposable
     private static bool ContainsAscii(byte[] data, string text) =>
         data.AsSpan().IndexOf(Encoding.ASCII.GetBytes(text)) >= 0;
 
-    public void Dispose() => Render.Dispose();
+    public void Dispose() { lock (_viewLock) { _view?.Document.Dispose(); _view = null; } Render.Dispose(); }
 }

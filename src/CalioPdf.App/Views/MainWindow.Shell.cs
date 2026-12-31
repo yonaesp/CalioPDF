@@ -64,15 +64,18 @@ public sealed partial class MainWindow
     {
         _recentMenu.Items.Clear();
         _recentList.Children.Clear();
-        foreach (string path in _prefs.Recent)
+        // Los fijados, arriba y siempre; los demás, por el último uso.
+        string[] all = [.. _prefs.Pinned, .. _prefs.Recent.Where(r => !_prefs.Pinned.Contains(r, StringComparer.OrdinalIgnoreCase))];
+        foreach (string path in all)
         {
             string target = path;
             var item = Item(Path.GetFileName(path).Replace("_", "__"), "", () => _ = OpenPathAsync(target));
             ToolTip.SetTip(item, path);
+            if (_prefs.Pinned.Contains(path)) item.Icon = Icons.Make(Icons.Pin, 14);
             _recentMenu.Items.Add(item);
-            if (_recentList.Children.Count < 6) _recentList.Children.Add(RecentRow(target));
+            if (_recentList.Children.Count < Math.Max(6, _prefs.Pinned.Count + 3)) _recentList.Children.Add(RecentRow(target));
         }
-        _recentTitle.IsVisible = _recentMenu.IsEnabled = _prefs.Recent.Count > 0;
+        _recentTitle.IsVisible = _recentMenu.IsEnabled = all.Length > 0;
     }
 
     // ───────────────────────── Menú y barra ─────────────────────────
@@ -108,8 +111,9 @@ public sealed partial class MainWindow
             Item(T("Buscar en _varios PDF…"), "Ctrl+Shift+F", () => _ = SearchFolderAsync()),
             Item(T("_Seleccionar todo el texto de la página"), "Ctrl+A", () => { if (_pages.Count > 0) { SetTool(Tool.Select); _ = SelectPageTextAsync(_pages[CurrentPage()]); } }),
             new Separator(),
-            Item(T("_Instantánea: copiar una zona como imagen"), "", () => _ = SnapshotAsync(false)),
-            Item(T("Copiar el te_xto de una zona"), "", () => _ = SnapshotAsync(true)),
+            Item(T("_Instantánea: copiar una zona como imagen"), "", () => _ = SnapshotAsync(SnapshotKind.Picture)),
+            Item(T("Copiar una _tabla para Excel"), "", () => _ = SnapshotAsync(SnapshotKind.Table)),
+            Item(T("Copiar el te_xto de una zona"), "", () => _ = SnapshotAsync(SnapshotKind.Text)),
             new Separator(),
             Item(T("_Editar texto e imágenes"), "", () => SetTool(Tool.EditText)),
             Item(T("_Organizar páginas"), "", () => SetTool(Tool.Organize)),
@@ -124,6 +128,7 @@ public sealed partial class MainWindow
         menu.Items.Add(MenuGroup(T("_Firmar"),
             Item(T("_Firma manuscrita nueva…"), "", () => _ = NewSignatureAsync()),
             Item(T("Firmar con _certificado…"), "", () => _ = SignWithCertificateAsync()),
+            Item(T("Firmar _varios PDF…"), "", () => _ = SignWithCertificateAsync(many: _session?.FilePath is { } open && !_session.Dirty ? [open] : [])),
             Item(T("Comprobar las firmas del documento"), "", () => _ = CheckSignaturesAsync())));
         menu.Items.Add(MenuGroup(T("_Ver"),
             Item(T("_Acercar"), "Ctrl++", () => StepZoom(+1)),
@@ -139,7 +144,7 @@ public sealed partial class MainWindow
             Item(T("Vista an_terior"), "Alt+Left", () => StepView(back: true)),
             Item(T("Vista si_guiente"), "Alt+Right", () => StepView(back: false)),
             new Separator(),
-            OutlinesItem(), RulersItem(), GridItem(), LoupeItem(), NightItem(),
+            OutlinesItem(), RulersItem(), GridItem(), MagnetItem(), LoupeItem(), NightItem(),
             Item(T("Leer en _voz alta"), "", () => _ = ReadAloudAsync()),
             Item(T("Pantalla _completa"), "F11", ToggleFullScreen)));
         MenuItem help = MenuGroup(T("Ay_uda"), Item(T("_Guía"), "F1", () => ShowGuide()), Item(T("A_tajos de teclado"), "", ShowKeys), new Separator(), Item(T($"_Acerca de {Brand.Name}"), "", () => _ = ShowAboutAsync()));
@@ -197,6 +202,7 @@ public sealed partial class MainWindow
         IconItem(Icons.Polygon, T("Medir un área"), () => _ = PlaceAsync(OverlayKind.Area)),
         IconItem(Icons.Angle, T("Medir un ángulo"), () => _ = PlaceAsync(OverlayKind.Angle)),
         IconItem(Icons.Tools, T("Escala para medir…"), () => _ = AskScaleAsync()),
+        IconItem(Icons.Download, T("Exportar las medidas a Excel…"), () => _ = ExportMeasuresAsync()),
         new Separator(),
         IconItem(Icons.Import, T("Añadir comentarios de otra copia…"), () => _ = ImportCommentsAsync()),
         IconItem(Icons.Download, T("Exportar los comentarios…"), () => _ = ExportCommentsAsync())
@@ -418,25 +424,13 @@ public sealed partial class MainWindow
         var comments = _items.Where(IsComment).ToList();
         if (comments.Count == 0) return;
         panel.Children.Add(Heading(T($"Comentarios ({comments.Count})")));
-        foreach (OverlayItem item in comments.Take(100))
+        foreach (OverlayItem item in comments.Take(FewComments))
         {
-            string text = item.Contents.Trim();
-            var button = new Button
-            {
-                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Background = Paleta.ChromeAlt, Padding = new Thickness(10, 6),
-                Content = new StackPanel
-                {
-                    Spacing = 2,
-                    Children =
-                    {
-                        new Label { Text = T($"{item.Label} · pág. {item.PageIndex + 1}") + (item.Author.Length > 0 ? $" · {item.Author}" : "") + (item.State != ReviewState.None ? $" · {StateName(item.State)}" : "") + (item.Replies.Count(r => r.State is null) is > 0 and var n ? n == 1 ? T(" · 1 respuesta") : T($" · {n} respuestas") : ""), FontSize = 11, Foreground = Paleta.TextMuted, TextWrapping = TextWrapping.Wrap },
-                        new Label { Text = text.Length > 0 ? text : MarkedText(item), FontSize = 12.5, Foreground = Paleta.TextMain, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis }
-                    }
-                }
-            };
-            button.Click += (_, _) => { PageView page = _pages[item.PageIndex]; ScrollTo(page, item.Bounds); if (_tool == Tool.Hand) SetTool(Tool.Select); Pick(page, item); };
+            var button = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Background = Paleta.ChromeAlt, Padding = new Thickness(10, 6), Content = CommentCard(item) };
+            button.Click += (_, _) => GoToItem(item);
             panel.Children.Add(button);
         }
+        if (comments.Count > FewComments) panel.Children.Add(WideButton(Icons.Note, T($"Ver los {comments.Count} en la lista"), () => ShowSide(Side.Comments)));
     }
 
     private static bool IsComment(OverlayItem i) => i.Spec is { IsComment: true } || i.Subtype is "Text" or "Highlight" or "Underline" or "StrikeOut" or "Squiggly" or "FileAttachment" || i.Contents.Length > 0 && i.Spec is { IsMeasure: false, Kind: not (OverlayKind.Text or OverlayKind.Stamp) };
@@ -547,7 +541,7 @@ public sealed partial class MainWindow
         if (text.Length > 0) { if (!all.Contains(text)) KeepStamp(text); }
         else text = (list.SelectedItem as ListBoxItem)?.Tag as string ?? StampTexts[0];
         if (Picture(text) is { } image) { await AddImageAsync(image); return; }
-        string below = string.Join(" · ", new[] { name.IsChecked == true ? Environment.UserName : "", date.IsChecked == true ? Day(DateTime.Now) : "" }.Where(s => s.Length > 0));
+        string below = string.Join(" · ", new[] { name.IsChecked == true ? AuthorName : "", date.IsChecked == true ? Day(DateTime.Now) : "" }.Where(s => s.Length > 0));
         if (below.Length > 0) text += "\n" + below;
         await PlaceAsync(OverlayKind.Stamp, _prefs.Default(OverlayKind.Stamp) with { Text = text });
     }
@@ -645,6 +639,12 @@ public sealed partial class MainWindow
         if (!session.CanModify) return rows;
         try
         {
+            // Las letras: las que no van dentro se ven con otra en un equipo que no las tenga.
+            var fonts = new SortedDictionary<string, bool>(StringComparer.CurrentCultureIgnoreCase);
+            for (int page = 0; page < Math.Min(session.PageCount, 200); page++)
+                lock (session.EngineLock)
+                    foreach (var (name, inside) in CalioPdf.Core.Documents.PageInfo.Fonts(session.Engine, page)) fonts[name] = inside && fonts.GetValueOrDefault(name, true);
+            if (fonts.Count > 0) rows.Add((T("Letras"), string.Join("\n", fonts.Take(30).Select(f => f.Value ? f.Key : T($"{f.Key} (no va dentro)"))) + (fonts.Count > 30 ? T($"\n… y {fonts.Count - 30} más") : "")));
             lock (session.EngineLock)
             {
                 PdfDocument document = session.Engine;

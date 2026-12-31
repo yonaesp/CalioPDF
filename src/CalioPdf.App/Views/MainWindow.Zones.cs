@@ -28,8 +28,11 @@ public sealed partial class MainWindow
         /// <summary>No cambia el documento.</summary>
         public bool OnlyLooks { get; init; }
         public Action<StackPanel>? Options { get; init; }
+        /// <summary>Las opciones ya enseñan las zonas una a una.</summary>
+        public bool Lists { get; init; }
         /// <summary>En puntos: con un clic sin arrastrar se pone de este tamaño.</summary>
         public (double Width, double Height)? DefaultSize { get; init; }
+        public Action<(int Page, PdfContentBounds Area)>? Added { get; init; }
         public required Func<IReadOnlyList<(int Page, PdfContentBounds Area)>, Task<bool>> Run { get; init; }
         /// <summary>En el espacio de usuario del PDF: siguen en su sitio al cambiar el zoom.</summary>
         public List<(int Page, PdfContentBounds Area)> Zones { get; } = [];
@@ -103,6 +106,7 @@ public sealed partial class MainWindow
         }
         if (!mode.Many) mode.Zones.Clear();
         mode.Zones.Add((page.PageIndex, page.ToUser(rect)));
+        mode.Added?.Invoke(mode.Zones[^1]);
         ShowZones();
         if (mode.Immediate) await ApplyZonesAsync();
     }
@@ -118,38 +122,13 @@ public sealed partial class MainWindow
         panel.Children.Add(Heading(mode.Title));
         panel.Children.Add(Muted(mode.Hint));
         mode.Options?.Invoke(panel);
-        if (mode.Many && mode.Zones.Count > 0)
+        if (mode.Many && mode.Zones.Count > 0 && !mode.Lists)
             panel.Children.Add(WideButton(Icons.Undo, T($"Quitar la última ({mode.Zones.Count})"), () => { mode.Zones.RemoveAt(mode.Zones.Count - 1); ShowZones(); }));
         var apply = new Button { Content = mode.Apply, Background = Paleta.AccentBrush, Foreground = Brushes.White, Padding = new Thickness(16, 6), IsEnabled = mode.Zones.Count > 0, IsVisible = !mode.Immediate };
         apply.Click += (_, _) => _ = ApplyZonesAsync();
         var cancel = new Button { Content = T("Cancelar"), Padding = new Thickness(16, 6) };
         cancel.Click += (_, _) => { StopZone(); SetStatus(""); };
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, apply } });
-    }
-
-    // ───────────────────────── Tachar ─────────────────────────
-
-    /// <summary>Tachar de verdad: lo que hay debajo desaparece del fichero. Si había texto elegido, ya sale marcado.</summary>
-    private async Task RedactZonesAsync()
-    {
-        var chosen = _pages.SelectMany(p => p.SelectedText.Select(b => (p.PageIndex, new PdfContentBounds(b.Left - 1, b.Bottom - 0.5, b.Right + 1, b.Top + 0.5)))).ToList();
-        var mode = new ZoneMode(T("Tachar datos"), T("Arrastra sobre lo que haya que tapar. Al aplicar, se borra del documento: no se puede recuperar del fichero guardado."), T("Tachar"))
-        {
-            Many = true,
-            Run = async zones =>
-            {
-                if (!await SignedChangeAcceptedAsync()) return false;
-                string note = "";
-                var own = zones.Where(z => z.Page < _pages.Count).Select(z => (z.Page, InEngine(_pages[z.Page], z.Area))).ToList();
-                SetStatus(T("Tachando…"));
-                if (!await RunEditAsync(b => ProtectTools.Redact(b, own, "", CancellationToken.None, out note), T("Tachado.", "datos"))) return false;
-                SetStatus(T($"{(own.Count == 1 ? T("1 zona tachada") : T($"{own.Count} zonas tachadas"))}. Guarda el documento para que el fichero quede limpio.{note}"), Paleta.Good);
-                return true;
-            }
-        };
-        mode.Zones.AddRange(chosen);
-        await StartZoneAsync(mode);
-        if (_zone == mode && chosen.Count > 0) ShowZones();
     }
 
     /// <summary>El motor cuenta desde la esquina de la parte visible.</summary>

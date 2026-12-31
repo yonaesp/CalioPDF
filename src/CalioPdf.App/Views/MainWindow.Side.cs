@@ -20,9 +20,9 @@ namespace CalioPdf.App.Views;
 /// si el documento los tiene.</summary>
 public sealed partial class MainWindow
 {
-    private enum Side { Pages, Bookmarks, Files, Layers }
+    private enum Side { Pages, Bookmarks, Comments, Files, Layers }
 
-    private sealed record NavInfo(IReadOnlyList<PdfBookmarkOutlineItem> Bookmarks, bool HasFiles, IReadOnlyList<PdfOptionalContentGroupInfo> Layers,
+    private sealed record NavInfo(IReadOnlyList<PdfBookmarkOutlineItem> Bookmarks, bool HasFiles, IReadOnlyList<Core.Pdf.LayerInfo> Layers,
         IReadOnlyDictionary<int, IReadOnlyList<PdfLinkInfo>> Links)
     {
         public static readonly NavInfo Empty = new([], false, [], new Dictionary<int, IReadOnlyList<PdfLinkInfo>>());
@@ -30,6 +30,7 @@ public sealed partial class MainWindow
 
     private Side _side = Side.Pages;
     private NavInfo _nav = NavInfo.Empty;
+    private Task _navLoading = Task.CompletedTask;
     private (DocumentSession? Session, int Version) _navOf = (null, -1);
     private readonly StackPanel _sideTabs = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
     private readonly Label _sideTitle = new() { FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain, FontSize = 12, Margin = new Thickness(12, 4, 8, 6) };
@@ -67,6 +68,7 @@ public sealed partial class MainWindow
     private void RefreshSide()
     {
         if (_side == Side.Files && !_nav.HasFiles || _side == Side.Layers && _nav.Layers.Count == 0) _side = Side.Pages;
+        if (_side == Side.Comments && !_items.Any(IsComment)) _side = Side.Pages;
         _sideTabs.Children.Clear();
         void Tab(Side side, string icon, string tip)
         {
@@ -76,15 +78,17 @@ public sealed partial class MainWindow
         }
         Tab(Side.Pages, Icons.Pages, T("Miniaturas de página"));
         Tab(Side.Bookmarks, Icons.Bookmark, T("Marcadores"));
+        if (_items.Any(IsComment)) Tab(Side.Comments, Icons.Note, T("Comentarios"));
         if (_nav.HasFiles) Tab(Side.Files, Icons.Attach, T("Ficheros adjuntos"));
         if (_nav.Layers.Count > 0) Tab(Side.Layers, Icons.Layers, T("Capas"));
         _leftPanel.Width = _side == Side.Pages ? 168 : 264;
         _thumbScroll.IsVisible = _side == Side.Pages;
         _sideContent.IsVisible = _side != Side.Pages;
-        _sideTitle.Text = _side switch { Side.Bookmarks => T("Marcadores"), Side.Files => T("Ficheros adjuntos"), Side.Layers => T("Capas"), _ => T("Miniaturas de página") };
+        _sideTitle.Text = _side switch { Side.Bookmarks => T("Marcadores"), Side.Comments => T("Comentarios"), Side.Files => T("Ficheros adjuntos"), Side.Layers => T("Capas"), _ => T("Miniaturas de página") };
         _sideContent.Children.Clear();
         _bookmarkTree = null;
         if (_side == Side.Bookmarks) BuildBookmarks();
+        else if (_side == Side.Comments) BuildCommentList();
         else if (_side == Side.Files) BuildFiles();
         else if (_side == Side.Layers) BuildLayers();
     }
@@ -129,7 +133,7 @@ public sealed partial class MainWindow
             if (Try(() => new PdfLinkReader(document), null!) is { } reader)
                 for (int p = 0; p < session.PageCount; p++)
                     if (Try(() => reader.ReadPage(p), []) is { Count: > 0 } found) links[p] = found;
-            return new NavInfo(Try(() => InfoTools.ReadBookmarks(document), []), Try(() => InfoTools.HasAttachments(document), false), Try(() => PdfOptionalContentReader.Read(document).Groups, []), links);
+            return new NavInfo(Try(() => InfoTools.ReadBookmarks(document), []), Try(() => InfoTools.HasAttachments(document), false), Try(() => Core.Pdf.LayerView.Read(document), []), links);
         }
     }
 
@@ -370,22 +374,83 @@ public sealed partial class MainWindow
 
     // ───────────────────────── Capas ─────────────────────────
 
+    private string _layerQuery = "";
+
+    /// <summary>Encender o apagar una capa es solo para mirar y para imprimir: el documento no cambia, y vale también en uno protegido. Para dejarlo así, el botón de abajo.</summary>
     private void BuildLayers()
     {
-        var list = new StackPanel { Spacing = 2, Margin = new Thickness(12, 0) };
-        foreach (PdfOptionalContentGroupInfo layer in _nav.Layers)
+        if (_session is not { } session) return;
+        IReadOnlyList<Core.Pdf.LayerInfo> layers = _nav.Layers;
+        bool Seen(Core.Pdf.LayerInfo l) => session.LayersShown.TryGetValue((l.Index, l.Name), out bool on) ? on : l.Visible;
+        void Show(Func<Core.Pdf.LayerInfo, bool> wanted) => ShowLayers(session, layers.Where(l => !l.Locked).Select(l => (l, wanted(l))));
+        Button Quick(string text, Action action)
         {
-            PdfOptionalContentGroupInfo own = layer;
-            var box = new CheckBox { Content = new Label { Text = own.Name, TextWrapping = TextWrapping.Wrap, FontSize = 12.5 }, IsChecked = own.IsInitiallyVisible, IsEnabled = !own.IsLocked && _session is { CanModify: true } };
-            box.IsCheckedChanged += async (_, _) =>
-            {
-                bool visible = box.IsChecked == true;
-                await RunEditAsync(bytes => PdfOptionalContentEditor.SetInitialVisibility(TextEditService.OpenDocument(bytes), own.ObjectNumber, visible), visible ? T("Capa a la vista.") : T("Capa oculta."));
-                await LoadNavAsync();
-            };
-            list.Children.Add(box);
+            var button = new Button { Content = text, FontSize = 12, Padding = new Thickness(10, 4), Background = Brushes.White, BorderBrush = Paleta.Divider, BorderThickness = new Thickness(1) };
+            button.Click += (_, _) => action();
+            return button;
         }
+        var list = new StackPanel { Spacing = 2, Margin = new Thickness(12, 0, 6, 0) };
+        void Fill()
+        {
+            list.Children.Clear();
+            foreach (Core.Pdf.LayerInfo layer in layers)
+            {
+                if (_layerQuery.Trim().Length > 0 && Core.Rendering.PageText.FindIn(layer.Name, _layerQuery).Count == 0) continue;
+                var box = new CheckBox { Content = new Label { Text = layer.Name, TextWrapping = TextWrapping.Wrap, FontSize = 12.5 }, IsChecked = Seen(layer), IsEnabled = !layer.Locked };
+                if (layer.Locked) ToolTip.SetTip(box, T("El autor la ha dejado fija."));
+                box.Click += (_, _) => ShowLayers(session, [(layer, box.IsChecked == true)]);
+                var only = Quick(T("Solo"), () => Show(l => l == layer));
+                only.VerticalAlignment = VerticalAlignment.Center;
+                ToolTip.SetTip(only, T("Ver solo esta capa"));
+                Avalonia.Automation.AutomationProperties.SetName(only, T("Ver solo esta capa") + ": " + layer.Name);
+                list.Children.Add(new DockPanel { Children = { Docked(only, Dock.Right), box } });
+            }
+        }
+        var top = new StackPanel { Spacing = 6, Margin = new Thickness(12, 2, 12, 8), Children = { new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Quick(T("Todas"), () => Show(_ => true)), Quick(T("Ninguna"), () => Show(_ => false)) } } } };
+        if (layers.Count > 12)
+        {
+            var query = new TextBox { Text = _layerQuery, PlaceholderText = T("Buscar una capa"), FontSize = 12.5, MinHeight = 28 };
+            query.TextChanged += (_, _) => { _layerQuery = query.Text ?? ""; Fill(); };
+            top.Children.Add(query);
+        }
+        else _layerQuery = "";
+        _sideContent.Children.Add(Docked(top, Dock.Top));
+        if (session.LayersShown.Count > 0)
+        {
+            var below = new StackPanel { Spacing = 6, Margin = new Thickness(12, 8), Children = { Muted(T("Así se ve y así se imprime. El documento no ha cambiado.")) } };
+            below.Children.Add(WideButton(Icons.Undo, T("Como estaba"), () => ShowLayers(session, layers.Select(l => (l, l.Visible)))));
+            if (session.CanModify) below.Children.Add(WideButton(Icons.Save, T("Dejarlo así en el documento"), () => _ = KeepLayersAsync(session)));
+            _sideContent.Children.Add(Docked(below, Dock.Bottom));
+        }
+        Fill();
         _sideContent.Children.Add(new ScrollViewer { Content = list });
+    }
+
+    private void ShowLayers(DocumentSession session, IEnumerable<(Core.Pdf.LayerInfo, bool)> wanted)
+    {
+        if (session != _session) return;
+        Vector at = _sideContent.Children.OfType<ScrollViewer>().FirstOrDefault()?.Offset ?? default;
+        session.ShowLayers(wanted);
+        foreach (PageView page in _pages) page.Outdate();
+        foreach (ThumbItem thumb in _thumbs.Children.OfType<ThumbItem>()) thumb.Outdate();
+        if (_second is { } other && other.Session == session) other.Render(all: true);
+        ScheduleVisibleWork();
+        ScheduleThumbs();
+        RefreshSide();
+        // Rehacer la lista no la lleva arriba.
+        if (_sideContent.Children.OfType<ScrollViewer>().FirstOrDefault() is { } list) Dispatcher.UIThread.Post(() => list.Offset = at, DispatcherPriority.Loaded);
+    }
+
+    private async Task KeepLayersAsync(DocumentSession session)
+    {
+        var names = session.LayersShown.ToDictionary();
+        if (!await RunEditAsync(bytes =>
+        {
+            KillerPdf.Engine.Documents.PdfDocument document = TextEditService.OpenDocument(bytes);
+            return Core.Pdf.LayerView.Show(document, Core.Pdf.LayerView.Read(document).Where(l => names.ContainsKey((l.Index, l.Name))).ToDictionary(l => l.Number, l => names[(l.Index, l.Name)]), printToo: false);
+        }, T("Las capas se quedan así en el documento."))) return;
+        await LoadNavAsync();
+        if (session == _session) ShowLayers(session, _nav.Layers.Where(l => names.ContainsKey((l.Index, l.Name))).Select(l => (l, l.Visible)));
     }
 
     // ───────────────────────── Enlaces ─────────────────────────
@@ -448,9 +513,8 @@ public sealed partial class MainWindow
                 string to = address.Trim();
                 if (kind == 0)
                 {
-                    if (to.Length > 0 && !to.Contains(':')) to = to.Contains('@') ? "mailto:" + to : "https://" + to;
-                    if (!Uri.TryCreate(to, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https" or "mailto")) { SetStatus(T("Escribe antes la dirección, por ejemplo https://ejemplo.es"), Paleta.Bad); return false; }
-                    to = uri.AbsoluteUri;
+                    if (Address(to) is not { } whole) { SetStatus(T("Escribe antes la dirección, por ejemplo https://ejemplo.es"), Paleta.Bad); return false; }
+                    to = whole;
                 }
                 int page = zones[0].Page;
                 PdfContentBounds zone = zones[0].Area;
@@ -460,6 +524,31 @@ public sealed partial class MainWindow
                 return done;
             }
         });
+    }
+
+    /// <summary>Lo escrito, como dirección entera: «ejemplo.es» es «https://ejemplo.es». Null si no es una web ni un correo.</summary>
+    private static string? Address(string text)
+    {
+        text = text.Trim();
+        if (text.Length > 0 && !text.Contains(':')) text = text.Contains('@') ? "mailto:" + text : "https://" + text;
+        return Uri.TryCreate(text, UriKind.Absolute, out Uri? uri) && uri.Scheme is "http" or "https" or "mailto" ? uri.AbsoluteUri : null;
+    }
+
+    private async Task ChangeLinkAsync(PdfLinkInfo link)
+    {
+        if (_session is not { } session) return;
+        var kinds = new ComboBox { ItemsSource = new[] { T("A una dirección web"), T("A una página") }, SelectedIndex = link.Uri is null ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var web = new TextBox { Text = link.Uri ?? "", PlaceholderText = T("https://…"), IsVisible = link.Uri is not null };
+        var page = new NumericUpDown { Value = (link.DestinationPageIndex ?? 0) + 1, Minimum = 1, Maximum = Math.Max(1, _pages.Count), FormatString = "0", IsVisible = link.Uri is null };
+        kinds.SelectionChanged += (_, _) => { web.IsVisible = kinds.SelectedIndex == 0; page.IsVisible = kinds.SelectedIndex == 1; };
+        var note = new Label { Foreground = Paleta.Bad, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false, Text = T("Escribe antes la dirección, por ejemplo https://ejemplo.es") };
+        if (!await Dialogs.FormAsync(this, T("Cambiar el enlace"), 420, new StackPanel { Spacing = 10, Children = { kinds, web, page, note } }, T("Cambiar"), () =>
+            !(note.IsVisible = kinds.SelectedIndex == 0 && Address(web.Text ?? "") is null)) || session != _session) return;
+        string? to = kinds.SelectedIndex == 0 ? Address(web.Text ?? "") : null;
+        int? inside = to is null ? Math.Clamp((int)(page.Value ?? 1), 1, _pages.Count) - 1 : null;
+        int at = link.PageIndex, index = link.AnnotationIndex;
+        await RunEditAsync(b => InfoTools.ChangeLink(b, at, index, to, inside), T("Enlace cambiado."));
+        await LoadNavAsync();
     }
 
     private async Task RemoveLinkAsync(PdfLinkInfo link)

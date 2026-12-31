@@ -44,6 +44,7 @@ Un examen, un impreso o una lista: una marca detrás de otra.
 > Si cambias el tamaño de una marca, las siguientes salen igual. Con los sellos y las firmas pasa lo mismo.
 > Si el PDF es un formulario, haz clic en la primera casilla: [[Tab]] pasa a la siguiente.
 > ¿Un impreso sin casillas? **Herramientas › Reconocer casillas** las pone por ti.
+> Lo que escribes en un formulario se te ofrece en el siguiente que lo pida: nombre, dirección, NIF. Solo se guarda en tu ordenador, y se apaga en **Edición › Preferencias**.
 
 # Firmar
 @icono Signature
@@ -53,6 +54,7 @@ A mano para los papeles del día a día; con certificado cuando tiene que valer 
 1. **Firmar › Firma manuscrita nueva**: dibújala, escríbela o sácala de una foto.
 2. Haz clic donde vaya. Se guarda para la próxima vez.
 3. Para firmar con la FNMT, el DNIe u otro certificado, **Firmar › Firmar con certificado**.
+> ¿Muchos documentos? **Firmar › Firmar varios PDF** los firma todos con la contraseña una sola vez, en el mismo sitio de cada uno.
 > Firma lo último: un cambio posterior invalida la firma con certificado.
 > **Firmar › Comprobar las firmas del documento** dice quién firmó y si se ha tocado algo después.
 
@@ -64,7 +66,8 @@ Un rectángulo negro encima no borra nada: el texto sigue debajo. Aquí se quita
 1. **Herramientas › Tachar zonas**, o [[Mayús+Y]].
 2. Arrastra sobre cada dato. Puedes marcar varios.
 3. Pulsa **Tachar** y guarda el documento.
-> **Buscar y tachar datos** encuentra solo los nombres que le digas, los DNI, los correos o los teléfonos.
+> **Buscar y tachar datos** encuentra los nombres que le digas, los DNI, los correos o los teléfonos. Te enseña la lista antes: quita la marca de lo que quieras dejar.
+> ¿El mismo dato en el mismo sitio de todas las hojas? Marca uno y pulsa **Repetir la última en todas las páginas**.
 > Antes de enviarlo, **Quitar datos ocultos** limpia el autor, las fechas y lo que no se ve.
 
 # Comentar y repasar
@@ -74,10 +77,9 @@ Un rectángulo negro encima no borra nada: el texto sigue debajo. Aquí se quita
 Selecciona un texto con el ratón y sale una barra al lado con lo que se suele hacer.
 1. Elige copiar, resaltar, subrayar, tachar o comentar.
 2. Para una nota suelta, [[S]] y un clic. Para señalar con una flecha, **Comentar › Llamada**.
-3. Los comentarios se responden y se marcan como resueltos en el panel de la derecha.
+3. Los comentarios se responden y se marcan como resueltos en el panel de la derecha. Todos juntos, para buscarlos y ordenarlos, en la pestaña de comentarios de la izquierda.
 > [[U]] resalta; [[Mayús+U]] pasa a subrayar y a tachar.
 > **Copiar el formato** ([[Ctrl+Mayús+C]]) lleva el color y la letra de un añadido a otro.
-> En un plano, **Comentar › Medir una distancia**: pon antes la escala. También mide perímetros, áreas y ángulos.
 
 # Páginas: ordenar, juntar y dividir
 @icono Pages
@@ -86,8 +88,9 @@ Selecciona un texto con el ratón y sale una barra al lado con lo que se suele h
 Las páginas, como cartas sobre la mesa.
 1. **Organizar páginas**: arrástralas para cambiar el orden.
 2. Gira, borra, duplica o extrae las que elijas.
-3. **Archivo › Combinar archivos** junta varios PDF en uno, en el orden que quieras. Puede poner delante una portada y un índice: al pulsar un título, vas a su página.
+3. **Archivo › Combinar archivos** junta varios PDF, documentos de Word e imágenes en uno. De cada uno eliges qué páginas entran. Puede poner delante una portada y un índice: al pulsar un título, vas a su página.
 > También puedes arrastrar un PDF desde el Explorador y soltarlo entre dos páginas.
+> El botón derecho extrae las páginas elegidas, las extrae y las quita, o saca cada una en su PDF.
 > [[Ctrl+Mayús+D]] borra la página que estás viendo; [[Ctrl+Mayús+T]] pone una en blanco detrás.
 
 # Escaneados, Word y Excel
@@ -98,6 +101,27 @@ De la foto de un papel a algo que se puede buscar, copiar o editar.
 3. **Archivo › Convertir** lo pasa a Word, Excel, PowerPoint o texto.
 > **Archivo › Abrir** pasa a PDF un Word, una foto del móvil o un correo guardado (.eml o .msg), con sus adjuntos dentro.
 > Las tablas salen en Excel con los importes como números, listos para sumar.
+> Solo una tabla: **Edición › Copiar una tabla para Excel**, arrastra alrededor y pégala en tu hoja.
+
+# Imprimir
+@icono Print
+Lo que ves en la vista previa es lo que sale por la impresora.
+1. [[Ctrl+P]]. En «Papel», **Según la página** elige A3 para un plano A3 y A4 para una carta, si la impresora los tiene.
+2. En «Tamaño», **Reducir solo las grandes** deja a su medida lo que cabe. **Tamaño real** no lo cambia nunca.
+3. Elige las páginas, las copias y si va a doble cara.
+> **Folleto** ordena las páginas para doblar las hojas por la mitad y graparlas.
+> **Póster en varias hojas** parte un plano grande en hojas que se pegan, con marcas para cortar.
+> **Solo lo rellenado** escribe los datos encima de un impreso que ya tienes en papel.
+
+# Planos
+@icono Ruler
+Se abren, se miden y se imprimen a escala, también los de AutoCAD.
+1. **Archivo › Abrir** pasa a PDF un plano DWG o DXF: cada presentación en su hoja, con sus capas.
+2. **Comentar › Medir una distancia**. Si el plano trae su escala, se usa sola; si no, elígela en **Comentar › Escala para medir**.
+3. Arrastra de un punto a otro. El imán lleva el puntero a los extremos y a los cruces de las líneas; con [[Alt]] se suelta.
+> También mide perímetros, áreas y ángulos. **Comentar › Exportar las medidas a Excel** los saca en una lista, con sus totales.
+> Las capas se encienden y se apagan en el panel de la izquierda ([[F4]]), y se imprime lo que estás viendo.
+> Al convertir un plano se te dice qué no se ha podido dibujar, como los sólidos en 3D. Las fotos salen si están en su misma carpeta.
 
 # Hacerlo en muchos ficheros de una vez
 @icono Magic
@@ -118,6 +142,9 @@ Lo pequeño que se usa cien veces al día.
 2. [[Z]] y arrastra: esa zona llena la ventana.
 3. Arrastra con la rueda del ratón pulsada para moverte por la página, con cualquier herramienta. Sin rueda, mantén [[Espacio]] y arrastra.
 > [[G]] copia una zona como imagen, lista para pegar en un correo, o su texto, también si es un escaneo.
+> Con mucho zoom, un recuadro en la miniatura enseña qué parte estás viendo: arrástralo para ir a otra.
+> En [[Ctrl+F]] puedes pedir la palabra entera o distinguir mayúsculas, y ver todos los resultados en una lista.
+> Cada documento se abre por donde lo dejaste. En **Archivo › Abrir reciente**, el alfiler deja uno siempre arriba.
 > ¿Siempre los mismos documentos? En **Edición › Preferencias**, «Volver a abrir lo de la última vez» los pone al arrancar, por la página donde estabas.
 > **Ver › Dos documentos a la vez** pone otro PDF al lado y los mueve juntos; el eslabón los suelta. Un clic en el otro, y es ese el que editas.
 > ¿Prefieres la ventana oscura? **Edición › Preferencias**, «Aspecto de la ventana». El modo noche, en **Ver**, oscurece también la página.

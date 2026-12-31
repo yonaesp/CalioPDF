@@ -18,6 +18,8 @@ public sealed class Preferences
 
     public Dictionary<OverlayKind, OverlaySpec> Defaults { get; set; } = [];
     public List<string> Recent { get; set; } = [];
+    /// <summary>De los recientes, los que se quedan siempre arriba.</summary>
+    public List<string> Pinned { get; set; } = [];
     /// <summary>Al abrir el programa, los documentos que se quedaron abiertos (<see cref="LeftOpen"/>).</summary>
     public bool Reopen { get; set; }
     public List<LeftOpen> LeftOpen { get; set; } = [];
@@ -38,6 +40,13 @@ public sealed class Preferences
     /// <summary>Por dónde se iba en cada documento, del más reciente al más antiguo. Se borra al quitar la opción.</summary>
     public List<DocPlace> Places { get; set; } = [];
     public bool KeepPlaces { get; set; } = true;
+    /// <summary>La lista de resultados, abierta al buscar.</summary>
+    public bool SearchList { get; set; }
+    /// <summary>El nombre que llevan los comentarios. Vacío: el del usuario del equipo.</summary>
+    public string Author { get; set; } = "";
+    /// <summary>Lo escrito en las casillas de los formularios, por el nombre de la casilla. Se borra al quitar la opción.</summary>
+    public Dictionary<string, List<string>> Written { get; set; } = [];
+    public bool KeepWritten { get; set; } = true;
     /// <summary>Los últimos valores de cada herramienta.</summary>
     public Dictionary<string, Dictionary<string, string>> Tools { get; set; } = [];
     /// <summary>Las acciones guardadas: varias herramientas seguidas, con su nombre.</summary>
@@ -58,6 +67,8 @@ public sealed class Preferences
     /// <summary>La escala con la que se mide en los planos.</summary>
     public MeasureScale Scale { get; set; } = MeasureScale.Paper;
     public bool Grid { get; set; }
+    /// <summary>Al medir, el puntero se engancha a las líneas del plano.</summary>
+    public bool Magnet { get; set; } = true;
     /// <summary>Pinta de azul las casillas que se rellenan.</summary>
     public bool FieldHighlight { get; set; } = true;
     public bool Rulers { get; set; }
@@ -150,6 +161,7 @@ public sealed class Preferences
         Recent.RemoveAll(r => r.Equals(path, StringComparison.OrdinalIgnoreCase));
         Recent.Insert(0, path);
         if (Recent.Count > 12) Recent.RemoveRange(12, Recent.Count - 12);
+        Pinned.RemoveAll(p => p.Length == 0);
         Save();
     }
 }

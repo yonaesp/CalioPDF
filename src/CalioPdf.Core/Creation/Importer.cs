@@ -7,14 +7,14 @@ using KillerPdf.Engine.Formats.Epub;
 namespace CalioPdf.Core.Creation;
 
 /// <summary>Cómo ha de quedar lo que se crea. <see cref="Paper"/>: «a4», «a3», «a5», «carta», «legal» o, para imágenes, «imagen».</summary>
-public sealed record ImportOptions(string Paper = "a4", string Orientation = "auto", double Margin = 0, bool Numbers = true, bool Trusted = false);
+public sealed record ImportOptions(string Paper = "", string Orientation = "auto", double Margin = 0, bool Numbers = true, bool Trusted = false);
 
 /// <summary>Cualquier fichero que se sepa leer, convertido en PDF.</summary>
 public static class Importer
 {
     private static readonly string[] Texts = [".txt", ".log", ".ini", ".json", ".xml", ".yaml", ".yml", ".srt"], Marked = [".md", ".markdown"], Tables = [".csv", ".tsv"], Books = [".epub", ".djvu", ".djv"], Mails = [".eml", ".msg"];
 
-    public static IReadOnlyList<string> Extensions { get; } = [.. PictureReader.Extensions, .. Texts, .. Marked, .. Tables, .. Books, .. Mails, .. Programs.Word, .. Programs.Excel, .. Programs.Slides, .. Programs.Web];
+    public static IReadOnlyList<string> Extensions { get; } = [.. PictureReader.Extensions, .. Texts, .. Marked, .. Tables, .. Books, .. Mails, .. Programs.Word, .. Programs.Excel, .. Programs.Slides, .. Programs.Web, .. Drawings.Extensions];
 
     public static bool Knows(string path) => Extensions.Contains(Path.GetExtension(path).ToLowerInvariant());
 
@@ -23,6 +23,7 @@ public static class Importer
     {
         string ext = Path.GetExtension(path).ToLowerInvariant(), title = Path.GetFileNameWithoutExtension(path);
         if (PictureReader.Extensions.Contains(ext)) return (Pictures([path], options with { Paper = options.Paper }, cancel), null);
+        if (Drawings.Extensions.Contains(ext)) return Drawings.ToPdf(path, fonts, options, title, cancel);
         // Los formatos antiguos no se pueden mirar por dentro antes de dárselos a Office, y una página puede llamar a otro equipo: lo decide el usuario.
         if (!options.Trusted && Programs.NeedsTrust(path)) throw new NotSupportedException(Programs.TrustMessage);
         if (Programs.Web.Contains(ext)) return (Programs.Page(path, cancel), Programs.UsesInternet(path) ? T("No se han cargado las imágenes ni los estilos que la página toma de internet.") : null);

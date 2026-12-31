@@ -47,7 +47,7 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); SetStatus(T($"No se pudo imprimir: {Reason.Of(e)}"), Paleta.Bad); }
     }
 
-    private static byte[] PrintableCopy(DocumentSession session) => session.CanModify ? session.Bytes : session.Render.SaveCopy(removeSecurity: true);
+    private static byte[] PrintableCopy(DocumentSession session) => session.WithLayers(session.CanModify ? null : session.Render.SaveCopy(removeSecurity: true));
 
     private static string Millimetres(double w, double h) => $"{w * 25.4 / 72:0.#} × {h * 25.4 / 72:0.#} mm";
 

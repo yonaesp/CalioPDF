@@ -95,6 +95,51 @@ public static partial class SheetWriter
         static SheetCell Cell(FlowText t) => new(t.Whole, t.Runs.All(r => r.Bold), null, t.Align == TextAlign.Right);
     }
 
+    // ───────────────────────── Una zona de la página ─────────────────────────
+
+    /// <summary>Lo que hay en una zona, como una sola tabla: las filas y las columnas cuyo centro cae dentro. Null si no hay texto.</summary>
+    public static SheetBlock? Zone(FlowPage page, PdfContentBounds zone)
+    {
+        List<SheetBlock> blocks = Blocks([.. page.Items.Select(i => Inside(i, zone)).OfType<FlowItem>()]);
+        if (blocks.Count == 0) return null;
+        if (blocks.Count == 1) return blocks[0];
+        int wide = blocks.Max(b => b.Widths.Count);
+        return new([.. blocks.SelectMany(b => b.Rows).Select(r => (IReadOnlyList<SheetCell?>)[.. r, .. Enumerable.Repeat<SheetCell?>(null, wide - r.Count)])], blocks.First(b => b.Widths.Count == wide).Widths, blocks.All(b => b.Ruled), true);
+    }
+
+    private static FlowItem? Inside(FlowItem item, PdfContentBounds zone)
+    {
+        bool Holds(PdfContentBounds b) => (b.Bottom + b.Top) / 2 is var y && y > zone.Bottom && y < zone.Top && (b.Left + b.Right) / 2 is var x && x > zone.Left && x < zone.Right;
+        switch (item)
+        {
+            case FlowText t: return Holds(t.Box) ? t : null;
+            case FlowLine l: return l.Parts.Where(p => Holds(p.Box)).ToList() is { Count: > 0 } some ? l with { Parts = some } : null;
+            case FlowTable { Ruled: false } loose:
+                return loose.Cells.Select(c => c with { Items = [.. c.Items.Select(i => Inside(i, zone)).OfType<FlowItem>()] }).Where(c => c.Items.Count > 0).ToList() is { Count: > 0 } kept ? loose with { Cells = kept } : null;
+            case FlowTable t:
+                int[] columns = [.. Enumerable.Range(0, t.Columns.Count - 1).Where(i => (t.Columns[i] + t.Columns[i + 1]) / 2 is var x && x > zone.Left && x < zone.Right)];
+                int[] rows = [.. Enumerable.Range(0, t.Rows.Count - 1).Where(i => (t.Rows[i] + t.Rows[i + 1]) / 2 is var y && y > zone.Bottom && y < zone.Top)];
+                if (columns.Length == 0 || rows.Length == 0) return null;
+                var cells = new List<FlowCell>();
+                foreach (FlowCell c in t.Cells)
+                {
+                    // Una celda unida que asoma se queda con la parte que está dentro.
+                    int c0 = Math.Max(c.Column, columns[0]), c1 = Math.Min(c.Column + c.ColumnSpan - 1, columns[^1]), r0 = Math.Max(c.Row, rows[0]), r1 = Math.Min(c.Row + c.RowSpan - 1, rows[^1]);
+                    if (c0 <= c1 && r0 <= r1) cells.Add(c with { Column = c0 - columns[0], Row = r0 - rows[0], ColumnSpan = c1 - c0 + 1, RowSpan = r1 - r0 + 1 });
+                }
+                return t with { Columns = [.. t.Columns.Skip(columns[0]).Take(columns.Length + 1)], Rows = [.. t.Rows.Skip(rows[0]).Take(rows.Length + 1)], Cells = cells };
+            default: return null;
+        }
+    }
+
+    /// <summary>Con tabuladores, como lo copia Excel: al pegarlo, cada dato cae en su celda.</summary>
+    public static string Tabbed(SheetBlock block) => string.Join("\r\n", block.Rows.Select(r => string.Join('\t', r.Select(c =>
+    {
+        string text = c?.Text ?? "", safe = Cell(text, '\t');
+        // Las comillas de un separador que aquí no lo es sobran.
+        return safe.StartsWith('"') && text.IndexOfAny(['\t', '\r', '\n', '"']) < 0 ? safe[1..^1] : safe;
+    }))));
+
     public static string Plain(FlowItem item) => item switch
     {
         FlowText t => t.Whole,

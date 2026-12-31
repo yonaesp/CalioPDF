@@ -13,6 +13,8 @@ They are opened, changed and saved on your computer. They are never sent to a se
 In the folder `%LOCALAPPDATA%\CalioPDF` (on a Mac, `~/Library/Application Support/CalioPDF`; on Linux, `~/.local/share/CalioPDF`), only so that the program can work:
 
 - your settings, the last values used in each tool (for example, your name and address if you make a quote) and the list of recent documents;
+- what you type in forms (name, address, tax number…), to offer it in the next one. Never passwords, accounts or cards. Turn it off in Edit › Preferences, and turning it off deletes it;
+- the page, the zoom and the scale at which you left each recent document, and the name you choose to show in your comments;
 - the handwritten signatures you save, and the fonts and languages you add;
 - a copy of unsaved changes, to recover them if the program closes unexpectedly;
 - `errores.log`, with any errors. It is never sent on its own (see "Suggestions and problems").

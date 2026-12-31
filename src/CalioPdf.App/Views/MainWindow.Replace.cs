@@ -11,7 +11,6 @@ public sealed partial class MainWindow
 {
     private readonly StackPanel _replaceRow = new() { Orientation = Orientation.Horizontal, Spacing = 6, IsVisible = false };
     private readonly TextBox _replaceBox = new() { PlaceholderText = T("Reemplazar por"), Width = 220, FontSize = 13, MinHeight = 28 };
-    private readonly CheckBox _wholeWord = new() { Content = T("Palabra entera"), FontSize = 12, MinHeight = 28 };
 
     private Control BuildReplaceRow()
     {
@@ -27,8 +26,7 @@ public sealed partial class MainWindow
             if (e.Key == Key.Escape) { HideSearch(); e.Handled = true; }
             else if (e.Key == Key.Enter) { e.Handled = true; _ = ReplaceAsync(all: false); }
         };
-        _wholeWord.IsCheckedChanged += (_, _) => _ = SearchAsync();
-        _replaceRow.Children.AddRange([_replaceBox, _wholeWord, Make(T("Todos"), true), Make(T("Reemplazar"), false)]);
+        _replaceRow.Children.AddRange([_replaceBox, Make(T("Todos"), true), Make(T("Reemplazar"), false)]);
         return _replaceRow;
     }
 
@@ -37,7 +35,6 @@ public sealed partial class MainWindow
         if (_session is null) return;
         if (_searchBar?.IsVisible != true) ShowSearch();
         _replaceRow.IsVisible = show;
-        if (!show && _wholeWord.IsChecked == true) _wholeWord.IsChecked = false;
         if (show && !string.IsNullOrEmpty(_searchBox.Text)) _replaceBox.Focus();
     }
 
@@ -51,7 +48,7 @@ public sealed partial class MainWindow
         if (_searchedFor != query || _searchedVersion != session.Version) await SearchAsync();
         if (_wildSearch && _hits.Count > 0) { SetStatus(T("Con comodines se busca, pero no se reemplaza: escribe el texto entero."), Paleta.Bad); return; }
         if (_hits.Count == 0 || _hit < 0 || !await SignedChangeAcceptedAsync()) return;
-        var options = new TextReplacer.Options(query, _replaceBox.Text ?? "", _wholeWord.IsChecked == true);
+        var options = new TextReplacer.Options(query, _replaceBox.Text ?? "", _wholeWord.IsChecked == true, _matchCase.IsChecked == true);
         TextReplacer.Only? only = null;
         if (!all)
         {

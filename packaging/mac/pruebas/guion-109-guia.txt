@@ -2,7 +2,7 @@
 guide 1 /workspace/bench-out/app/109-g1.png
 guidecheck
 guide 5
-guide 12
+guide 14
 guide keys /workspace/bench-out/app/109-gk.png
 guide 2 /workspace/bench-out/app/109-g2.png 420
 guide close
@@ -23,7 +23,7 @@ view 3
 key Escape
 guide practice 8
 toolis Organize
-guide practice 11
+guide practice 13
 toolis Select
 view 4
 key F1

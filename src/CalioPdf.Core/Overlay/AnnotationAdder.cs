@@ -13,7 +13,8 @@ namespace CalioPdf.Core.Overlay;
 public static class AnnotationAdder
 {
     /// <summary>El motor se queja de una anotación que ya estaba en la página («Page 3 /Annots contains…»), y no de una firma, un permiso o lo que se añade.</summary>
-    public static bool IsAboutNotes(Exception e) => TextEditService.IsEngineRefusal(e) && e.Message.StartsWith("Page ", StringComparison.Ordinal) && e.Message.Contains("nnot", StringComparison.Ordinal);
+    public static bool IsAboutNotes(Exception e) => TextEditService.IsEngineRefusal(e)
+        && (e.Message.StartsWith("Page ", StringComparison.Ordinal) && e.Message.Contains("nnot", StringComparison.Ordinal) || e.Message.StartsWith("Annotation '", StringComparison.Ordinal));
 
     /// <summary><paramref name="pages"/> son las páginas donde <paramref name="add"/> añade algo. Lo añadido queda siempre al final de la lista de su página.</summary>
     public static byte[] Add(PdfDocument document, IEnumerable<int> pages, Func<PdfDocument, byte[]> add)

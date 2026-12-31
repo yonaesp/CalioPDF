@@ -1,11 +1,13 @@
 using CalioPdf.Core.Documents;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using CalioPdf.Core.Conversion;
 using CalioPdf.Core.Creation;
 using CalioPdf.Core.Editing;
 using CalioPdf.Core.Overlay;
@@ -112,6 +114,9 @@ public sealed partial class MainWindow
     private static Rect Around(IReadOnlyList<Point> points) =>
         new(new Point(points.Min(p => p.X), points.Min(p => p.Y)), new Point(points.Max(p => p.X), points.Max(p => p.Y)));
 
+    /// <summary>Quién firma los comentarios: el nombre de Preferencias o, si no hay, el usuario del equipo («admin», «PC-03»…).</summary>
+    private string AuthorName => _prefs.Author.Trim() is { Length: > 0 } name ? name : Environment.UserName;
+
     // ───────────────────────── Medir ─────────────────────────
 
     private string LabelOf(PageView page, OverlaySpec spec, IReadOnlyList<Point> points) =>
@@ -159,7 +164,7 @@ public sealed partial class MainWindow
         var body = new StackPanel { Spacing = 12, Children = { line, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Say(T("Decimales")), decimals } } } };
         if (paperMm == 0) body.Children.Insert(0, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Say(T("Escala del plano")), named } });
         if (paperMm == 0) body.Children.Add(Muted(T("En un plano a 1:100, 1 cm son 1 m. Si no sabes la escala, mide algo que conozcas y pulsa «Ajustar la escala» en su panel.")));
-        if (!await Dialogs.FormAsync(this, T("Escala para medir"), 520, body, T("Aceptar"))) return;
+        if (!await Dialogs.FormAsync(this, T("Escala para medir"), 560, body, T("Aceptar"))) return;
         double onPaper = paperMm > 0 ? paperMm : (double)(paper.Value ?? 1) * 10;
         var chosen = new MeasureScale((double)(real.Value ?? 1) / (onPaper * 72 / 25.4), (string)choice.SelectedItem!, (int)(decimals.Value ?? 2));
         // Es de este documento, y la que se propone en el siguiente.
@@ -313,7 +318,7 @@ public sealed partial class MainWindow
         PdfContentBounds box = page.ToUser(Inside(page, new Rect(at.X - 9 * s, at.Y - 11 * s, 18 * s, 22 * s)));
         int index = page.PageIndex;
         StopPlacing();
-        await RunEditAsync(b => OverlayService.Attach(b, index, box, file.Name, file.Content, Core.Tools.InfoTools.MimeOf(file.Name), Environment.UserName), T($"«{file.Name}» adjuntado. Doble clic para guardarlo fuera."));
+        await RunEditAsync(b => OverlayService.Attach(b, index, box, file.Name, file.Content, Core.Tools.InfoTools.MimeOf(file.Name), AuthorName), T($"«{file.Name}» adjuntado. Doble clic para guardarlo fuera."));
     }
 
     private async Task SaveAttachedAsync(OverlayItem item)
@@ -361,7 +366,7 @@ public sealed partial class MainWindow
 
     private async Task ReplyAsync(PageView page, OverlayItem item, string text, ReviewState? state)
     {
-        await RunEditAsync(b => OverlayService.Reply(b, item, state is { } s && text.Length == 0 ? $"{StateName(s)} por {Environment.UserName}" : text, Environment.UserName, state), state is null ? T("Respuesta añadida.") : T($"Estado: {StateName(state.Value)}."));
+        await RunEditAsync(b => OverlayService.Reply(b, item, state is { } s && text.Length == 0 ? $"{StateName(s)} por {AuthorName}" : text, AuthorName, state), state is null ? T("Respuesta añadida.") : T($"Estado: {StateName(state.Value)}."));
         RepickLike(page, item);
     }
 
@@ -378,6 +383,42 @@ public sealed partial class MainWindow
         if (to is not null) await File.WriteAllBytesAsync(to, xml);
         else if (!await SaveFilesAsync([(name, xml)], "")) return;
         SetStatus(T($"{written} comentarios exportados.") + (left > 0 ? T($" {left} no se pueden exportar (imágenes o sellos).") : ""), Paleta.Good);
+    }
+
+    /// <summary>Las medidas del documento, en una hoja de Excel o en CSV, con los totales de cada clase.</summary>
+    private async Task ExportMeasuresAsync(string? to = null)
+    {
+        if (_session is not { } session || !await CommitAllAsync()) return;
+        var rows = new List<IReadOnlyList<SheetCell?>> { new SheetCell?[] { new(T("Pág."), Bold: true), new(T("Qué es"), Bold: true), new(T("Medida"), Bold: true), new(T("Unidad"), Bold: true), new(T("Nota"), Bold: true), new(T("Quién"), Bold: true) } };
+        var totals = new List<(string What, string Unit, double Value)>();
+        foreach (OverlayItem item in _items.OrderBy(i => i.PageIndex).ThenByDescending(i => i.Bounds.Top))
+        {
+            // Las nuestras lo llevan en la ficha; las de otros programas, en el texto de la anotación.
+            if (item.Spec is not { IsMeasure: true } spec || Regex.Match((spec.Text.Length > 0 ? spec.Text : item.Contents).Trim(), @"^(?<n>-?[\d.,\u00A0\u202F ]*\d)\s*(?<u>\S*)") is not { Success: true } said || SheetWriter.Number(said.Groups["n"].Value.Trim()) is not { } number) continue;
+            string unit = said.Groups["u"].Value, note = item.Contents.Trim() == spec.Text.Trim() ? "" : item.Contents.Trim();
+            rows.Add([new($"{item.PageIndex + 1}"), new(item.Label), new(said.Groups["n"].Value.Trim(), Right: true), new(unit), new(note), new(item.Author)]);
+            if (spec.Kind != OverlayKind.Angle) totals.Add((item.Label, unit, number.Value));
+        }
+        if (rows.Count == 1) { SetStatus(T("Este PDF no tiene medidas. Se ponen en Comentar › Medir.")); return; }
+        int count = rows.Count - 1;
+        foreach (var kind in totals.GroupBy(t => (t.What, t.Unit)))
+            rows.Add([new(""), new(T($"Total: {kind.Key.What}"), Bold: true), new(kind.Sum(k => k.Value).ToString("#,##0.00", Texts.Culture), Bold: true, Right: true), new(kind.Key.Unit, Bold: true), new(""), new("")]);
+        var block = new SheetBlock(rows, [6, 16, 14, 8, 30, 18], Ruled: false, Table: true);
+        string name = Path.GetFileNameWithoutExtension(session.DisplayName) + T(" (medidas)");
+        if (to is null)
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = T("Exportar las medidas"), SuggestedFileName = name + ".xlsx", DefaultExtension = "xlsx", ShowOverwritePrompt = true,
+                FileTypeChoices = [new FilePickerFileType("Excel") { Patterns = ["*.xlsx"] }, new FilePickerFileType("CSV") { Patterns = ["*.csv"] }]
+            });
+            if (file?.TryGetLocalPath() is not { } path) return;
+            to = path;
+        }
+        byte[] made = Path.GetExtension(to).Equals(".csv", StringComparison.OrdinalIgnoreCase) ? SheetWriter.Csv(block, ';') : SheetWriter.Excel([(T("Medidas"), [block])]);
+        try { await File.WriteAllBytesAsync(to, made); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus(T($"No se pudo guardar: {Reason.Of(e)}"), Paleta.Bad); return; }
+        SetStatus(T($"{Plural(count, T("medida exportada"), T("medidas exportadas"))} en {Path.GetFileName(to)}."), Paleta.Good);
     }
 
     /// <summary>Un PDF nuevo con la lista de comentarios: página, quién, qué dice y sus respuestas.</summary>

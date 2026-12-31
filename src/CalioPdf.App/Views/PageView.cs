@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using CalioPdf.Core.Editing;
+using CalioPdf.Core.Overlay;
 using CalioPdf.Core.Pdf;
 using CalioPdf.Core.Rendering;
 using KillerPdf.Engine.Documents;
@@ -26,6 +27,10 @@ public sealed class PageView : Canvas
     public WriteableBitmap? Bitmap { get; private set; }
     public int BitmapVersion { get; private set; } = -1;
     public double BitmapScale { get; private set; }
+    /// <summary>En una página muy ampliada, lo que se ve de ella a su medida exacta. Va encima de la página entera, que está más pequeña.</summary>
+    private (WriteableBitmap Map, PixelRect At, PixelSize All, int Version, double Scale)? _part;
+    /// <summary>La última versión que se ha visto pintada.</summary>
+    private int _shown = -1;
     public IReadOnlyList<EditableBlock>? Blocks { get => _blocks; set { _blocks = value; Preferred = null; } }
     private IReadOnlyList<EditableBlock>? _blocks;
     /// <summary>De dos textos impresos uno encima de otro, el que se ha elegido en el menú.</summary>
@@ -59,6 +64,26 @@ public sealed class PageView : Canvas
     public (Rect From, Rect To)? Ghost { get; set; }
     /// <summary>Lo que se está dibujando a mano o con el ratón, antes de pasar al PDF.</summary>
     public Action<DrawingContext>? Preview { get; set; }
+    /// <summary>A qué se ha enganchado el puntero al medir.</summary>
+    public (Point At, SnapKind Kind)? Caught { get; set; }
+
+    private static readonly IPen CaughtPen = new Pen(new SolidColorBrush(Color.Parse("#0B9E4A")), 2), CaughtHalo = new Pen(Brushes.White, 4.5);
+
+    /// <summary>Un cuadrado en un extremo, un aspa en un cruce, un triángulo en la mitad y un punto sobre la línea.</summary>
+    private static void DrawCaught(DrawingContext context, Point p, SnapKind kind)
+    {
+        foreach (IPen pen in (IPen[])[CaughtHalo, CaughtPen])
+            switch (kind)
+            {
+                case SnapKind.End: context.DrawRectangle(null, pen, new Rect(p.X - 5.5, p.Y - 5.5, 11, 11)); break;
+                case SnapKind.Cross: context.DrawLine(pen, p + new Vector(-6, -6), p + new Vector(6, 6)); context.DrawLine(pen, p + new Vector(-6, 6), p + new Vector(6, -6)); break;
+                case SnapKind.Middle:
+                    Point a = p + new Vector(0, -7), b = p + new Vector(6.5, 5), c = p + new Vector(-6.5, 5);
+                    context.DrawLine(pen, a, b); context.DrawLine(pen, b, c); context.DrawLine(pen, c, a);
+                    break;
+                default: context.DrawEllipse(null, pen, p, 4, 4); break;
+            }
+    }
     /// <summary>Zonas marcadas para tachar o recortar.</summary>
     public Action<DrawingContext>? Zones { get; set; }
     /// <summary>Las casillas del formulario.</summary>
@@ -151,17 +176,45 @@ public sealed class PageView : Canvas
         SetScale(Scale, _density);
     }
 
-    public void SetBitmap(PageBitmap page, int version, double scale, double renderScaling)
+    public void SetBitmap(PageBitmap page, int version, double scale)
     {
         // A 96 ppp a propósito: Avalonia toma el recorte de origen de DrawImage en píxeles. Con los ppp de la pantalla
         // (120 al 125 % de Windows) pintaba solo el 80 % de la página, estirado, y los recuadros no casaban.
         WriteableBitmap bitmap = ToBitmap(page);
         Bitmap?.Dispose();
         Bitmap = bitmap;
-        // Lo arrastrado se queda a la vista hasta que la página nueva está pintada: así no salta atrás un instante.
-        if (version != BitmapVersion) { Ghost = null; Preview = null; }
+        if (_part is { } part && part.Version != version) DropPart();
         BitmapVersion = version;
         BitmapScale = scale;
+        Shown(version);
+    }
+
+    /// <summary>Lo arrastrado se queda a la vista hasta que la página nueva está pintada: así no salta atrás un instante.</summary>
+    private void Shown(int version)
+    {
+        if (version != _shown) { Ghost = null; Preview = null; }
+        _shown = version;
+        Redraw();
+    }
+
+    public void SetPart(PageBitmap part, PixelRect at, PixelSize all, int version, double scale)
+    {
+        _part?.Map.Dispose();
+        _part = (ToBitmap(part), at, all, version, scale);
+        Shown(version);
+    }
+
+    /// <summary>Si ese trozo ya está pintado, a esa escala.</summary>
+    public bool HasPart(int version, double scale, PixelRect needed) => _part is { } part && part.Version == version && Math.Abs(part.Scale - scale) < 0.001
+        && part.At.X <= needed.X && part.At.Y <= needed.Y && part.At.Right >= needed.Right && part.At.Bottom >= needed.Bottom;
+
+    public PixelRect? PartAt => _part?.At;
+
+    public void DropPart()
+    {
+        if (_part is null) return;
+        _part?.Map.Dispose();
+        _part = null;
         Redraw();
     }
 
@@ -212,11 +265,19 @@ public sealed class PageView : Canvas
         return Color.FromRgb((byte)(best >> 16), (byte)(best >> 8), (byte)best);
     }
 
+    /// <summary>Que se vuelva a pintar, sin dejarla en blanco mientras.</summary>
+    public void Outdate()
+    {
+        BitmapVersion = -1;
+        if (_part is { } part) _part = part with { Version = -1 };
+    }
+
     public void DropBitmap()
     {
         Bitmap?.Dispose();
         Bitmap = null;
         BitmapVersion = -1;
+        DropPart();
         Redraw();
     }
 
@@ -320,6 +381,14 @@ public sealed class PageView : Canvas
             using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = exact ? BitmapInterpolationMode.None : BitmapInterpolationMode.MediumQuality }))
                 context.DrawImage(Bitmap, new Rect(0, 0, Bitmap.PixelSize.Width, Bitmap.PixelSize.Height), bounds);
         }
+        if (_part is { } part)
+        {
+            // Su sitio, en proporción: al cambiar de zoom se estira en él mientras llega el nuevo.
+            double kx = bounds.Width / part.All.Width, ky = bounds.Height / part.All.Height;
+            bool same = Math.Abs(kx * _density - 1) < 1e-6 && Math.Abs(ky * _density - 1) < 1e-6;
+            using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = same ? BitmapInterpolationMode.None : BitmapInterpolationMode.MediumQuality }))
+                context.DrawImage(part.Map, new Rect(0, 0, part.Map.PixelSize.Width, part.Map.PixelSize.Height), new Rect(part.At.X * kx, part.At.Y * ky, part.At.Width * kx, part.At.Height * ky));
+        }
         Fields?.Invoke(context);
         foreach (PdfContentBounds b in Found) context.DrawRectangle(b == CurrentFound ? CurrentFoundFill : FoundFill, null, FromUser(b));
         foreach (PdfContentBounds b in SelectedText) context.DrawRectangle(TextSelectionFill, null, FromUser(b));
@@ -365,6 +434,7 @@ public sealed class PageView : Canvas
         if (Grid) PaintGrid(context, bounds);
         Zones?.Invoke(context);
         Preview?.Invoke(context);
+        if (Caught is { } caught) DrawCaught(context, caught.At, caught.Kind);
         if (Rulers) PaintRulers(context, bounds);
         foreach (Rect r in Picks) context.DrawRectangle(FrameFill, SelectionPen, r.Translate(PicksShift).Inflate(1));
         if (Frame is { } frame) context.DrawRectangle(frame.Crossing ? CrossingFill : FrameFill, frame.Crossing ? CrossingPen : SelectionPen, frame.Box);
