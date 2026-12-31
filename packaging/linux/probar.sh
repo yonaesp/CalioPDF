@@ -6,7 +6,8 @@ cd "$(dirname "$0")/../.."
 S=${1:?falta la carpeta de salida}; EXE=${2:?falta el programa}; shift 2; mkdir -p "$S/app" "$S/varios" "$S/guia" "$S/firma/pki"; S=$(cd "$S" && pwd); F=0
 C=packaging/mac/pruebas; X=packaging/linux/pruebas
 for f in "$C"/*; do case $f in *.txt) ;; *) cp "$f" "$S/"; cp "$f" "$S/varios/" ;; esac; done
-[ ! -s "$S/foto.heic" ] && command -v heif-enc > /dev/null && heif-enc -q 80 "$C/cuadrantes.png" -o "$S/foto.heic" > /dev/null 2>&1
+[ ! -s "$S/foto.heic" ] && command -v heif-enc > /dev/null && heif-enc -q 80 "$C/cuadrantes.png" -o "$S/foto.heic" > "$S/foto.txt" 2>&1
+[ -s "$S/foto.heic" ] || { echo "nota    sin foto HEIC para probar: $(tail -1 "$S/foto.txt" 2> /dev/null)"; }
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=Persona de Prueba" -keyout "$S/firma/k.pem" -out "$S/firma/c.pem" 2> /dev/null
 openssl pkcs12 -export -inkey "$S/firma/k.pem" -in "$S/firma/c.pem" -out "$S/firma/pki/firma.p12" -passout pass:prueba || { echo "FALLO: no se ha podido hacer el certificado de prueba"; exit 1; }
 export CALIOPDF_FUENTES=$PWD CALIOPDF_IDIOMA=es LANG=es_ES.UTF-8 LC_ALL=es_ES.UTF-8

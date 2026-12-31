@@ -93,6 +93,9 @@ public static partial class Texts
     public static string DayHint => Language != "en" ? T("dd/mm/aaaa")
         : string.Concat(Culture.DateTimeFormat.ShortDatePattern.Where((c, i) => i == 0 || c != Culture.DateTimeFormat.ShortDatePattern[i - 1]).Select(c => c switch { 'd' => "dd", 'M' => "mm", 'y' => "yyyy", _ => c.ToString() }));
 
+    /// <summary>El inglés, el italiano y el portugués pegan el signo a la cifra.</summary>
+    public static string Percent(double share) => $"{share * 100:0}{(Language is "en" or "it" or "pt" ? "" : " ")}%";
+
     /// <summary>El separador de un CSV que Excel abre bien aquí: donde la coma es de los decimales, punto y coma.</summary>
     public static char CsvSeparator => Culture.NumberFormat.NumberDecimalSeparator == "," ? ';' : ',';
 

@@ -140,7 +140,7 @@ public sealed partial class MainWindow : Window
         };
 
         _zoomBox = new ComboBox { Width = Texts.Language == "es" ? 138 : 146, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
-        foreach (double z in ZoomSteps) _zoomBox.Items.Add($"{z * 100:0} %");
+        foreach (double z in ZoomSteps) _zoomBox.Items.Add(Texts.Percent(z));
         _zoomBox.Items.Add(T("Ajustar ancho"));
         _zoomBox.Items.Add(T("Ajustar página"));
         _zoomBox.SelectionChanged += (_, _) =>
@@ -625,7 +625,7 @@ public sealed partial class MainWindow : Window
         _syncingZoomBox = true;
         int index = keepFit ? ZoomSteps.Length + (_fitPage ? 1 : 0) : Array.FindIndex(ZoomSteps, z => Math.Abs(z - zoom) < 0.001);
         _zoomBox.SelectedIndex = index;
-        if (index < 0) _zoomBox.PlaceholderText = $"{zoom * 100:0} %";
+        if (index < 0) _zoomBox.PlaceholderText = Texts.Percent(zoom);
         _syncingZoomBox = false;
         if (changed)
             Dispatcher.UIThread.Post(() =>
@@ -666,7 +666,7 @@ public sealed partial class MainWindow : Window
 
     private void UpdatePageLabel()
     {
-        _pageLabel.Text = _session is null ? "" : $"{_zoom * 100:0} %";
+        _pageLabel.Text = _session is null ? "" : Texts.Percent(_zoom);
         _pageCount.Text = _session is null ? "" : $"/ {_session.PageCount}";
         _pageBox.IsEnabled = _session is not null;
         if (!_pageBox.IsKeyboardFocusWithin) _pageBox.Text = _session is null ? "" : $"{CurrentPage() + 1}";

@@ -67,7 +67,7 @@ jobs:
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/90tope > /dev/null
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./hecho/*.deb
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb xdotool imagemagick poppler-utils cups printer-driver-cups-pdf sane-utils speech-dispatcher espeak-ng libheif-examples fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea libfuse2t64 pulseaudio pulseaudio-utils
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb xdotool imagemagick poppler-utils cups printer-driver-cups-pdf sane-utils speech-dispatcher espeak-ng libheif-examples libheif-plugin-x265 libheif-plugin-libde265 fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea pulseaudio pulseaudio-utils
           grep -qx test /etc/sane.d/dll.conf || echo test | sudo tee -a /etc/sane.d/dll.conf > /dev/null
           sudo systemctl start cups; for i in $(seq 20); do lpstat -e | grep -q . && break; sleep 1; done; lpstat -e
           sudo lpadmin -d "$(lpstat -e | head -1)"
