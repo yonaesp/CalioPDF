@@ -84,7 +84,8 @@ public sealed partial class MainWindow
         SetStatus("");
         if (devices.Count == 0)
         {
-            await Dialogs.AskAsync(this, T("Escanear"), T("No se ha encontrado ningún escáner. Mira que esté encendido y que salga en Configuración, «Impresoras y escáneres». Si es de red, puede hacer falta instalar el programa de su fabricante."), T("Cerrar"));
+            await Dialogs.AskAsync(this, T("Escanear"), Brand.Linux ? T("No se ha encontrado ningún escáner. Mira que esté encendido y conectado. Si es de red, instala «sane-airscan»; si aun así no sale, puede hacer falta el programa de su fabricante.")
+                : T("No se ha encontrado ningún escáner. Mira que esté encendido y que salga en Configuración, «Impresoras y escáneres». Si es de red, puede hacer falta instalar el programa de su fabricante."), T("Cerrar"));
             return;
         }
         Dictionary<string, string> last = _prefs.Tools.GetValueOrDefault("escanear") ?? [];

@@ -19,7 +19,8 @@ jobs:
     steps:
       - name: Lo que hace falta para compilar
         run: |
-          apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl git clang zlib1g-dev libicu70 libssl3 binutils file squashfs-tools zstd imagemagick desktop-file-utils appstream g++ cmake ninja-build pkg-config
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' > /etc/apt/apt.conf.d/90tope
+          timeout 300 apt-get update -qq && timeout 300 apt-get install -y -qq --no-install-recommends ca-certificates curl git clang zlib1g-dev libicu70 libssl3 binutils file squashfs-tools zstd imagemagick desktop-file-utils appstream g++ cmake ninja-build pkg-config
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v5
         with:

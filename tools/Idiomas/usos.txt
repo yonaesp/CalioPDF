@@ -5,6 +5,12 @@
 # La prueba de la guía busca los nombres como se ven.
 q ^MainWindow\.Autotest\.Objects\.cs \| (new HashSet\(collection\)|HashSet\.Add)
 - ^MainWindow\.Autotest
+# Linux: los programas que se usan y lo que contestan no se traducen; lo que lee la persona, sí.
++ ^LinuxServices\.cs \| new (NotSupportedException|ScanException)
+- ^LinuxServices\.cs \| (new InvalidOperationException|SheetFile\.|var (Sizes|wanted))
+- ^Report\.cs \| return LinuxName
+q ^Brand\.cs \| return System
+q ^MainWindow\.Reading\.cs \| == _status\.Text
 # Lo que escriben las pruebas con guion.
 - ^MainWindow\.\w+\.cs \| Action\.Invoke
 # Órdenes de macOS, HTML y expresiones regulares.
