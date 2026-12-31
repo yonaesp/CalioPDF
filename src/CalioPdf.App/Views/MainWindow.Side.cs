@@ -74,14 +74,14 @@ public sealed partial class MainWindow
             if (side == _side) button.Background = Paleta.Divider;
             _sideTabs.Children.Add(button);
         }
-        Tab(Side.Pages, Icons.Pages, "Miniaturas de página");
-        Tab(Side.Bookmarks, Icons.Bookmark, "Marcadores");
-        if (_nav.HasFiles) Tab(Side.Files, Icons.Attach, "Ficheros adjuntos");
-        if (_nav.Layers.Count > 0) Tab(Side.Layers, Icons.Layers, "Capas");
+        Tab(Side.Pages, Icons.Pages, T("Miniaturas de página"));
+        Tab(Side.Bookmarks, Icons.Bookmark, T("Marcadores"));
+        if (_nav.HasFiles) Tab(Side.Files, Icons.Attach, T("Ficheros adjuntos"));
+        if (_nav.Layers.Count > 0) Tab(Side.Layers, Icons.Layers, T("Capas"));
         _leftPanel.Width = _side == Side.Pages ? 168 : 264;
         _thumbScroll.IsVisible = _side == Side.Pages;
         _sideContent.IsVisible = _side != Side.Pages;
-        _sideTitle.Text = _side switch { Side.Bookmarks => "Marcadores", Side.Files => "Ficheros adjuntos", Side.Layers => "Capas", _ => "Miniaturas de página" };
+        _sideTitle.Text = _side switch { Side.Bookmarks => T("Marcadores"), Side.Files => T("Ficheros adjuntos"), Side.Layers => T("Capas"), _ => T("Miniaturas de página") };
         _sideContent.Children.Clear();
         _bookmarkTree = null;
         if (_side == Side.Bookmarks) BuildBookmarks();
@@ -140,13 +140,13 @@ public sealed partial class MainWindow
         if (_session is not { } session) return;
         if (session.CanModify)
         {
-            var add = ToolButton(Icons.Add, "Marcador nuevo en esta página (Ctrl+B)", () => _ = AddBookmarkAsync());
-            var generate = ToolButton(Icons.Magic, "Generarlos con los títulos del documento", () => { if (ToolCatalog.Find("marcadores") is { } tool) _ = OpenToolAsync(tool); });
+            var add = ToolButton(Icons.Add, T("Marcador nuevo en esta página (Ctrl+B)"), () => _ = AddBookmarkAsync());
+            var generate = ToolButton(Icons.Magic, T("Generarlos con los títulos del documento"), () => { if (ToolCatalog.Find("marcadores") is { } tool) _ = OpenToolAsync(tool); });
             _sideContent.Children.Add(Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Margin = new Thickness(8, 0, 8, 4), Children = { add, generate } }, Dock.Top));
         }
         if (_nav.Bookmarks.Count == 0)
         {
-            _sideContent.Children.Add(new Border { Padding = new Thickness(12, 4), Child = Muted("Este documento no tiene marcadores.") });
+            _sideContent.Children.Add(new Border { Padding = new Thickness(12, 4), Child = Muted(T("Este documento no tiene marcadores.")) });
             return;
         }
         var tree = _bookmarkTree = new TreeView { Background = Brushes.Transparent, Margin = new Thickness(0, 0, 4, 0) };
@@ -183,19 +183,19 @@ public sealed partial class MainWindow
     private ContextMenu BookmarkMenu(int at)
     {
         var menu = new ContextMenu();
-        menu.Items.Add(Item("Ir", "Enter", () => GoToBookmark(at)));
+        menu.Items.Add(Item(T("Ir"), "Enter", () => GoToBookmark(at)));
         if (_session is not { CanModify: true }) return menu;
         int end = SubtreeEnd(at), level = _nav.Bookmarks[at].Level;
         int above = Enumerable.Range(0, at).Reverse().TakeWhile(i => _nav.Bookmarks[i].Level >= level).FirstOrDefault(i => _nav.Bookmarks[i].Level == level, -1);
         bool below = end < _nav.Bookmarks.Count && _nav.Bookmarks[end].Level == level;
-        menu.Items.Add(Item("Cambiar el nombre…", "F2", () => _ = RenameBookmarkAsync(at)));
-        menu.Items.Add(Item("Que apunte a lo que se ve", "", () => _ = ChangeBookmarksAsync(list => list[at] = list[at] with { PageIndex = CurrentPage(), NamedDestination = null, Destination = Here() }, "Destino cambiado.")));
+        menu.Items.Add(Item(T("Cambiar el nombre…"), "F2", () => _ = RenameBookmarkAsync(at)));
+        menu.Items.Add(Item(T("Que apunte a lo que se ve"), "", () => _ = ChangeBookmarksAsync(list => list[at] = list[at] with { PageIndex = CurrentPage(), NamedDestination = null, Destination = Here() }, T("Destino cambiado."))));
         menu.Items.Add(new Separator());
-        MenuItem Move(string name, bool can, Action<List<PdfBookmarkOutlineItem>> change) { var item = Item(name, "", () => _ = ChangeBookmarksAsync(change, "Marcador movido.")); item.IsEnabled = can; return item; }
-        menu.Items.Add(Move("Subir", above >= 0, list => { var own = list.GetRange(at, end - at); list.RemoveRange(at, own.Count); list.InsertRange(above, own); }));
-        menu.Items.Add(Move("Bajar", below, list => { var own = list.GetRange(at, end - at); int next = SubtreeEnd(end) - own.Count; list.RemoveRange(at, own.Count); list.InsertRange(next, own); }));
-        menu.Items.Add(Move("Meter dentro del de arriba", above >= 0, list => Shift(list, at, end, +1)));
-        menu.Items.Add(Move("Sacar un nivel", level > 0, list =>
+        MenuItem Move(string name, bool can, Action<List<PdfBookmarkOutlineItem>> change) { var item = Item(name, "", () => _ = ChangeBookmarksAsync(change, T("Marcador movido."))); item.IsEnabled = can; return item; }
+        menu.Items.Add(Move(T("Subir"), above >= 0, list => { var own = list.GetRange(at, end - at); list.RemoveRange(at, own.Count); list.InsertRange(above, own); }));
+        menu.Items.Add(Move(T("Bajar"), below, list => { var own = list.GetRange(at, end - at); int next = SubtreeEnd(end) - own.Count; list.RemoveRange(at, own.Count); list.InsertRange(next, own); }));
+        menu.Items.Add(Move(T("Meter dentro del de arriba"), above >= 0, list => Shift(list, at, end, +1)));
+        menu.Items.Add(Move(T("Sacar un nivel"), level > 0, list =>
         {
             // Sale detrás de todo lo que cuelga de su padre: si no, se llevaría a los hermanos que tiene debajo.
             int parentEnd = end;
@@ -206,7 +206,7 @@ public sealed partial class MainWindow
             list.InsertRange(parentEnd - own.Count, own);
         }));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Borrar", "Delete", () => _ = DeleteBookmarkAsync(at)));
+        menu.Items.Add(Item(T("Borrar"), "Delete", () => _ = DeleteBookmarkAsync(at)));
         return menu;
     }
 
@@ -227,7 +227,7 @@ public sealed partial class MainWindow
     {
         PdfBookmarkOutlineItem mark = _nav.Bookmarks[at];
         if (mark.PageIndex is { } page) GoToDestination(page, mark.Destination);
-        else SetStatus("Este marcador no lleva a ninguna página.");
+        else SetStatus(T("Este marcador no lleva a ninguna página."));
     }
 
     private void GoToDestination(int page, PdfDestination? destination)
@@ -271,25 +271,25 @@ public sealed partial class MainWindow
         string text = HasTextSelection ? string.Join(' ', SelectedText().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : "";
         int page = HasTextSelection ? _pages.First(p => p.SelectedText.Count > 0).PageIndex : CurrentPage();
         PdfDestination where = HasTextSelection ? PdfDestination.At(null, _pages[page].SelectedText.Max(b => b.Top) + 8) : Here();
-        title ??= await Dialogs.AskTextAsync(this, "Marcador nuevo", "Nombre", value: text.Length > 0 ? text[..Math.Min(text.Length, 120)] : $"Página {page + 1}");
+        title ??= await Dialogs.AskTextAsync(this, T("Marcador nuevo"), T("Nombre"), value: text.Length > 0 ? text[..Math.Min(text.Length, 120)] : T($"Página {page + 1}"));
         if (string.IsNullOrWhiteSpace(title)) return;
         int at = _nav.Bookmarks.Count, level = 0;
         if (_bookmarkTree?.SelectedItem is TreeViewItem { Tag: int chosen }) (at, level) = (SubtreeEnd(chosen), _nav.Bookmarks[chosen].Level);
-        await ChangeBookmarksAsync(list => list.Insert(Math.Min(at, list.Count), new PdfBookmarkOutlineItem { Title = title.Trim(), Level = level, PageIndex = page, Destination = where }), "Marcador añadido.");
+        await ChangeBookmarksAsync(list => list.Insert(Math.Min(at, list.Count), new PdfBookmarkOutlineItem { Title = title.Trim(), Level = level, PageIndex = page, Destination = where }), T("Marcador añadido."));
         ShowSide(Side.Bookmarks);
     }
 
     private async Task RenameBookmarkAsync(int at)
     {
         if (_session is not { CanModify: true }) return;
-        if (await Dialogs.AskTextAsync(this, "Cambiar el nombre", "Nombre", value: _nav.Bookmarks[at].Title) is not { } name || name.Trim().Length == 0) return;
-        await ChangeBookmarksAsync(list => list[at] = list[at] with { Title = name.Trim() }, "Nombre cambiado.");
+        if (await Dialogs.AskTextAsync(this, T("Cambiar el nombre"), T("Nombre"), value: _nav.Bookmarks[at].Title) is not { } name || name.Trim().Length == 0) return;
+        await ChangeBookmarksAsync(list => list[at] = list[at] with { Title = name.Trim() }, T("Nombre cambiado."));
     }
 
     private Task DeleteBookmarkAsync(int at)
     {
         int count = SubtreeEnd(at) - at;
-        return _session is { CanModify: true } ? ChangeBookmarksAsync(list => list.RemoveRange(at, count), count == 1 ? "Marcador borrado." : $"{count} marcadores borrados.") : Task.CompletedTask;
+        return _session is { CanModify: true } ? ChangeBookmarksAsync(list => list.RemoveRange(at, count), count == 1 ? T("Marcador borrado.") : T($"{count} marcadores borrados.")) : Task.CompletedTask;
     }
 
     // ───────────────────────── Adjuntos ─────────────────────────
@@ -306,7 +306,7 @@ public sealed partial class MainWindow
     {
         if (_session is not { } session) return;
         int version = session.Version;
-        var reading = new Border { Padding = new Thickness(12, 4), Child = Muted("Leyendo…") };
+        var reading = new Border { Padding = new Thickness(12, 4), Child = Muted(T("Leyendo…")) };
         _sideContent.Children.Add(reading);
         IReadOnlyList<PdfAttachmentInfo> files;
         try { files = await Task.Run(() => ReadFiles(session)); }
@@ -314,17 +314,17 @@ public sealed partial class MainWindow
         // Mientras tanto se ha podido cambiar de panel, de documento o de versión.
         if (session != _session || version != session.Version || _side != Side.Files || !_sideContent.Children.Contains(reading)) return;
         _sideContent.Children.Clear();
-        if (files.Count == 0) { _sideContent.Children.Add(new Border { Padding = new Thickness(12, 4), Child = Muted("No se pueden leer los ficheros adjuntos.") }); return; }
+        if (files.Count == 0) { _sideContent.Children.Add(new Border { Padding = new Thickness(12, 4), Child = Muted(T("No se pueden leer los ficheros adjuntos.")) }); return; }
         var list = new StackPanel { Spacing = 2, Margin = new Thickness(8, 0) };
         foreach (PdfAttachmentInfo file in files)
         {
             PdfAttachmentInfo own = file;
             // El nombre lo pone quien hizo el PDF: sin letras que se lean al revés ni rutas.
             string named = ForeignFile.SafeName(own.FileName);
-            var save = ToolButton(Icons.Save, "Guardar en el disco", () => _ = SaveForeignAsync(own.FileName, own.Data.ToArray()));
+            var save = ToolButton(Icons.Save, T("Guardar en el disco"), () => _ = SaveForeignAsync(own.FileName, own.Data.ToArray()));
             var row = new DockPanel { Children = { Docked(save, Dock.Right) } };
             if (_session is { CanModify: true })
-                row.Children.Add(Docked(ToolButton(Icons.Trash, "Quitar del documento", () => _ = RemoveFileAsync(own)), Dock.Right));
+                row.Children.Add(Docked(ToolButton(Icons.Trash, T("Quitar del documento"), () => _ = RemoveFileAsync(own)), Dock.Right));
             row.Children.Add(new StackPanel
             {
                 VerticalAlignment = VerticalAlignment.Center,
@@ -340,7 +340,7 @@ public sealed partial class MainWindow
                 // Un PDF adjunto se abre aquí mismo. Lo demás se guarda: un adjunto puede ser un programa.
                 if (Path.GetExtension(own.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
                     try { _ = ShowNewAsync(DocumentSession.Unsaved(own.Data.ToArray(), named)); }
-                    catch (Exception e) when (e is InvalidDataException or NotSupportedException or IOException) { SetStatus("No se puede abrir ese adjunto.", Paleta.Bad); }
+                    catch (Exception e) when (e is InvalidDataException or NotSupportedException or IOException) { SetStatus(T("No se puede abrir ese adjunto."), Paleta.Bad); }
                 else _ = SaveForeignAsync(own.FileName, own.Data.ToArray());
             };
             list.Children.Add(row);
@@ -352,8 +352,8 @@ public sealed partial class MainWindow
     private async Task SaveForeignAsync(string named, byte[] data)
     {
         string name = ForeignFile.SafeName(named);
-        if (ForeignFile.CanRun(name) && !await YesAsync("Este adjunto puede ser peligroso", $"«{name}» puede ejecutar cosas en tu ordenador al abrirlo. Guárdalo solo si sabes quién lo manda y lo esperabas.", "Guardarlo de todas formas", "Cancelar")) { SetStatus("Sin guardar."); return; }
-        await SaveFilesAsync([(name, data)], "Adjunto guardado.", foreign: true);
+        if (ForeignFile.CanRun(name) && !await YesAsync(T("Este adjunto puede ser peligroso"), T($"«{name}» puede ejecutar cosas en tu ordenador al abrirlo. Guárdalo solo si sabes quién lo manda y lo esperabas."), T("Guardarlo de todas formas"), T("Cancelar"))) { SetStatus(T("Sin guardar.")); return; }
+        await SaveFilesAsync([(name, data)], T("Adjunto guardado."), foreign: true);
     }
 
     private async Task RemoveFileAsync(PdfAttachmentInfo file)
@@ -364,7 +364,7 @@ public sealed partial class MainWindow
         {
             var editor = new PdfIncrementalPageEditor(TextEditService.OpenDocument(bytes));
             return (key is null ? editor.RemoveAttachment(name) : editor.RemoveAttachmentByKey(key)).Build();
-        }, "Adjunto quitado.");
+        }, T("Adjunto quitado."));
         await LoadNavAsync();
     }
 
@@ -380,7 +380,7 @@ public sealed partial class MainWindow
             box.IsCheckedChanged += async (_, _) =>
             {
                 bool visible = box.IsChecked == true;
-                await RunEditAsync(bytes => PdfOptionalContentEditor.SetInitialVisibility(TextEditService.OpenDocument(bytes), own.ObjectNumber, visible), visible ? "Capa a la vista." : "Capa oculta.");
+                await RunEditAsync(bytes => PdfOptionalContentEditor.SetInitialVisibility(TextEditService.OpenDocument(bytes), own.ObjectNumber, visible), visible ? T("Capa a la vista.") : T("Capa oculta."));
                 await LoadNavAsync();
             };
             list.Children.Add(box);
@@ -397,7 +397,7 @@ public sealed partial class MainWindow
         return links.FirstOrDefault(l => x >= l.Left - 1 && x <= l.Right + 1 && y >= l.Bottom - 1 && y <= l.Top + 1 && (l.Uri is not null || l.DestinationPageIndex is not null));
     }
 
-    private static string LinkText(PdfLinkInfo link) => link.Uri ?? $"Ir a la página {link.DestinationPageIndex + 1}";
+    private static string LinkText(PdfLinkInfo link) => link.Uri ?? T($"Ir a la página {link.DestinationPageIndex + 1}");
 
     private readonly HashSet<string> _trustedSites = new(StringComparer.OrdinalIgnoreCase);
 
@@ -408,20 +408,20 @@ public sealed partial class MainWindow
         if (link.DestinationPageIndex is { } page) { GoToPage(page); return; }
         if (link.Uri is not { } text || !Uri.TryCreate(text, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https" or "mailto"))
         {
-            SetStatus($"Este enlace no se abre: {link.Uri}", Paleta.Bad);
+            SetStatus(T($"Este enlace no se abre: {link.Uri}"), Paleta.Bad);
             return;
         }
         string site = uri.Scheme == "mailto" ? uri.OriginalString : uri.Host;
         if (!_trustedSites.Contains(site))
         {
             // El sitio de verdad, aparte: con «https://banco.es», una arroba y «otro.com», se va a otro.com.
-            string where = uri.Scheme == "mailto" ? "" : $"Sitio: {uri.IdnHost}\n\n", whole = uri.AbsoluteUri is { Length: > 400 } far ? far[..400] + "…" : uri.AbsoluteUri;
-            string odd = uri.Scheme != "mailto" && uri.UserInfo.Length > 0 ? "\n\nCuidado: la dirección está escrita para que parezca de otro sitio." : "";
-            if (await Dialogs.AskAsync(this, "Abrir un enlace", $"Se va a abrir fuera del programa:\n\n{where}{whole}{odd}", "Abrir", "Cancelar") != "Abrir") return;
+            string where = uri.Scheme == "mailto" ? "" : T($"Sitio: {uri.IdnHost}\n\n"), whole = uri.AbsoluteUri is { Length: > 400 } far ? far[..400] + "…" : uri.AbsoluteUri;
+            string odd = uri.Scheme != "mailto" && uri.UserInfo.Length > 0 ? T("\n\nCuidado: la dirección está escrita para que parezca de otro sitio.") : "";
+            if (await Dialogs.AskAsync(this, T("Abrir un enlace"), T($"Se va a abrir fuera del programa:\n\n{where}{whole}{odd}"), T("Abrir"), T("Cancelar")) != T("Abrir")) return;
             _trustedSites.Add(site);
         }
-        if (_testing) { SetStatus($"Se abriría {uri}"); return; }
-        if (!await Launcher.LaunchUriAsync(uri)) SetStatus($"{Brand.System} no ha podido abrir el enlace.", Paleta.Bad);
+        if (_testing) { SetStatus(T($"Se abriría {uri}")); return; }
+        if (!await Launcher.LaunchUriAsync(uri)) SetStatus(T($"{Brand.System} no ha podido abrir el enlace."), Paleta.Bad);
     }
 
     private async Task AddLinkAsync()
@@ -429,12 +429,12 @@ public sealed partial class MainWindow
         int kind = 0;
         string address = "";
         int target = 1;
-        await StartZoneAsync(new ZoneMode("Enlace nuevo", "Escribe adónde lleva y arrastra sobre la zona que se podrá pulsar.", "Crear")
+        await StartZoneAsync(new ZoneMode(T("Enlace nuevo"), T("Escribe adónde lleva y arrastra sobre la zona que se podrá pulsar."), T("Crear"))
         {
             Options = panel =>
             {
-                var kinds = new ComboBox { ItemsSource = new[] { "A una dirección web", "A una página" }, SelectedIndex = kind, HorizontalAlignment = HorizontalAlignment.Stretch };
-                var web = new TextBox { Text = address, PlaceholderText = "https://…", IsVisible = kind == 0 };
+                var kinds = new ComboBox { ItemsSource = new[] { T("A una dirección web"), T("A una página") }, SelectedIndex = kind, HorizontalAlignment = HorizontalAlignment.Stretch };
+                var web = new TextBox { Text = address, PlaceholderText = T("https://…"), IsVisible = kind == 0 };
                 var page = new NumericUpDown { Value = target, Minimum = 1, Maximum = Math.Max(1, _pages.Count), FormatString = "0", IsVisible = kind == 1 };
                 kinds.SelectionChanged += (_, _) => { kind = Math.Max(0, kinds.SelectedIndex); web.IsVisible = kind == 0; page.IsVisible = kind == 1; };
                 web.TextChanged += (_, _) => address = web.Text ?? "";
@@ -449,13 +449,13 @@ public sealed partial class MainWindow
                 if (kind == 0)
                 {
                     if (to.Length > 0 && !to.Contains(':')) to = to.Contains('@') ? "mailto:" + to : "https://" + to;
-                    if (!Uri.TryCreate(to, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https" or "mailto")) { SetStatus("Escribe antes la dirección, por ejemplo https://ejemplo.es", Paleta.Bad); return false; }
+                    if (!Uri.TryCreate(to, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https" or "mailto")) { SetStatus(T("Escribe antes la dirección, por ejemplo https://ejemplo.es"), Paleta.Bad); return false; }
                     to = uri.AbsoluteUri;
                 }
                 int page = zones[0].Page;
                 PdfContentBounds zone = zones[0].Area;
                 int? inside = kind == 1 ? Math.Clamp(target, 1, _pages.Count) - 1 : null;
-                bool done = await RunEditAsync(b => InfoTools.AddLink(b, page, zone, inside is null ? to : null, inside), "Enlace creado. Se pulsa con la herramienta Seleccionar.");
+                bool done = await RunEditAsync(b => InfoTools.AddLink(b, page, zone, inside is null ? to : null, inside), T("Enlace creado. Se pulsa con la herramienta Seleccionar."));
                 if (done) await LoadNavAsync();
                 return done;
             }
@@ -465,7 +465,7 @@ public sealed partial class MainWindow
     private async Task RemoveLinkAsync(PdfLinkInfo link)
     {
         int page = link.PageIndex, index = link.AnnotationIndex;
-        await RunEditAsync(b => InfoTools.RemoveLink(b, page, index), "Enlace quitado.");
+        await RunEditAsync(b => InfoTools.RemoveLink(b, page, index), T("Enlace quitado."));
         await LoadNavAsync();
     }
 }

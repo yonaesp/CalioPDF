@@ -27,7 +27,7 @@ public sealed record SigningCertificate(X509Certificate2 Certificate, Asymmetric
     /// <summary>El de firma del DNIe lleva «no repudio»; el de autenticación, no.</summary>
     public bool ForSigning => Certificate.Extensions.OfType<X509KeyUsageExtension>().FirstOrDefault() is not { } usage
         || (usage.KeyUsages & X509KeyUsageFlags.NonRepudiation) != 0;
-    public string Label => $"{Name} · {Issuer} · caduca el {Expires:dd/MM/yyyy}";
+    public string Label => T($"{Name} · {Issuer} · caduca el {Expires:dd/MM/yyyy}");
 }
 
 /// <summary>Dónde va el sello visible (espacio de usuario PDF) y, si se quiere, la firma manuscrita que lo acompaña.</summary>
@@ -40,10 +40,11 @@ public enum AfterSigning { Anything, Nothing, FillAndSign, FillSignAndComment }
 public static class TimeServers
 {
     public const string Automatic = "auto";
+    public static string NoTimeServer => T("ningún servidor de la hora responde");
     public static readonly IReadOnlyList<(string Url, string Name)> All =
     [
-        (Automatic, "El primero que responda"), ("http://tss.accv.es:8318/tsa", "ACCV (Generalitat Valenciana)"), ("http://timestamp.digicert.com", "DigiCert"),
-        ("http://timestamp.sectigo.com", "Sectigo"), ("http://timestamp.globalsign.com/tsa/r6advanced1", "GlobalSign")
+        (Automatic, T("El primero que responda")), ("http://tss.accv.es:8318/tsa", T("ACCV (Generalitat Valenciana)")), ("http://timestamp.digicert.com", T("DigiCert")),
+        ("http://timestamp.sectigo.com", T("Sectigo")), ("http://timestamp.globalsign.com/tsa/r6advanced1", T("GlobalSign"))
     ];
 
     internal static Func<ReadOnlyMemory<byte>, byte[]> Transport(string server)
@@ -55,7 +56,7 @@ public static class TimeServers
             foreach (string place in places)
                 try { return PdfTimestampAuthority.HttpTransport(new Uri(place), timeout: TimeSpan.FromSeconds(12))(request); }
                 catch (Exception e) when (e is CryptographicException or System.Net.Http.HttpRequestException or OperationCanceledException or IOException) { last = e; }
-            throw new PdfTimestampException("ningún servidor de la hora responde", last!);
+            throw new PdfTimestampException(NoTimeServer, last!);
         };
     }
 }
@@ -108,34 +109,34 @@ public sealed record SignatureReport(string Name, string Issuer, DateTimeOffset?
     /// <summary>Vale, y además lo que se ve es lo que se firmó: solo esto se enseña en verde.</summary>
     public bool Clean => Good && !RevocationUnknown && (CoversAll || Compared && LaterPages.Count == 0);
 
-    private string After => CoversAll ? "Íntegra: nada ha cambiado desde que se firmó."
-        : LaterPages.Count > 0 ? $"Íntegra, pero después {(LaterSigners.Count > 0 ? $"se añadió la firma de {string.Join(" y la de ", LaterSigners)} y " : "")}se cambió algo en {(LaterPages.Count == 1 ? $"la página {LaterPages[0] + 1}" : $"las páginas {string.Join(", ", LaterPages.Take(8).Select(p => p + 1))}{(LaterPages.Count > 8 ? "…" : "")}")}."
-        : !Compared ? "La firma es buena, pero después se añadió algo al documento y no se ha podido comparar todo. Mira «Ver el documento tal como se firmó»."
-        : LaterSigners.Count > 0 ? $"Íntegra: después solo se añadió la firma de {string.Join(" y la de ", LaterSigners)}." : "Íntegra: lo que se ve es lo que se firmó.";
+    private string After => CoversAll ? T("Íntegra: nada ha cambiado desde que se firmó.")
+        : LaterPages.Count > 0 ? T($"Íntegra, pero después {(LaterSigners.Count > 0 ? T($"se añadió la firma de {string.Join(T(" y la de "), LaterSigners)} y ") : "")}se cambió algo en {(LaterPages.Count == 1 ? T($"la página {LaterPages[0] + 1}") : T($"las páginas {string.Join(", ", LaterPages.Take(8).Select(p => p + 1))}{(LaterPages.Count > 8 ? "…" : "")}"))}.")
+        : !Compared ? T("La firma es buena, pero después se añadió algo al documento y no se ha podido comparar todo. Mira «Ver el documento tal como se firmó».")
+        : LaterSigners.Count > 0 ? T($"Íntegra: después solo se añadió la firma de {string.Join(T(" y la de "), LaterSigners)}.") : T("Íntegra: lo que se ve es lo que se firmó.");
 
-    public string Summary => !Intact ? "NO VÁLIDA: el documento ha cambiado después de firmarse o la firma está dañada."
-        : Revoked ? "NO VÁLIDA: quien emitió el certificado lo ha anulado."
+    public string Summary => !Intact ? T("NO VÁLIDA: el documento ha cambiado después de firmarse o la firma está dañada.")
+        : Revoked ? T("NO VÁLIDA: quien emitió el certificado lo ha anulado.")
         : After
-          + (Trusted ? " El certificado es de confianza en este equipo." : " Este equipo no reconoce a quien emitió el certificado, así que la identidad está sin comprobar.")
-          + (RevocationUnknown ? " No se ha podido preguntar si lo han anulado." : "")
-          + (Expired ? " El certificado está caducado hoy." : "");
+          + (Trusted ? T(" El certificado es de confianza en este equipo.") : T(" Este equipo no reconoce a quien emitió el certificado, así que la identidad está sin comprobar."))
+          + (RevocationUnknown ? T(" No se ha podido preguntar si lo han anulado.") : "")
+          + (Expired ? T(" El certificado está caducado hoy.") : "");
 
     /// <summary>Todo lo que se sabe de ella, en filas.</summary>
     public IReadOnlyList<(string Name, string Value)> Details
     {
         get
         {
-            var rows = new List<(string, string)> { (Good ? "Resultado" : "Problema", Summary) };
-            if (Issuer.Length > 0) rows.Add(("Emitido por", Issuer + (ValidFrom is { } from && ValidTo is { } to ? $", válido del {from:dd/MM/yyyy} al {to:dd/MM/yyyy}" : "")));
-            if (OfficialTime is { } official) rows.Add(("Fecha", $"{official.ToLocalTime():dd/MM/yyyy HH:mm:ss}, con sello de tiempo de {TimeAuthority}{(TimeTrusted ? "" : ", que este equipo no reconoce: la hora está sin comprobar")}"));
-            else if (When is { } when) rows.Add(("Fecha", $"{when.ToLocalTime():dd/MM/yyyy HH:mm:ss}, según el reloj de quien firmó"));
-            if (Reason.Length > 0) rows.Add(("Motivo", Reason));
-            if (Location.Length > 0) rows.Add(("Lugar", Location));
-            if (Certifies is { } after) rows.Add(("Documento certificado", after switch
+            var rows = new List<(string, string)> { (Good ? T("Resultado") : T("Problema"), Summary) };
+            if (Issuer.Length > 0) rows.Add((T("Emitido por"), Issuer + (ValidFrom is { } from && ValidTo is { } to ? T($", válido del {from:dd/MM/yyyy} al {to:dd/MM/yyyy}") : "")));
+            if (OfficialTime is { } official) rows.Add((T("Fecha"), T($"{official.ToLocalTime():dd/MM/yyyy HH:mm:ss}, con sello de tiempo de {TimeAuthority}{(TimeTrusted ? "" : T(", que este equipo no reconoce: la hora está sin comprobar"))}")));
+            else if (When is { } when) rows.Add((T("Fecha"), T($"{when.ToLocalTime():dd/MM/yyyy HH:mm:ss}, según el reloj de quien firmó")));
+            if (Reason.Length > 0) rows.Add((T("Motivo"), Reason));
+            if (Location.Length > 0) rows.Add((T("Lugar"), Location));
+            if (Certifies is { } after) rows.Add((T("Documento certificado"), after switch
             {
-                AfterSigning.Nothing => "Su autor no permite ningún cambio.", AfterSigning.FillAndSign => "Su autor permite rellenar y firmar.", _ => "Su autor permite rellenar, firmar y comentar."
+                AfterSigning.Nothing => T("Su autor no permite ningún cambio."), AfterSigning.FillAndSign => T("Su autor permite rellenar y firmar."), _ => T("Su autor permite rellenar, firmar y comentar.")
             }));
-            if (LongTerm) rows.Add(("A largo plazo", "Lleva dentro lo necesario para comprobarla cuando el certificado caduque."));
+            if (LongTerm) rows.Add((T("A largo plazo"), T("Lleva dentro lo necesario para comprobarla cuando el certificado caduque.")));
             return rows;
         }
     }
@@ -164,12 +165,12 @@ public sealed class SigningService(OverlayService overlays)
     {
         // Un Mac no sabe tener la clave solo en memoria: .NET usa allí un llavero de paso, que borra al acabar.
         X509Certificate2Collection all = X509CertificateLoader.LoadPkcs12CollectionFromFile(path, password, OperatingSystem.IsMacOS() ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet);
-        X509Certificate2 own = all.FirstOrDefault(c => c.HasPrivateKey) ?? throw new CryptographicException("El fichero no trae clave privada.");
+        X509Certificate2 own = all.FirstOrDefault(c => c.HasPrivateKey) ?? throw new CryptographicException(T("El fichero no trae clave privada."));
         return new SigningCertificate(own, (AsymmetricAlgorithm?)own.GetRSAPrivateKey() ?? own.GetECDsaPrivateKey());
     }
 
     public static string SealText(SigningCertificate certificate, DateTimeOffset when, string reason) =>
-        $"Firmado digitalmente por\n{certificate.Name}\nFecha: {when:dd/MM/yyyy HH:mm:ss zzz}" + (reason.Length > 0 ? $"\nMotivo: {reason}" : "");
+        T($"Firmado digitalmente por\n{certificate.Name}\nFecha: {when:dd/MM/yyyy HH:mm:ss zzz}") + (reason.Length > 0 ? T($"\nMotivo: {reason}") : "");
 
     /// <summary>Firma. El segundo valor avisa de lo que no se ha podido añadir a una firma que por lo demás vale.</summary>
     public (byte[] Document, string? Warning) Sign(byte[] source, SigningCertificate certificate, SignRequest request, SealOptions? seal)

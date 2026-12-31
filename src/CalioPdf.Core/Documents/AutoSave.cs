@@ -8,12 +8,12 @@ namespace CalioPdf.Core.Documents;
 public static class AutoSave
 {
     /// <summary>Lo que se puede poner en la plantilla.</summary>
-    public static IReadOnlyList<string> Marks { get; } = ["{título}", "{fecha}", "{hora}", "{número}"];
+    public static IReadOnlyList<string> Marks { get; } = [T("{título}"), T("{fecha}"), T("{hora}"), T("{número}")];
 
     /// <summary>El nombre, sin «.pdf». Lo que no vale en un nombre de fichero se cambia por «_».</summary>
     public static string Name(string pattern, string title, DateTime now, int number)
     {
-        string name = pattern
+        string name = Texts.Marks(pattern)
             .Replace("{título}", title.Trim().Length > 0 ? title.Trim() : T("Impreso"), StringComparison.OrdinalIgnoreCase)
             .Replace("{fecha}", now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase)
             .Replace("{hora}", now.ToString("HH.mm.ss", CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase)

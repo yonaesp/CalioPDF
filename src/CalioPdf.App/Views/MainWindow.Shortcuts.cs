@@ -23,94 +23,99 @@ public partial class MainWindow
         public bool Single => Run is not null && (Held & KeyModifiers.Control) == 0 && Key is >= Key.A and <= Key.Z;
     }
 
-    private const string ToolKeys = "Herramientas con una tecla", MoveKeys = "Moverse por el documento", PickKeys = "Elegir y mover", TextKeys = "Seleccionar texto", PageKeys = "Páginas", FileKeys = "Documento";
+    private static string ToolKeys => T("Herramientas con una tecla");
+    private static string MoveKeys => T("Moverse por el documento");
+    private static string PickKeys => T("Elegir y mover");
+    private static string TextKeys => T("Seleccionar texto");
+    private static string PageKeys => T("Páginas");
+    private static string FileKeys => T("Documento");
 
     private Shortcut[]? _shortcuts;
     private Shortcut[] Shortcuts => _shortcuts ??=
     [
-        One(ToolKeys, Key.V, "Seleccionar", () => SetTool(Tool.Select)),
-        One(ToolKeys, Key.H, "Mano, para moverte por la página", () => SetTool(Tool.Hand)),
-        new(ToolKeys, "Espacio", "Mantenla para tener la mano un momento"),
-        One(ToolKeys, Key.T, "Editar texto e imágenes", () => SetTool(Tool.EditText)),
-        One(ToolKeys, Key.X, "Añadir texto", () => _ = PlaceAsync(OverlayKind.Text)),
-        One(ToolKeys, Key.S, "Nota", () => _ = PlaceAsync(OverlayKind.Note)),
-        One(ToolKeys, Key.U, "Resaltar, o la última marca de texto usada", () => _ = PlaceAsync(_lastMark)),
-        Up(ToolKeys, Key.U, "Pasar de resaltar a subrayar y a tachar", () => _ = PlaceAsync(NextOf(Marks, _lastMark))),
-        One(ToolKeys, Key.K, "Sello", () => _ = AddStampAsync()),
-        One(ToolKeys, Key.D, "Dibujar: la última forma usada", () => _ = PlaceAsync(_lastShape)),
-        Up(ToolKeys, Key.D, "Pasar a la forma siguiente: rectángulo, elipse, línea, flecha, nube…", () => _ = PlaceAsync(NextOf(Shapes, _lastShape))),
-        One(ToolKeys, Key.Q, "Nube", () => _ = PlaceAsync(OverlayKind.Cloud)),
-        One(ToolKeys, Key.J, "Adjuntar un fichero en la página", () => _ = AttachHereAsync()),
-        One(ToolKeys, Key.L, "Enlace", () => _ = AddLinkAsync()),
-        One(ToolKeys, Key.C, "Recortar la página", () => _ = CropByHandAsync()),
-        One(ToolKeys, Key.A, "Preparar un formulario", () => _ = PrepareFormAsync()),
-        Up(ToolKeys, Key.Y, "Tachar datos", () => _ = RedactZonesAsync()),
-        One(ToolKeys, Key.Z, "Ampliar la zona que marques", () => _ = ZoomZoneAsync()),
-        One(ToolKeys, Key.G, "Instantánea: copiar una zona como imagen o como texto", () => _ = SnapshotAsync()),
-        new(ToolKeys, "Esc", "Dejar lo que se estaba haciendo"),
+        One(ToolKeys, Key.V, T("Seleccionar"), () => SetTool(Tool.Select)),
+        One(ToolKeys, Key.H, T("Mano, para moverte por la página"), () => SetTool(Tool.Hand)),
+        new(ToolKeys, T("Espacio"), T("Mantenla para tener la mano un momento")),
+        One(ToolKeys, Key.T, T("Editar texto e imágenes"), () => SetTool(Tool.EditText)),
+        One(ToolKeys, Key.X, T("Añadir texto"), () => _ = PlaceAsync(OverlayKind.Text)),
+        One(ToolKeys, Key.S, T("Nota"), () => _ = PlaceAsync(OverlayKind.Note)),
+        One(ToolKeys, Key.U, T("Resaltar, o la última marca de texto usada"), () => _ = PlaceAsync(_lastMark)),
+        Up(ToolKeys, Key.U, T("Pasar de resaltar a subrayar y a tachar"), () => _ = PlaceAsync(NextOf(Marks, _lastMark))),
+        One(ToolKeys, Key.K, T("Sello"), () => _ = AddStampAsync()),
+        One(ToolKeys, Key.D, T("Dibujar: la última forma usada"), () => _ = PlaceAsync(_lastShape)),
+        Up(ToolKeys, Key.D, T("Pasar a la forma siguiente: rectángulo, elipse, línea, flecha, nube…"), () => _ = PlaceAsync(NextOf(Shapes, _lastShape))),
+        One(ToolKeys, Key.Q, T("Nube"), () => _ = PlaceAsync(OverlayKind.Cloud)),
+        One(ToolKeys, Key.J, T("Adjuntar un fichero en la página"), () => _ = AttachHereAsync()),
+        One(ToolKeys, Key.L, T("Enlace"), () => _ = AddLinkAsync()),
+        One(ToolKeys, Key.C, T("Recortar la página"), () => _ = CropByHandAsync()),
+        One(ToolKeys, Key.A, T("Preparar un formulario"), () => _ = PrepareFormAsync()),
+        Up(ToolKeys, Key.Y, T("Tachar datos"), () => _ = RedactZonesAsync()),
+        One(ToolKeys, Key.Z, T("Ampliar la zona que marques"), () => _ = ZoomZoneAsync()),
+        One(ToolKeys, Key.G, T("Instantánea: copiar una zona como imagen o como texto"), () => _ = SnapshotAsync()),
+        new(ToolKeys, "Esc", T("Dejar lo que se estaba haciendo")),
 
-        new(PickKeys, "Arrastrar", "En «Editar», coge los textos que toca el marco"),
-        new(PickKeys, "Ctrl+Arrastrar", "Coge todo: también recuadros, líneas e imágenes"),
-        new(PickKeys, "Mayús+Arrastrar", "Suma a lo que ya estaba elegido"),
-        new(PickKeys, "Mayús+Clic", "Pone o quita uno"),
-        new(PickKeys, "Ctrl+A", "En «Editar», todo lo de la página"),
-        new(PickKeys, "← ↑ → ↓", "Mover lo elegido; con Mayús, más deprisa"),
-        new(PickKeys, "Supr", "Borrar lo elegido"),
-        new(PickKeys, "Ctrl+C, Ctrl+V", "Copiar y pegar lo añadido"),
-        new(PickKeys, "Ctrl+Mayús+C, Ctrl+Mayús+V", "Copiar el formato y pegarlo en otro"),
-        new(PickKeys, "Mayús al colocar", "Seguir poniendo marcas, sellos o firmas hasta soltarla"),
+        new(PickKeys, T("Arrastrar"), T("En «Editar», coge los textos que toca el marco")),
+        new(PickKeys, T("Ctrl+Arrastrar"), T("Coge todo: también recuadros, líneas e imágenes")),
+        new(PickKeys, T("Mayús+Arrastrar"), T("Suma a lo que ya estaba elegido")),
+        new(PickKeys, T("Mayús+Clic"), T("Pone o quita uno")),
+        new(PickKeys, "Ctrl+A", T("En «Editar», todo lo de la página")),
+        new(PickKeys, "← ↑ → ↓", T("Mover lo elegido; con Mayús, más deprisa")),
+        new(PickKeys, T("Supr"), T("Borrar lo elegido")),
+        new(PickKeys, "Ctrl+C, Ctrl+V", T("Copiar y pegar lo añadido")),
+        new(PickKeys, T("Ctrl+Mayús+C, Ctrl+Mayús+V"), T("Copiar el formato y pegarlo en otro")),
+        new(PickKeys, T("Mayús al colocar"), T("Seguir poniendo marcas, sellos o firmas hasta soltarla")),
 
-        new(TextKeys, "Doble clic, triple clic", "Elegir una palabra o una línea"),
-        new(TextKeys, "Mayús+← ↑ → ↓", "Alargar o acortar lo seleccionado; con Ctrl, por palabras"),
-        new(TextKeys, "Ctrl+A", "Todo el texto de la página"),
-        new(TextKeys, "Ctrl+C", "Copiar"),
+        new(TextKeys, T("Doble clic, triple clic"), T("Elegir una palabra o una línea")),
+        new(TextKeys, T("Mayús+← ↑ → ↓"), T("Alargar o acortar lo seleccionado; con Ctrl, por palabras")),
+        new(TextKeys, "Ctrl+A", T("Todo el texto de la página")),
+        new(TextKeys, "Ctrl+C", T("Copiar")),
 
-        On(MoveKeys, Key.Home, "Inicio", "Primera página", () => GoToPage(0)),
-        On(MoveKeys, Key.End, "Fin", "Última página", () => GoToPage(_pages.Count - 1)),
-        new(MoveKeys, "Rueda pulsada", "Arrastrar la página, con cualquier herramienta; también con Espacio"),
-        new(MoveKeys, "Mayús y rueda", "Moverse a los lados"),
-        new(MoveKeys, "← →", "Página anterior y siguiente"),
-        On(MoveKeys, Key.PageUp, "Ctrl+Re Pág", "Página anterior", () => GoToPage(CurrentPage() - _pagesPanel.Columns), KeyModifiers.Control),
-        On(MoveKeys, Key.PageDown, "Ctrl+Av Pág", "Página siguiente", () => GoToPage(CurrentPage() + _pagesPanel.Columns), KeyModifiers.Control),
-        On(MoveKeys, Key.N, "Ctrl+Mayús+N", "Ir a una página", FocusPageBox, KeyModifiers.Control | KeyModifiers.Shift),
-        new(MoveKeys, "Alt+← Alt+→", "Volver a la vista de antes, y a la siguiente"),
-        new(MoveKeys, "Ctrl++ Ctrl+-", "Acercar y alejar; con Ctrl y la rueda, hacia el puntero"),
-        new(MoveKeys, "Ctrl+0", "La página entera"),
-        new(MoveKeys, "Ctrl+1", "Tamaño real"),
-        new(MoveKeys, "Ctrl+2", "A lo ancho"),
-        new(MoveKeys, "Ctrl+Tab", "Pasar al documento siguiente"),
-        new(MoveKeys, "F11", "Pantalla completa"),
+        On(MoveKeys, Key.Home, T("Inicio"), T("Primera página"), () => GoToPage(0)),
+        On(MoveKeys, Key.End, T("Fin"), T("Última página"), () => GoToPage(_pages.Count - 1)),
+        new(MoveKeys, T("Rueda pulsada"), T("Arrastrar la página, con cualquier herramienta; también con Espacio")),
+        new(MoveKeys, T("Mayús y rueda"), T("Moverse a los lados")),
+        new(MoveKeys, "← →", T("Página anterior y siguiente")),
+        On(MoveKeys, Key.PageUp, T("Ctrl+Re Pág"), T("Página anterior"), () => GoToPage(CurrentPage() - _pagesPanel.Columns), KeyModifiers.Control),
+        On(MoveKeys, Key.PageDown, T("Ctrl+Av Pág"), T("Página siguiente"), () => GoToPage(CurrentPage() + _pagesPanel.Columns), KeyModifiers.Control),
+        On(MoveKeys, Key.N, T("Ctrl+Mayús+N"), T("Ir a una página"), FocusPageBox, KeyModifiers.Control | KeyModifiers.Shift),
+        new(MoveKeys, "Alt+← Alt+→", T("Volver a la vista de antes, y a la siguiente")),
+        new(MoveKeys, "Ctrl++ Ctrl+-", T("Acercar y alejar; con Ctrl y la rueda, hacia el puntero")),
+        new(MoveKeys, "Ctrl+0", T("La página entera")),
+        new(MoveKeys, "Ctrl+1", T("Tamaño real")),
+        new(MoveKeys, "Ctrl+2", T("A lo ancho")),
+        new(MoveKeys, "Ctrl+Tab", T("Pasar al documento siguiente")),
+        new(MoveKeys, "F11", T("Pantalla completa")),
 
-        On(PageKeys, Key.I, "Ctrl+Mayús+I", "Insertar páginas de otro PDF", () => { SetTool(Tool.Organize); _ = InsertFromFileAsync(); }, KeyModifiers.Control | KeyModifiers.Shift),
-        On(PageKeys, Key.T, "Ctrl+Mayús+T", "Página en blanco detrás de esta", () =>
+        On(PageKeys, Key.I, T("Ctrl+Mayús+I"), T("Insertar páginas de otro PDF"), () => { SetTool(Tool.Organize); _ = InsertFromFileAsync(); }, KeyModifiers.Control | KeyModifiers.Shift),
+        On(PageKeys, Key.T, T("Ctrl+Mayús+T"), T("Página en blanco detrás de esta"), () =>
         {
             int like = CurrentPage();
-            _ = PageOperationAsync(like + 1, (b, p) => PageOperations.InsertBlank(b, p, like), "Página en blanco insertada.", goTo: like + 1);
+            _ = PageOperationAsync(like + 1, (b, p) => PageOperations.InsertBlank(b, p, like), T("Página en blanco insertada."), goTo: like + 1);
         }, KeyModifiers.Control | KeyModifiers.Shift),
-        On(PageKeys, Key.D, "Ctrl+Mayús+D", "Eliminar esta página", () =>
+        On(PageKeys, Key.D, T("Ctrl+Mayús+D"), T("Eliminar esta página"), () =>
         {
-            if (_pages.Count < 2) { SetStatus("Es la única página del documento."); return; }
-            _ = PageOperationAsync(CurrentPage(), (b, p) => PageOperations.Delete(b, [p]), "Página eliminada. Deshacer la recupera.");
+            if (_pages.Count < 2) { SetStatus(T("Es la única página del documento.")); return; }
+            _ = PageOperationAsync(CurrentPage(), (b, p) => PageOperations.Delete(b, [p]), T("Página eliminada. Deshacer la recupera."));
         }, KeyModifiers.Control | KeyModifiers.Shift),
 
-        new(FileKeys, "Ctrl+O", "Abrir"),
-        new(FileKeys, "Ctrl+S", "Guardar; con Mayús, guardar como"),
-        new(FileKeys, "Ctrl+P", "Imprimir"),
-        On(FileKeys, Key.F4, "Ctrl+F4", "Cerrar el documento; también Ctrl+W", () => _ = CloseDocumentAsync(), KeyModifiers.Control),
-        new(FileKeys, "Ctrl+Z Ctrl+Y", "Deshacer y rehacer"),
-        new(FileKeys, "Ctrl+F", "Buscar; F3 va al siguiente"),
-        new(FileKeys, "Ctrl+H", "Buscar y reemplazar"),
-        new(FileKeys, "Ctrl+T", "Todas las herramientas"),
-        On(FileKeys, Key.Y, "Ctrl+Mayús+Y", "Leer en voz alta", () => _ = ReadAloudAsync(), KeyModifiers.Control | KeyModifiers.Shift),
-        new(FileKeys, "F4", "Mostrar u ocultar el panel de miniaturas"),
-        On(FileKeys, Key.F4, "Mayús+F4", "Mostrar u ocultar el panel de herramientas", TogglePanel, KeyModifiers.Shift),
-        On(FileKeys, Key.F5, "F5", "Volver a la página desde un panel", () => _scroll.Focus()),
-        new(FileKeys, "Ctrl+K", "Preferencias"),
-        new(FileKeys, "F1", "Esta guía")
+        new(FileKeys, "Ctrl+O", T("Abrir")),
+        new(FileKeys, "Ctrl+S", T("Guardar; con Mayús, guardar como")),
+        new(FileKeys, "Ctrl+P", T("Imprimir")),
+        On(FileKeys, Key.F4, "Ctrl+F4", T("Cerrar el documento; también Ctrl+W"), () => _ = CloseDocumentAsync(), KeyModifiers.Control),
+        new(FileKeys, "Ctrl+Z Ctrl+Y", T("Deshacer y rehacer")),
+        new(FileKeys, "Ctrl+F", T("Buscar; F3 va al siguiente")),
+        new(FileKeys, "Ctrl+H", T("Buscar y reemplazar")),
+        new(FileKeys, "Ctrl+T", T("Todas las herramientas")),
+        On(FileKeys, Key.Y, T("Ctrl+Mayús+Y"), T("Leer en voz alta"), () => _ = ReadAloudAsync(), KeyModifiers.Control | KeyModifiers.Shift),
+        new(FileKeys, "F4", T("Mostrar u ocultar el panel de miniaturas")),
+        On(FileKeys, Key.F4, T("Mayús+F4"), T("Mostrar u ocultar el panel de herramientas"), TogglePanel, KeyModifiers.Shift),
+        On(FileKeys, Key.F5, "F5", T("Volver a la página desde un panel"), () => _scroll.Focus()),
+        new(FileKeys, "Ctrl+K", T("Preferencias")),
+        new(FileKeys, "F1", T("Esta guía"))
     ];
 
     private static Shortcut One(string group, Key key, string what, Action run) => new(group, key.ToString(), what, key, KeyModifiers.None, run);
-    private static Shortcut Up(string group, Key key, string what, Action run) => new(group, "Mayús+" + key, what, key, KeyModifiers.Shift, run);
+    private static Shortcut Up(string group, Key key, string what, Action run) => new(group, T("Mayús+") + key, what, key, KeyModifiers.Shift, run);
     private static Shortcut On(string group, Key key, string keys, string what, Action run, KeyModifiers held = KeyModifiers.None) => new(group, keys, what, key, held, run);
 
     private static readonly OverlayKind[] Marks = [OverlayKind.Highlight, OverlayKind.Underline, OverlayKind.StrikeOut];
@@ -200,10 +205,10 @@ public partial class MainWindow
         _textFocus = (focus.Page, at);
         ShowTextSelection();
         HideTextBar();
-        SetStatus($"{SelectedText().Length} caracteres seleccionados · Ctrl+C los copia.");
+        SetStatus(T($"{SelectedText().Length} caracteres seleccionados · Ctrl+C los copia."));
     }
 
-    private Task ZoomZoneAsync() => StartZoneAsync(new ZoneMode("Ampliar una zona", "Arrastra sobre lo que quieras ver más grande.", "Ampliar")
+    private Task ZoomZoneAsync() => StartZoneAsync(new ZoneMode(T("Ampliar una zona"), T("Arrastra sobre lo que quieras ver más grande."), T("Ampliar"))
     {
         Immediate = true, OnlyLooks = true,
         Run = zones =>
@@ -213,7 +218,7 @@ public partial class MainWindow
             double zoom = _zoom * Math.Min(_scroll.Viewport.Width / Math.Max(4, box.Width), _scroll.Viewport.Height / Math.Max(4, box.Height)) * 0.95;
             StopZone();
             ApplyZoom(zoom);
-            SetStatus("Alt+← vuelve a la vista de antes.");
+            SetStatus(T("Alt+← vuelve a la vista de antes."));
             Dispatcher.UIThread.Post(() => Dispatcher.UIThread.Post(() =>
             {
                 if (index >= _pages.Count) return;

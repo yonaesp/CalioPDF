@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Plantilla: packaging/store/preparar.sh rellena lo que va entre @@. La identidad la da Partner Center y no está en el repositorio. -->
+<!-- Plantilla: packaging/store/preparar.sh rellena lo que va entre @@. La identidad la da Partner Center y no está en el repositorio.
+     Los textos (ms-resource:) están en textos/<idioma>/Resources.resw, y son los del instalador. -->
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
          xmlns:uap2="http://schemas.microsoft.com/appx/manifest/uap/windows10/2"
@@ -11,34 +12,40 @@
   <Properties>
     <DisplayName>@@DISPLAY_NAME@@</DisplayName>
     <PublisherDisplayName>@@PUBLISHER_NAME@@</PublisherDisplayName>
-    <Description>Editor de PDF</Description>
+    <Description>ms-resource:Editor</Description>
     <Logo>iconos\Tienda.png</Logo>
   </Properties>
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
   <Resources>
+    <!-- El primero es el que sale si Windows no está en ninguno: inglés, como en la app. -->
+    <Resource Language="en" />
     <Resource Language="es" />
+    <Resource Language="fr" />
+    <Resource Language="de" />
+    <Resource Language="it" />
+    <Resource Language="pt" />
   </Resources>
   <Applications>
     <Application Id="App" Executable="app\@@EXE@@" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="@@DISPLAY_NAME@@" Description="Editor de PDF" BackgroundColor="transparent"
+      <uap:VisualElements DisplayName="@@DISPLAY_NAME@@" Description="ms-resource:Editor" BackgroundColor="transparent"
                           Square150x150Logo="iconos\Icono150.png" Square44x44Logo="iconos\Icono44.png" />
       <Extensions>
         <!-- «Abrir con» para los PDF, y los mismos menús que pone el instalador. Con varios elegidos, Windows lanza el programa una vez por cada uno. -->
         <uap3:Extension Category="windows.fileTypeAssociation">
           <uap3:FileTypeAssociation Name="pdf" MultiSelectModel="Document" Parameters="&quot;%1&quot;">
-            <uap:DisplayName>Documento PDF</uap:DisplayName>
+            <uap:DisplayName>ms-resource:Documento</uap:DisplayName>
             <uap:Logo>iconos\Icono44.png</uap:Logo>
             <uap:SupportedFileTypes>
               <uap:FileType ContentType="application/pdf">.pdf</uap:FileType>
             </uap:SupportedFileTypes>
             <uap2:SupportedVerbs>
-              <uap3:Verb Id="juntar" Parameters="--juntar &quot;%1&quot;">Combinar los elegidos</uap3:Verb>
-              <uap3:Verb Id="comprimir" Parameters="--con comprimir &quot;%1&quot;">Comprimir…</uap3:Verb>
-              <uap3:Verb Id="word" Parameters="--con a-word &quot;%1&quot;">Convertir a Word…</uap3:Verb>
-              <uap3:Verb Id="proteger" Parameters="--con proteger &quot;%1&quot;">Proteger con contraseña…</uap3:Verb>
-              <uap3:Verb Id="firmar" Parameters="--firmar &quot;%1&quot;">Firmar con certificado…</uap3:Verb>
+              <uap3:Verb Id="juntar" Parameters="--juntar &quot;%1&quot;">ms-resource:Juntar</uap3:Verb>
+              <uap3:Verb Id="comprimir" Parameters="--con comprimir &quot;%1&quot;">ms-resource:Comprimir</uap3:Verb>
+              <uap3:Verb Id="word" Parameters="--con a-word &quot;%1&quot;">ms-resource:Word</uap3:Verb>
+              <uap3:Verb Id="proteger" Parameters="--con proteger &quot;%1&quot;">ms-resource:Proteger</uap3:Verb>
+              <uap3:Verb Id="firmar" Parameters="--firmar &quot;%1&quot;">ms-resource:Firmar</uap3:Verb>
             </uap2:SupportedVerbs>
           </uap3:FileTypeAssociation>
         </uap3:Extension>

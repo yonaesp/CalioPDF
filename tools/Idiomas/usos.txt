@@ -1,0 +1,164 @@
+# Qué textos del código se traducen. Cada regla mira «Fichero.cs | uso» y vale la primera que casa.
+#   q  vale con T(...) y sin él: a las tablas va lo que lo lleve
+#   +  se ve: tiene que ir en T(...)      k  es una clave que se traduce al enseñarla: va a las tablas, sin T(...)      -  no se ve
+# Lo que ninguna regla decide y parece castellano, «Idiomas mirar» lo da por fallo.
+# La prueba de la guía busca los nombres como se ven.
+q ^MainWindow\.Autotest\.Objects\.cs \| (new HashSet\(collection\)|HashSet\.Add)
+- ^MainWindow\.Autotest
+# Linux: los programas que se usan y lo que contestan no se traducen; lo que lee la persona, sí.
++ ^LinuxServices\.cs \| new (NotSupportedException|ScanException)
+- ^LinuxServices\.cs \| (new InvalidOperationException|SheetFile\.|var (Sizes|wanted))
+- ^Report\.cs \| return LinuxName
+q ^Brand\.cs \| return System
+q ^MainWindow\.Reading\.cs \| == _status\.Text
+# Lo que escriben las pruebas con guion.
+- ^MainWindow\.\w+\.cs \| Action\.Invoke
+# Órdenes de macOS, HTML y expresiones regulares.
+- ^MainWindow\.Mac\.cs \| MainWindow\.Tell
+- ^WebWriter\.cs \| String\.Join\(separator\)
+- ^ProtectTools\.cs \| lambda$
+# Lo que se ve aunque su camino parezca interno.
+- ^TextReplacer\.cs \| CultureInfo
+- \| new GridCell\(color\)
+k ^Texts\.cs \| var MarkNames
++ ^Texts\.cs \| return DayHint
+- ^Texts\.cs \| (== |String\.EndsWith)
+- ^Texts\.cs \| (prop Languages|new FileNotFoundException)
+q ^Texts\.cs \| DateTime\.ToString\(format\)$
++ ^DocumentTool\.cs \| == word
+- ^DocumentTool\.cs \| return Known
++ ^App\.cs \| = Resources\["StringText
+q ^Keyboard\.cs \| String\.Replace
+k ^Keyboard\.cs \| SimpleMemberAccessExpression\[\]\[\]$
++ ^OutlookMail\.cs \| Mail\.
++ ^MainWindow\.Second\.cs \| MainWindow\.Item\(header\)
++ ^MainWindow\.Pages\.cs \| MainWindow\.PickSaveAsync\(name\)
+- ^MainWindow\.cs \| is ShowAboutAsync
++ ^Pdfium\.cs \| SKCanvas\.DrawText
++ ^Report\.cs \| Uri\.EscapeDataString
++ ^(MacServices|Cocoa)\.cs \| new NotSupportedException
++ ^Batch\.cs \| Batch\.Tell
++ ^CreateTools\.cs \| String\.Join
++ ^FormTools\.cs \| var name
++ ^MainWindow\.Comments\.cs \| var name\+
++ ^MainWindow\.Images\.cs \| var name$
++ ^MainWindow\.Signing\.cs \| var text\?
++ \| (= SuggestedFileName|DocumentSession\.Rescued)
++ ^WebWriter\.cs \| WebWriter\.Page\(title\)
++ ^MainWindow\.Shortcuts\.cs \| MainWindow\.On\(keys\)
+- \| (attribute|case$)
+- \| (PdfAccess|PdfAConverter|ToolInput|XContainer|XElement|XNode|CommentExchange\.Attribute|Automation|Cocoa|Color|Paleta|new PdfContentInstruction|EmbeddedFonts|SlideWriter|OfficeReaders|MailBody|DateTime|DateTimeOffset|GroupCollection|new XAttribute|ColorProfiles|Programs|Package|IDictionary|Dictionary|IReadOnlyDictionary|Environment|Path|File|Directory|Regex|new Regex|Encoding|Type|Assembly|SKCanvas|new FontRequest|new FontFamily|FontFamily|new Uri|Uri|new Mutex|RegistryKey|ContentType|ZipArchive|new Guid|new ProcessStartInfo|ToolCatalog\.Find|new BatchStep|new ColumnDefinitions|OverlayService|ImageSwap|DocumentRepair|CollectionExtensions|Double|Int32|Tiff|SystemFontIndex|FormService\.Ascii|PageMarks|InfoTools\.Old|AccessTools\.Raw|Assembly|KeyGesture)\b
+- \| String\.(Contains|StartsWith|EndsWith|Equals|IndexOf|LastIndexOf|Split|CompareOrdinal|Trim)
+- \| String\.Replace\(oldValue\)
+- \| (= (When|Extensions|Color|Fill|Patterns|Back|Icon|Family|Type|GroupName|Lines|Mono|Path|Data|filter|Resources\[|\["(timesnewroman|times|timesroman|helvetica|helveticaneue|arial|arialnarrow|arialblack|couriernew|courier|segoeui|trebuchet|bookantiqua|bookmanoldstyle|centurygothic|comicsans|dejavusans|dejavuserif|dejavusansmono|opensans|sourcesanspro|palatinolinotype)"\]))
+- \| = \[.*\]\?
+- \| new (ToolField\((Key|Default|Kind)|DocumentTool\((Id|Icon)|Language\((Code|Hash|Url)|ToolEntry\(Icon|ScanDevice|ColumnDefinitions|Node)
+- \| (== (?!answer|okText|await|tag$|tool\.Group)|is (?!Label$|Say$|ShowAboutAsync$))
+- \| StringBuilder\.Replace|\| new StringBuilder
+# Las opciones de un campo: la primera parte es el valor que se guarda; la segunda, lo que se lee.
+- ^WebWriter\.cs \| lambda
+- \| (MarkTools\.Done\(kind\)|TemplateTools\.(Section|Day)\(key\)|ConvertTools\.One\(name\))
++ \| = Choices.*\(1\)
+- \| = Choices
+- \| = \["
+
+# Ventana
++ ^App\.cs \| = Resources\["StringText
+- ^(App|Icons|Cocoa|MacServices|Speaker|WheelPan|PdfFontFamilies|Program|AppJson|PrintQueue)\.cs
+- ^MainWindow\.cs \| new KeyGesture
+- \| MainWindow\.(Item|IconItem|On|CheckItem|MenuGroup|Plain|WideButton)\((gesture|key|icon|keys)\)
+- \| new Shortcut\((Gesture|Icon)
++ \| (MainWindow|Dialogs|FormatControls|ToolForm|GuideWindow|FontPicker|OrganizeView|SecondView|Keyboard|SignatureControls|PagesPanel|Pictures|Printing|Preferences)\.\w+\((text|title|message|buttons|done|tip|label|name|group|description|words|header|what|yes|no|okText|hint|about|one|many|more|options|items|actions|suggestedName|help|Text|which)\)
++ \| new (Shortcut|ToolEntry|ZoneMode|FilePickerFileType|NativeMenuItem|ScanException|ToolError|NotSupportedException|InvalidDataException|FormatException|PlatformNotSupportedException|InvalidOperationException|IOException|ArgumentException|UnauthorizedAccessException|ProtectedPdfException|CryptographicException|PdfTimestampException|ToolResult|BatchOutcome|GridCell|Words|Run|FormattedText|Language)\(
++ \| new (ToolField\((Label)|DocumentTool\((Group|Name|Description))
++ \| = (Words|Accept|Hint|Title|Content|PlaceholderText|Text|Header|Section|Report|Columns|Alt|ItemsSource|message|note|left|problem|_groupStatus|NotCleanBecause|tag|name|count|said)\b
++ \| (ToolTip\.SetTip|ToolResult\.Of|AccessTools\.(Rate|Plural)|AnalyzeTools\.Rate|CompareTools\.(Head|Count|Title|Small)|PageTools\.(Count|Reorder)|ConvertTools\.(Many|One)|FormTools\.Many|MarkTools\.Done|TemplateTools\.(Section|Day)|BusinessDocument\.(Head|Sum|Who|Fact)|Importer\.Written|DocumentSession\.Unsaved|Action\.Invoke|Reason\.With|ItemCollection\.Add|Console\.WriteLine)
++ \| == (answer|okText|await|tag$|tool\.Group)
+
+# Núcleo: dónde va a parar cada texto que no llega a la vista por uno de los caminos de arriba.
++ ^Tagger\.cs \| return Target
+- ^(Tagger|ColorProfiles|FontEmbedder|FontUsage|PdfAConverter|SfntFile|Flow|PageLayout|SheetWriter|SlideWriter|WordWriter|PictureWriter|GrayConverter|ImageRecoder|DocumentRepair|EmbeddedFonts|FontCatalog|FontNames|SystemFontIndex|OcrService|OcrEngine|OverlayService|OverlayService\.\w+|ObjectWalk|ImageSwap|Brand|Store|HiddenData|PageMarks|PhonePhoto|PageReader|OutlookMail|Pdfium|CommentExchange|PageSurgeon|PageSurgeon\.\w+|ForeignFile|Quarantine|FormDetector|SfntInfo)\.cs
+k ^AnalyzeTools\.cs \| (Stack\.Push|return Kind)
++ ^(AnalyzeTools|AccessTools|ArchiveTools|SigningService|WebWriter|OfficeReaders|ConvertTools|ProtectTools|OcrTools)\.cs \| (List\.Add\(item\)|lambda|ObjectCreationExpression|SimpleMemberAccessExpression\[\]\[\]\([12]\)|String\.Join\(separator\))
++ ^(Automation)\.cs \| new COMException
+- \| new COMException
+- ^WebWriter\.cs \| (const Css|StringBuilder)
+- ^Mail\.cs \| StringBuilder
++ ^Mail\.cs \| = Name=
++ ^Blocks\.cs \| prop Alt
+- ^Blocks\.cs \| prop
++ ^BusinessDocument\.cs \| return Title
++ ^Codes\.cs \| var Kinds.*\(1\)
+- ^Composer\.cs \| var Spare
++ ^Importer\.cs \| (return (ToPdf|Epub)|var Rough)
++ ^OfficeReaders\.cs \| return Value
++ ^Programs\.cs \| return TrustMessage
+- ^Programs\.cs
++ ^AutoSave\.cs \| prop Marks
++ ^DocumentSession\.cs \| return (DisplayName|KeepsSignature)
++ ^PageInfo\.cs \| var (Papers|name|side)
+- ^PageInfo\.cs
++ ^Reason\.cs \| (return|var Known.*\(1\))
+- ^Reason\.cs
++ ^TextEditService\.cs \| (return (Summary|Refusal)|var note)
++ ^FontResolver\.cs \| return Label
+- ^FontResolver\.cs
++ ^FormService\.cs \| var (root|texts)
++ ^OverlaySpec\.cs \| return Label
+- ^OverlaySpec\.cs
++ ^Report\.cs \| return (Ask|LastFailure|Details)
++ ^Report\.cs \| Uri\.EscapeDataString
+- ^Report\.cs \| var system
++ ^SigningService\.cs \| (return (Label|After|Summary|SealText)|var All.*\(1\))
++ ^ValidationData\.cs \| return Embed
++ ^AccessTools\.cs \| var Languages.*\(1\)
++ ^AnalyzeTools\.cs \| (return On|var advice)
++ ^CompareTools\.cs \| (var (unseen|scanned|author|text)|return Says)
++ ^ConvertTools\.cs \| (return Scanned|var sheets)
++ \| return (Group|Optimize)$
++ ^(CreateTools|PageTools)\.cs \| var Papers.*\(1\)
++ ^CreateTools\.cs \| CreateTools\.Paper\(first\)\(1\)
+- ^DocumentTool\.cs \| default
++ ^DocumentTool\.cs \| prop Accept
+- ^InfoTools\.cs \| (var InfoKeys|InfoTools\.Value)
++ ^InfoTools\.cs \| PdfIncrementalAnnotationEditor
+- ^MarkTools\.cs \| (var Fonts|MarkTools\.Numbers|var format)
++ ^MarkTools\.cs \| var Places.*\(1\)
++ ^OcrTools\.cs \| var message
++ ^PageTools\.cs \| return Safe
++ ^ProtectTools\.cs \| (var (left|count)|return Named)
+- ^ProtectTools\.cs \| SimpleMember
++ ^TemplateTools\.cs \| TemplateTools\.BusinessFields\(kinds\).*\(1\)
+- ^TemplateTools\.cs \| TemplateTools\.(Table|Get|BusinessFields)
++ ^TextReplacer\.cs
+
+# Ventana: lo mismo.
++ ^CommandLine\.cs \| return Help
+- ^Keyboard\.cs
+- ^SingleInstance\.cs
+- \| const fallback
++ ^FontPicker\.cs \| (var Kinds.*\(0\)|return TagOf)
+- ^GuideWindow\.cs \| var icon
++ ^GuideWindow\.cs \| var (titles|next)
++ ^Unattended|^MainWindow\.Unattended\.cs \| return (Usual|Daily)
++ ^MainWindow\.\w+\.cs \| (return (StateName|KindName|PageRange|MarkedText|LinkText|RunToolAsync|There|LockedMessage|ToolKeys|MoveKeys|PickKeys|TextKeys|PageKeys|FileKeys)|var (answer|papers|more|done|where|odd|waiting|order|which))
++ ^MainWindow\.Devices\.cs \| (lambda|new ToolInput)
++ \| MainWindow\.ToolGrid\(tools\)\(1\)
++ ^MainWindow\.Forms\.cs \| lambda\(2\)
+- ^MainWindow\.Forms\.cs \| lambda
++ \| MainWindow\.PickSaveAsync\(types\).*\(0\)
+- \| MainWindow\.PickSaveAsync\(types\)
+- ^MainWindow\.Objects\.cs \| ForEachStatement
++ ^MainWindow\.Objects\.cs \| ForEachVariableStatement.*\(2\)
++ ^MainWindow\.(Pages|Shell)\.cs \| (SimpleMemberAccessExpression|ObjectCreationExpression|List\.Add|lambda|String\.Replace\(newValue\)|ForEachVariableStatement.*\(1\))
+- ^MainWindow\.(Pages|Shell)\.cs \| ForEachVariableStatement
++ \| Dialogs\.AskTextAsync
++ ^MainWindow\.Signing\.cs \| ForEachStatement
+- ^MainWindow\.cs \| String\.Replace
++ ^MainWindow\.cs \| (SpreadElement|is ShowAboutAsync)
+- ^Pictures\.cs \| (var known|return HandwritingFonts)
+- ^ToolForm\.cs \| ToolForm\.Set
++ ^ToolsView\.cs \| lambda
++ ^Scanner\.cs \| (= Name|return Explain)
++ ^VirtualPrinter\.cs \| return ChangeAsync
+- ^VirtualPrinter\.cs \| return (InstallScript|RemoveScript)

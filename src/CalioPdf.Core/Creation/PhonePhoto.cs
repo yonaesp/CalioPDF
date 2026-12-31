@@ -32,21 +32,24 @@ public static unsafe class PhonePhoto
     /// <summary>La foto, ya derecha, en RGBA.</summary>
     public static SKBitmap Read(byte[] data)
     {
-        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS()) throw new NotSupportedException(T("las fotos HEIC solo se abren en Windows y en Mac."));
+        string? own = Brand.Linux ? new[] { "/usr/bin/heif-dec", "/usr/bin/heif-convert" }.FirstOrDefault(File.Exists) ?? throw new NotSupportedException(T("para las fotos HEIC falta el programa que las lee. Instala «libheif-examples» (en Fedora, «libheif-tools»).")) : null;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS() && own is null) throw new NotSupportedException(T("las fotos HEIC solo se abren en Windows y en Mac."));
         string folder = Brand.NewTempFolder(), file = Path.Combine(folder, "foto.heic");
         try
         {
             File.WriteAllBytes(file, data);
             if (OperatingSystem.IsWindows()) return FromWindows(file);
-            return FromMac(file, Path.Combine(folder, "foto.png"));
+            string made = Path.Combine(folder, "foto.png");
+            return own is not null ? With(own, [file, made], made) : With("/usr/bin/sips", ["-s", "format", "png", file, "--out", made], made);
         }
         finally { try { Directory.Delete(folder, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     }
 
-    private static SKBitmap FromMac(string file, string made)
+    /// <summary>Con el programa del sistema que la pasa a PNG.</summary>
+    private static SKBitmap With(string program, string[] args, string made)
     {
-        var info = new ProcessStartInfo("/usr/bin/sips") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string a in new[] { "-s", "format", "png", file, "--out", made }) info.ArgumentList.Add(a);
+        var info = new ProcessStartInfo(program) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string a in args) info.ArgumentList.Add(a);
         try
         {
             using Process run = Process.Start(info)!;
@@ -56,7 +59,7 @@ public static unsafe class PhonePhoto
             run.BeginErrorReadLine();
             if (!run.WaitForExit(60_000)) { run.Kill(); throw new NotSupportedException(T("la foto ha tardado demasiado en abrirse.")); }
         }
-        catch (Win32Exception) { throw new NotSupportedException(T("el Mac no ha podido abrir la foto.")); }
+        catch (Win32Exception) { throw new NotSupportedException(T($"{Brand.System} no ha podido abrir la foto.")); }
         // «sips» acaba bien también cuando no sabe leerla: lo que cuenta es que haya salido algo.
         return File.Exists(made) && SKBitmap.Decode(made) is { } photo ? photo : throw new NotSupportedException(T("la foto está dañada."));
     }

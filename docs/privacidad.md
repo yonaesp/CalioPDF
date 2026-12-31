@@ -10,7 +10,7 @@ Se abren, se cambian y se guardan en tu ordenador. No se envían a ningún servi
 
 ## Lo que se guarda en tu ordenador
 
-En la carpeta `%LOCALAPPDATA%\CalioPDF` (en un Mac, `~/Library/Application Support/CalioPDF`), solo para que el programa funcione:
+En la carpeta `%LOCALAPPDATA%\CalioPDF` (en un Mac, `~/Library/Application Support/CalioPDF`; en Linux, `~/.local/share/CalioPDF`), solo para que el programa funcione:
 
 - tus ajustes, los últimos valores de cada herramienta (por ejemplo, tu nombre y tu dirección si haces un presupuesto) y la lista de documentos recientes;
 - las firmas manuscritas que guardes y las fuentes e idiomas que añadas;
@@ -44,7 +44,7 @@ Una vez al día, para mirar si hay una versión nueva, y cuando pides algo que l
 
 ## Sugerencias y fallos
 
-Nada se manda solo. «Ayuda › Sugerencias y fallos…» te enseña un informe y abre tu programa de correo, o GitHub, con él ya escrito: lo completas y lo envías tú, o no. Lleva la versión del programa, la de Windows o macOS y, si algo ha fallado esa semana, la fecha, el tipo de error y las funciones del programa por las que pasó. No lleva tus documentos, sus nombres ni sus carpetas.
+Nada se manda solo. «Ayuda › Sugerencias y fallos…» te enseña un informe y abre tu programa de correo, o GitHub, con él ya escrito: lo completas y lo envías tú, o no. Lleva la versión del programa, la de tu sistema y, si algo ha fallado esa semana, la fecha, el tipo de error y las funciones del programa por las que pasó. No lleva tus documentos, sus nombres ni sus carpetas.
 
 Si escribes a soporte@caliopdf.com, Cloudflare reenvía el correo al buzón de quien hace el programa, en Gmail. Tu dirección y lo que cuentes se usan solo para contestarte y arreglar el fallo; puedes pedir que se borren. Lo que escribas en GitHub es público.
 

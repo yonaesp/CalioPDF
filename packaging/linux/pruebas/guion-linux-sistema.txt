@@ -1,0 +1,13 @@
+# Lo que hacen los programas de Linux: imprimir, escanear, la voz y las fotos HEIC
+open /workspace/bench-out/programa-otono.pdf
+wait 900
+linux rules
+linux trust
+linux print
+linux print gris real
+linux print 60,120,200,80
+linux voice
+linux scan /workspace/bench-out/escaneado
+linux heic /workspace/bench-out/foto.heic
+screenshot /workspace/bench-out/app/linux-sistema.png
+quit

@@ -22,6 +22,10 @@ x-comun: &comun
     - /tmp:rw,exec,size=1g
   environment:
     HOME: /home/dev
+    # Las pruebas, en castellano aunque el contenedor esté en inglés; otro idioma, CALIOPDF_IDIOMA=de.
+    CALIOPDF_IDIOMA: "${CALIOPDF_IDIOMA:-es}"
+    # Y como si fuera Windows: aquí se prueba la app entera menos lo propio de cada sistema. Lo de Linux, CALIOPDF_SISTEMA=linux.
+    CALIOPDF_SISTEMA: "${CALIOPDF_SISTEMA:-windows}"
   volumes:
     - ../:/workspace
     - ${CALIO_CACHE:-../cache}/nuget:/nuget

@@ -16,7 +16,7 @@ public static class OfficeReaders
     private static XDocument? Xml(ZipArchive zip, string path)
     {
         if (zip.GetEntry(path) is not { } entry) return null;
-        if (entry.Length > 80_000_000) throw new NotSupportedException("el documento es demasiado grande.");
+        if (entry.Length > 80_000_000) throw new NotSupportedException(T("el documento es demasiado grande."));
         using Stream s = entry.Open();
         using var reader = XmlReader.Create(s, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
         return XDocument.Load(reader);
@@ -30,7 +30,7 @@ public static class OfficeReaders
     public static (List<Block> Blocks, Sheet Sheet) Word(byte[] data, Sheet sheet)
     {
         using var zip = new ZipArchive(new MemoryStream(data), ZipArchiveMode.Read);
-        XElement body = Xml(zip, "word/document.xml")?.Root?.Element(W + "body") ?? throw new NotSupportedException("no es un documento de Word (.docx).");
+        XElement body = Xml(zip, "word/document.xml")?.Root?.Element(W + "body") ?? throw new NotSupportedException(T("no es un documento de Word (.docx)."));
         Dictionary<string, string> links = Links(zip, "word/_rels/document.xml.rels");
         var styles = (Xml(zip, "word/styles.xml")?.Root?.Elements(W + "style") ?? []).GroupBy(s => Val(s, "styleId") ?? "").ToDictionary(g => g.Key, g => g.First());
         XElement? numbering = Xml(zip, "word/numbering.xml")?.Root;
@@ -163,7 +163,7 @@ public static class OfficeReaders
                 XElement? extent = drawing.Descendants(Wp + "extent").FirstOrDefault();
                 double w = double.TryParse((string?)extent?.Attribute("cx"), out double cx) ? cx / 12700 : image.Width * 0.75, h = double.TryParse((string?)extent?.Attribute("cy"), out double cy) ? cy / 12700 : image.Height * 0.75;
                 if (w <= 1 || h <= 1) return null;
-                return new Picture(image.Image, w, h) { After = 6, Alt = (string?)drawing.Descendants(Wp + "docPr").FirstOrDefault()?.Attribute("descr") is { Length: > 0 } alt ? alt : "Imagen" };
+                return new Picture(image.Image, w, h) { After = 6, Alt = (string?)drawing.Descendants(Wp + "docPr").FirstOrDefault()?.Attribute("descr") is { Length: > 0 } alt ? alt : T("Imagen") };
             }
             catch (Exception ex) when (ex is NotSupportedException or InvalidDataException or ArgumentException) { return null; }
         }
@@ -216,14 +216,14 @@ public static class OfficeReaders
     public static List<(string Name, List<string[]> Rows)> Excel(byte[] data)
     {
         using var zip = new ZipArchive(new MemoryStream(data), ZipArchiveMode.Read);
-        XElement book = Xml(zip, "xl/workbook.xml")?.Root ?? throw new NotSupportedException("no es un libro de Excel (.xlsx).");
+        XElement book = Xml(zip, "xl/workbook.xml")?.Root ?? throw new NotSupportedException(T("no es un libro de Excel (.xlsx)."));
         Dictionary<string, string> links = Links(zip, "xl/_rels/workbook.xml.rels");
         string[] shared = [.. (Xml(zip, "xl/sharedStrings.xml")?.Root?.Elements(S + "si") ?? []).Select(si => string.Concat(si.Descendants(S + "t").Where(t => t.Parent?.Name != S + "rPh").Select(t => t.Value)))];
         XElement? styles = Xml(zip, "xl/styles.xml")?.Root;
         var custom = (styles?.Element(S + "numFmts")?.Elements() ?? []).ToDictionary(f => (int?)f.Attribute("numFmtId") ?? 0, f => (string?)f.Attribute("formatCode") ?? "");
         int[] formats = [.. (styles?.Element(S + "cellXfs")?.Elements(S + "xf") ?? []).Select(x => (int?)x.Attribute("numFmtId") ?? 0)];
         DateTime origin = (string?)book.Element(S + "workbookPr")?.Attribute("date1904") is "1" or "true" ? new(1904, 1, 1) : new(1899, 12, 30);
-        CultureInfo es = CultureInfo.GetCultureInfo("es-ES");
+        CultureInfo es = Culture;
         var sheets = new List<(string, List<string[]>)>();
         foreach (XElement sheet in book.Element(S + "sheets")?.Elements(S + "sheet") ?? [])
         {
@@ -245,7 +245,7 @@ public static class OfficeReaders
             }
             if (cells.Count == 0) continue;
             int from = cells.Values.Min(r => r.Keys.First()), to = Math.Min(from + 60, cells.Values.Max(r => r.Keys.Last()));
-            sheets.Add(((string?)sheet.Attribute("name") ?? "Hoja", [.. cells.Values.Select(r => Enumerable.Range(from, to - from + 1).Select(i => r.GetValueOrDefault(i, "")).ToArray())]));
+            sheets.Add(((string?)sheet.Attribute("name") ?? T("Hoja"), [.. cells.Values.Select(r => Enumerable.Range(from, to - from + 1).Select(i => r.GetValueOrDefault(i, "")).ToArray())]));
         }
         return sheets;
 
@@ -256,7 +256,7 @@ public static class OfficeReaders
             {
                 case "s": return int.TryParse(raw, out int n) && n >= 0 && n < shared.Length ? shared[n] : "";
                 case "inlineStr": return string.Concat(c.Descendants(S + "t").Select(t => t.Value));
-                case "b": return raw == "1" ? "Sí" : "No";
+                case "b": return raw == "1" ? T("Sí") : T("No");
                 case "str" or "e": return raw;
             }
             if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return raw;

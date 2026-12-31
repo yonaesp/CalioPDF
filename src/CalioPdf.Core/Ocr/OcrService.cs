@@ -82,7 +82,7 @@ public static class OcrService
         var engines = new ConcurrentBag<OcrEngine>();
         var reads = new ConcurrentBag<Read>();
         int done = 0;
-        progress?.Invoke(wanted.Length == 1 ? "Leyendo la página" : $"Leyendo {wanted.Length} páginas");
+        progress?.Invoke(wanted.Length == 1 ? T("Leyendo la página") : T($"Leyendo {wanted.Length} páginas"));
         try
         {
             // Dos páginas a la vez en un equipo de 4 núcleos: cada una ocupa unos 100 MB y no conviene dejar el equipo sin respiro.
@@ -91,14 +91,14 @@ public static class OcrService
                 if (!engines.TryTake(out OcrEngine? engine)) engine = new OcrEngine(models);
                 try { reads.Add(ReadPage(engine, render, page, settings, scans[page], settings.Straighten && scans[page] && !annotated[page], faces, cancel)); }
                 finally { engines.Add(engine); }
-                progress?.Invoke($"Leídas {Interlocked.Increment(ref done)} de {wanted.Length} páginas");
+                progress?.Invoke(T($"Leídas {Interlocked.Increment(ref done)} de {wanted.Length} páginas"));
             });
         }
         catch (AggregateException ex) when (ex.InnerExceptions.OfType<OperationCanceledException>().Any()) { throw new OperationCanceledException(cancel); }
         catch (AggregateException ex) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerExceptions[0]).Throw(); }
         finally { foreach (OcrEngine engine in engines) engine.Dispose(); }
 
-        progress?.Invoke("Escribiendo el texto");
+        progress?.Invoke(T("Escribiendo el texto"));
         Read[] all = [.. reads.OrderBy(r => r.Page)];
         // Primero, las páginas derechas; después, el texto, que ya está medido sobre ellas.
         foreach (var turn in all.Where(r => r.Turn != 0 && r.Skew == 0).GroupBy(r => r.Turn))

@@ -50,13 +50,13 @@ public sealed class PdfAConverter
 
     private ArchiveOutcome Run(byte[] source, FontResolver fonts, string title, CancellationToken cancel, Action<string>? progress)
     {
-        if (!_document.Trailer.TryGetValue(N("Root"), out PdfObject? top) || top is not PdfIndirectReference rootReference || Resolve(_document, top) is not PdfDictionary root) throw new FormatException("el documento no tiene catálogo.");
+        if (!_document.Trailer.TryGetValue(N("Root"), out PdfObject? top) || top is not PdfIndirectReference rootReference || Resolve(_document, top) is not PdfDictionary root) throw new FormatException(T("el documento no tiene catálogo."));
         IReadOnlyList<PageNode> pages = Pages(_document);
         var usage = new FontUsage(_document, cancel);
         for (int p = 0; p < pages.Count; p++)
         {
             cancel.ThrowIfCancellationRequested();
-            progress?.Invoke($"Mirando las fuentes: página {p + 1} de {pages.Count}");
+            progress?.Invoke(T($"Mirando las fuentes: página {p + 1} de {pages.Count}"));
             usage.ReadPage(p, pages[p].Dictionary, pages[p].Resources);
         }
 
@@ -77,11 +77,11 @@ public sealed class PdfAConverter
             foreach (int p in pictures)
             {
                 cancel.ThrowIfCancellationRequested();
-                progress?.Invoke($"Pasando a imagen la página {p + 1}");
+                progress?.Invoke(T($"Pasando a imagen la página {p + 1}"));
                 _given[pages[p].Reference.ObjectNumber] = Picture(render, pages[p], p);
             }
 
-        progress?.Invoke("Escribiendo el PDF/A");
+        progress?.Invoke(T("Escribiendo el PDF/A"));
         if (UsesCmyk(pages)) _cmyk = new PdfArray([N("ICCBased"), _update.AddObject(Deflate(ColorProfiles.Cmyk(), ("N", new PdfInteger(4)), ("Alternate", N("DeviceCMYK"))))]);
         var info = Get(_document, _document.Trailer, "Info") as PdfDictionary;
         var files = _attachments ? Attachments(root) : [];

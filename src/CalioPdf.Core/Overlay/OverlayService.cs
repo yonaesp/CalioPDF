@@ -257,7 +257,7 @@ public sealed partial class OverlayService(FontResolver fonts)
                 var annotation = (PdfDictionary)Resolve(document, document.Resolve(item.ObjectNumber));
                 if (Get(document, annotation, "AP") is not PdfDictionary ap || !ap.TryGetValue(N("N"), out PdfObject? normal)
                     || normal is not PdfIndirectReference reference || Resolve(document, reference) is not PdfStream form)
-                    throw new NotSupportedException("este objeto no trae su dibujo y no se puede fijar.");
+                    throw new NotSupportedException(T("este objeto no trae su dibujo y no se puede fijar."));
                 double[] b = NumberArray(document, Get(document, form.Dictionary, "BBox")) is { Length: 4 } drawn ? drawn : [0, 0, item.Bounds.Width, item.Bounds.Height];
                 double[] m = NumberArray(document, Get(document, form.Dictionary, "Matrix")) is { Length: 6 } own ? own : [1, 0, 0, 1, 0, 0];
                 var matrix = new Affine(m[0], m[1], m[2], m[3], m[4], m[5]);
@@ -452,7 +452,7 @@ public sealed partial class OverlayService(FontResolver fonts)
         string text = spec.Text.Replace("\n", " ") + " ";
         return (fonts.Find(spec.Family, spec.Bold, spec.Italic, text)
             ?? fonts.Resolve(new FontRequest(spec.Family, spec.Bold, spec.Italic, text), null)
-            ?? throw new NotSupportedException("no hay ninguna fuente que pueda escribir este texto.")).Font;
+            ?? throw new NotSupportedException(T("no hay ninguna fuente que pueda escribir este texto."))).Font;
     }
 
     /// <summary>Lo que ocupa un texto: el alto para un ancho dado o, sin ancho, el justo para no partir líneas.</summary>

@@ -46,7 +46,7 @@ public sealed unsafe class OcrEngine : IDisposable
             _models = languages.ToDictionary(l => l.Code, l => l.Model);
             _api = TessBaseAPICreate();
             fixed (byte* codes = Encoding.ASCII.GetBytes(string.Join('+', languages.Select(l => l.Code)) + "\0"))
-                if (CalioOcrInit(_api, codes, &Read) != 0) { Dispose(); throw new NotSupportedException("no se han podido cargar los idiomas del reconocimiento de texto."); }
+                if (CalioOcrInit(_api, codes, &Read) != 0) { Dispose(); throw new NotSupportedException(T("no se han podido cargar los idiomas del reconocimiento de texto.")); }
         }
         // Las palabras se quedan como están en la página: sin separar lo invertido (letra blanca) ni juntar por diccionario.
         TessBaseAPISetVariable(_api, "debug_file", OperatingSystem.IsWindows() ? "NUL" : "/dev/null");

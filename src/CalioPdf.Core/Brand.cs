@@ -5,23 +5,34 @@ namespace CalioPdf.Core;
 /// de los PDF ya hechos dejan de poder editarse.</summary>
 public static class Brand
 {
-    public const string Name = "Calio PDF";
+    /// <remarks>No es const a propósito: el compilador juntaría T($"Acerca de {Brand.Name}") en un solo texto, que no está en las tablas.</remarks>
+    public static string Name => "Calio PDF";
     /// <summary>El nombre sin espacio: ejecutable, carpetas y registro.</summary>
     public const string Id = "CalioPDF";
     public const string Site = "https://caliopdf.com";
     public const string Source = "https://github.com/yonaesp/CalioPDF";
     /// <summary>Adonde llegan las sugerencias y los informes de fallo. Es un reenvío: no hay buzón.</summary>
-    public const string Mail = "soporte@caliopdf.com";
+    public static string Mail => "soporte@caliopdf.com";
     /// <summary>Su ficha en la Microsoft Store: apps.microsoft.com/detail/…</summary>
     public const string StoreId = "9PCQ2HDPR5WT";
 
     /// <summary>Cómo se llama al sistema en un aviso: «Windows no ha podido abrir el enlace».</summary>
-    public static string System => OperatingSystem.IsMacOS() ? "El Mac" : "Windows";
+    public static string System => OperatingSystem.IsMacOS() ? T("El Mac") : Linux ? T("El sistema") : "Windows";
+
+    /// <summary>En un Linux de verdad. Las pruebas de siempre corren en Linux haciendo de Windows, con CALIOPDF_SISTEMA=windows.</summary>
+    public static bool Linux { get; } = OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("CALIOPDF_SISTEMA") != "windows";
 
     /// <summary>Donde se guardan los ajustes, las firmas y los idiomas descargados. No sale del equipo.</summary>
     public static string DataFolder => Store.Folder is { } own ? Path.Combine(own, "LocalState") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Id);
     /// <summary>Ficheros de paso, que Windows puede borrar.</summary>
-    public static string TempFolder => Store.Folder is { } own ? Path.Combine(own, "TempState") : Path.Combine(Path.GetTempPath(), Id);
+    public static string TempFolder => Store.Folder is { } own ? Path.Combine(own, "TempState") : Linux ? Path.Combine(Cache, Id) : Path.Combine(Path.GetTempPath(), Id);
+
+    // En Linux, /tmp es de todos los usuarios del equipo: otro podría leer los documentos o adelantarse a crear la carpeta.
+    private static string Cache => Environment.GetEnvironmentVariable("XDG_CACHE_HOME") is { Length: > 0 } own && Path.IsPathRooted(own) ? own : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache");
     /// <summary>Una carpeta vacía dentro de la de paso.</summary>
-    public static string NewTempFolder() => Directory.CreateDirectory(Path.Combine(TempFolder, Guid.NewGuid().ToString("N")[..8])).FullName;
+    public static string NewTempFolder()
+    {
+        string folder = Path.Combine(TempFolder, Guid.NewGuid().ToString("N")[..8]);
+        return (OperatingSystem.IsWindows() ? Directory.CreateDirectory(folder) : Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute)).FullName;
+    }
 }

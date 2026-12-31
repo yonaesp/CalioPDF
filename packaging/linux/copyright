@@ -1,0 +1,10 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Calio PDF
+Upstream-Contact: soporte@caliopdf.com
+Source: https://github.com/yonaesp/CalioPDF
+
+Files: *
+Copyright: 2026 yonaesp
+License: GPL-3.0-only
+ The full text is in /usr/share/common-licenses/GPL-3.
+Comment: The third-party components and their licenses are in /usr/lib/caliopdf/licencias.

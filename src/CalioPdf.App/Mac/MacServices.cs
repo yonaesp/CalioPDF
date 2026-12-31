@@ -16,7 +16,7 @@ internal static class MacServices
     {
         Cocoa.Need("PDFKit");
         IntPtr document = Cocoa.Send(Cocoa.Send(Cocoa.Class("PDFDocument"), "alloc"), "initWithURL:", Cocoa.FileUrl(path));
-        if (document == IntPtr.Zero) throw new NotSupportedException("el Mac no ha podido leer el documento para imprimirlo.");
+        if (document == IntPtr.Zero) throw new NotSupportedException(T("el Mac no ha podido leer el documento para imprimirlo."));
         if (only is { } index)
         {
             IntPtr page = Cocoa.Send(document, "pageAtIndex:", index), one = Cocoa.New("PDFDocument");
@@ -33,7 +33,7 @@ internal static class MacServices
         }
         // 2: se encoge si no cabe, y no se agranda.
         IntPtr job = Cocoa.Send(document, "printOperationForPrintInfo:scalingMode:autoRotate:", info, 2, true);
-        if (job == IntPtr.Zero) throw new NotSupportedException("el Mac no ha podido preparar la impresión.");
+        if (job == IntPtr.Zero) throw new NotSupportedException(T("el Mac no ha podido preparar la impresión."));
         Cocoa.Send(job, "setJobTitle:", Cocoa.Text(name));
         if (to is not null) { Cocoa.Send(job, "setShowsPrintPanel:", IntPtr.Zero); Cocoa.Send(job, "setShowsProgressPanel:", IntPtr.Zero); }
         return Cocoa.Is(job, "runOperation");
@@ -74,7 +74,7 @@ internal static class MacServices
             string[] lines = run.StandardOutput.ReadToEnd().Split('\n');
             run.WaitForExit();
             // «Mónica              es_ES    # ¡Hola! Me llamo Mónica.»: el nombre puede llevar espacios.
-            foreach (string language in (string[])[" es_ES ", " es_MX ", " es_"])
+            foreach (string language in Texts.Language switch { "es" => (string[])[" es_ES ", " es_MX ", " es_"], "en" => [" en_US ", " en_GB ", " en_"], "pt" => [" pt_BR ", " pt_"], var other => [$" {other}_{other.ToUpperInvariant()} ", $" {other}_"] })
                 if (lines.FirstOrDefault(l => l.Contains(language)) is { } line) return line[..line.IndexOf(language, StringComparison.Ordinal)].Trim();
         }
         catch (System.ComponentModel.Win32Exception) { }

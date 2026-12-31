@@ -13,14 +13,17 @@ using Label = Avalonia.Controls.TextBlock;
 
 namespace CalioPdf.App.Views;
 
-/// <summary>Un capítulo de la guía. Sale de Assets/guia/guia.es.md, que usa también la web (scripts/guia-web.py).</summary>
+/// <summary>Un capítulo de la guía. Sale de Assets/guia/guia.&lt;idioma&gt;.md, que usa también la web (scripts/guia-web.py).</summary>
 public sealed record GuideChapter(string Title, string Icon, string Lead, IReadOnlyList<string> Steps, IReadOnlyList<string> Tips, string? Image, string ImageText, int Page, string Mode)
 {
     public static Stream Asset(string name) => AssetLoader.Open(new Uri($"avares://{Brand.Id}/Assets/guia/{name}"));
 
+    /// <summary>Una captura o el PDF de prácticas en el idioma de ahora: «texto.webp» es la castellana, y «texto.de.webp», la alemana.</summary>
+    public static Stream LocalAsset(string name) => Asset(Texts.Language == "es" ? name : Path.GetFileNameWithoutExtension(name) + "." + Texts.Language + Path.GetExtension(name));
+
     public static IReadOnlyList<GuideChapter> Load()
     {
-        using var reader = new StreamReader(Asset("guia.es.md"));
+        using var reader = new StreamReader(Asset($"guia.{Texts.Language}.md"));
         return Parse(reader.ReadToEnd());
     }
 
@@ -42,6 +45,8 @@ public sealed record GuideChapter(string Title, string Icon, string Lead, IReadO
                 else if (line.StartsWith("> ", StringComparison.Ordinal)) tips.Add(line[2..]);
                 // La de la Store y la de Mac no llevan impresora.
                 else if (line.StartsWith("@impresora ", StringComparison.Ordinal)) { if (CalioPdf.App.Windows.VirtualPrinter.Available) tips.Add(line[11..]); }
+                // Lo que solo usa la web (@slug).
+                else if (line[0] == '@') continue;
                 else if (char.IsAsciiDigit(line[0]) && line.IndexOf(". ", StringComparison.Ordinal) is > 0 and < 3 and int dot) steps.Add(line[(dot + 2)..]);
                 else lead = line;
             }
@@ -75,14 +80,14 @@ public sealed partial class GuideWindow : Window
     public GuideWindow(Window owner, IReadOnlyList<(string, IReadOnlyList<(string, string)>)> keys, Action<GuideChapter> practice)
     {
         (_keys, _practice) = (keys, practice);
-        Title = "Guía de " + Brand.Name;
+        Title = T("Guía de ") + Brand.Name;
         Icon = owner.Icon;
         Width = 980;
         Height = Dialogs.Room(owner, 720, 40);
         (MinWidth, MinHeight) = (380, 320);
         Background = Paleta.Chrome;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        string[] titles = [.. _chapters.Select(c => c.Title), "Atajos de teclado"];
+        string[] titles = [.. _chapters.Select(c => c.Title), T("Atajos de teclado")];
         string[] icons = [.. _chapters.Select(c => Icons.Find(c.Icon)), Icons.Grid];
         for (int i = 0; i < titles.Length; i++)
         {
@@ -126,11 +131,11 @@ public sealed partial class GuideWindow : Window
         else FillChapter(_chapters[at]);
         if (at + 1 < Chapters)
         {
-            string next = at + 1 == KeysChapter ? "Atajos de teclado" : _chapters[at + 1].Title;
+            string next = at + 1 == KeysChapter ? T("Atajos de teclado") : _chapters[at + 1].Title;
             var go = new Button
             {
                 Background = Brushes.Transparent, Foreground = Paleta.AccentInk, Padding = new Thickness(0, 6), Margin = new Thickness(0, 8, 0, 0),
-                Content = new Label { Text = $"Siguiente: {next} →", TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Paleta.AccentInk }
+                Content = new Label { Text = T($"Siguiente: {next} →"), TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Paleta.AccentInk }
             };
             go.Click += (_, _) => Go(at + 1);
             _body.Children.Add(go);
@@ -143,7 +148,7 @@ public sealed partial class GuideWindow : Window
         _body.Children.Add(Rich(chapter.Lead, 14.5));
         if (chapter.Image is { } name)
         {
-            using Stream stream = GuideChapter.Asset(name + ".webp");
+            using Stream stream = GuideChapter.LocalAsset(name + ".webp");
             _image = new Bitmap(stream);
             var picture = new Image { Source = _image, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };
             Avalonia.Automation.AutomationProperties.SetName(picture, chapter.ImageText);
@@ -164,7 +169,7 @@ public sealed partial class GuideWindow : Window
         }
         if (chapter.Page > 0)
         {
-            var practice = new Button { Content = "Probarlo con un PDF de prácticas", Background = Paleta.AccentBrush, Foreground = Brushes.White, Padding = new Thickness(16, 8) };
+            var practice = new Button { Content = T("Probarlo con un PDF de prácticas"), Background = Paleta.AccentBrush, Foreground = Brushes.White, Padding = new Thickness(16, 8) };
             practice.Classes.Add("accent");
             practice.Click += (_, _) => _practice(chapter);
             _body.Children.Add(practice);
@@ -177,8 +182,8 @@ public sealed partial class GuideWindow : Window
 
     private void FillKeys()
     {
-        _body.Children.Add(Big("Atajos de teclado"));
-        _body.Children.Add(Rich("Si vienes de Acrobat, los de siempre hacen lo mismo. Las teclas sueltas se apagan en **Edición › Preferencias**."));
+        _body.Children.Add(Big(T("Atajos de teclado")));
+        _body.Children.Add(Rich(T("Si vienes de Acrobat, los de siempre hacen lo mismo. Las teclas sueltas se apagan en **Edición › Preferencias**.")));
         foreach (var (group, rows) in _keys)
         {
             _body.Children.Add(new Label { Text = group, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain, Margin = new Thickness(0, 10, 0, 0) });

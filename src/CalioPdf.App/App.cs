@@ -32,9 +32,9 @@ public sealed class App : Application
         AddHover("row", Paleta.Hover, null);
         AddHover("accent", Paleta.AccentStrong, null);
         // El menú del botón derecho de los cuadros de texto, que Avalonia trae en inglés.
-        Resources["StringTextFlyoutCutText"] = "Cortar";
-        Resources["StringTextFlyoutCopyText"] = "Copiar";
-        Resources["StringTextFlyoutPasteText"] = "Pegar";
+        Resources["StringTextFlyoutCutText"] = T("Cortar");
+        Resources["StringTextFlyoutCopyText"] = T("Copiar");
+        Resources["StringTextFlyoutPasteText"] = T("Pegar");
         // Botones de la barra: un botón desactivado se atenúa, sin fondo gris.
         Resources["ButtonBackgroundDisabled"] = Brushes.Transparent;
         Resources["ToggleButtonBackgroundDisabled"] = Brushes.Transparent;

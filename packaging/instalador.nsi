@@ -1,6 +1,7 @@
 ; Instalador (NSIS, se compila en Linux con makensis: packaging/empaquetar.sh, que le pasa el nombre y la versión).
 ; Instala por usuario, sin pedir permisos de administrador, en %LOCALAPPDATA%\Programs.
 ; Se añade a «Abrir con» de los PDF sin quitarle el sitio al programa que ya los abre.
+; Los textos, en idiomas.nsh.
 ; Si ya está instalado, lo dice y ofrece actualizar, reinstalar o volver a esta versión (YaInstalada). Las pantallas se miran con scripts/pantallas-instalador.sh.
 Unicode true
 SetCompressor /SOLID lzma
@@ -20,11 +21,6 @@ InstallDirRegKey HKCU "Software\${APPID}" "InstallDir"
 RequestExecutionLevel user
 BrandingText "${APPNAME} ${VERSION}"
 VIProductVersion "${VERSION}.0"
-VIAddVersionKey /LANG=1034 "ProductName" "${APPNAME}"
-VIAddVersionKey /LANG=1034 "FileDescription" "Instalador de ${APPNAME}"
-VIAddVersionKey /LANG=1034 "FileVersion" "${VERSION}"
-VIAddVersionKey /LANG=1034 "ProductVersion" "${VERSION}"
-VIAddVersionKey /LANG=1034 "LegalCopyright" "© 2026 yonaesp. GPL-3.0"
 
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
@@ -43,13 +39,14 @@ Var Final
 !define MUI_ICON "${SRC}/app.ico"
 !define MUI_UNICON "${SRC}/app.ico"
 !define MUI_ABORTWARNING
+!define MUI_CUSTOMFUNCTION_GUIINIT Titulos
 ; El programa va en la subcarpeta app (empaquetar.sh comprueba que esta ruta existe).
 !define MUI_FINISHPAGE_RUN "$INSTDIR\app\${EXE}"
-!define MUI_FINISHPAGE_RUN_TEXT "Abrir ${APPNAME} ahora"
+!define MUI_FINISHPAGE_RUN_TEXT "$(Abrir)"
 !define MUI_FINISHPAGE_TITLE "$Final"
 ; 164 × 314, sin comprimir (BMP3): lo hace scripts/imagen-instalador.sh.
 !define MUI_WELCOMEFINISHPAGE_BITMAP "${LADO}"
-!define MUI_FINISHPAGE_TEXT "Lo tienes en el escritorio y en el menú Inicio."
+!define MUI_FINISHPAGE_TEXT "$(DondeEsta)"
 Page custom YaInstalada
 ; Con /ACTUALIZAR (lo pone la app al actualizarse) no pregunta nada: enseña cómo avanza, se cierra y vuelve a abrir el programa.
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SaltarCarpeta
@@ -63,27 +60,38 @@ Page custom YaInstalada
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "Spanish"
+!include "idiomas.nsh"
+
+Function un.onInit
+  !insertmacro ELEGIR_IDIOMA
+FunctionEnd
 
 Function .onInit
+  !insertmacro ELEGIR_IDIOMA
   StrCpy $Actualiza 0
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/ACTUALIZAR" $1
   IfErrors +2
   StrCpy $Actualiza 1
-  StrCpy $Titulo "Instalando"
-  StrCpy $Detalle "Espera mientras se instala ${APPNAME}."
-  StrCpy $Final "${APPNAME} está instalado"
   StrCpy $Puesta ""
   IfFileExists "$INSTDIR\app\${EXE}" 0 nueva
   ReadRegStr $Puesta HKCU "${UNINST_KEY}" "DisplayVersion"
   StrCmp $Puesta "" 0 +2
   StrCpy $Puesta "0"
-  StrCpy $Titulo "Actualizando"
-  StrCpy $Detalle "Espera mientras se pone la versión ${VERSION}."
-  StrCpy $Final "Ya tienes ${APPNAME} ${VERSION}"
   nueva:
+FunctionEnd
+
+; Aquí y no en .onInit: hasta que acaba, los textos salen en el idioma de Windows aunque se haya elegido otro.
+Function Titulos
+  StrCpy $Titulo "$(Instalando)"
+  StrCpy $Detalle "$(EsperaInstalar)"
+  StrCpy $Final "$(Instalado)"
+  StrCmp $Puesta "" fin
+  StrCpy $Titulo "$(Actualizando)"
+  StrCpy $Detalle "$(EsperaActualizar)"
+  StrCpy $Final "$(YaTienes)"
+  fin:
 FunctionEnd
 
 ; La primera pantalla si ya está instalado: qué hay, qué se pone y qué pasa con lo del usuario. El botón dice lo que hace.
@@ -92,29 +100,29 @@ Function YaInstalada
   Abort
   StrCmp $Puesta "" 0 +2
   Abort
-  StrCpy $2 "Actualizar ${APPNAME}"
-  StrCpy $3 "Tienes la versión $Puesta. Se cambia por la ${VERSION}."
+  StrCpy $2 "$(ActualizarApp)"
+  StrCpy $3 "$(SeCambia)"
   StrCmp $Puesta "0" 0 +2
-  StrCpy $3 "Se cambia la que tienes por la ${VERSION}."
-  StrCpy $4 "Actualizar"
+  StrCpy $3 "$(SeCambiaSinSaber)"
+  StrCpy $4 "$(Actualizar)"
   ${VersionCompare} "${VERSION}" "$Puesta" $1
   StrCmp $1 0 0 distinta
-  StrCpy $2 "Ya tienes ${APPNAME} ${VERSION}"
-  StrCpy $3 "Es esta misma versión. Reinstálala solo si algo no va bien."
-  StrCpy $4 "Reinstalar"
+  StrCpy $2 "$(YaLaTienes)"
+  StrCpy $3 "$(EsLaMisma)"
+  StrCpy $4 "$(Reinstalar)"
   distinta:
   StrCmp $1 2 0 texto
-  StrCpy $2 "Tienes una versión más nueva"
-  StrCpy $3 "Tienes la $Puesta, y esta es la ${VERSION}. Si sigues, vuelves a la anterior."
-  StrCpy $4 "Instalar esta"
+  StrCpy $2 "$(MasNueva)"
+  StrCpy $3 "$(VuelvesAtras)"
+  StrCpy $4 "$(InstalarEsta)"
   texto:
-  StrCpy $5 "Tus ajustes y tus firmas se quedan como están.$\r$\n$\r$\nSi tienes ${APPNAME} abierto, guarda antes lo que estés haciendo y ciérralo."
+  StrCpy $5 "$(TusAjustes)"
   ReadRegStr $0 HKCU "Software\${APPID}" "Edicion"
   StrCmp $0 "" pinta
   StrCmp $0 "${EDICION}" pinta
-  StrCpy $2 "La que tienes no es igual que esta"
-  StrCpy $3 "La tuya lleva cosas que esta no trae. Si sigues, las pierdes."
-  StrCpy $4 "Sustituir"
+  StrCpy $2 "$(NoEsIgual)"
+  StrCpy $3 "$(PierdesCosas)"
+  StrCpy $4 "$(Sustituir)"
   pinta:
   !insertmacro MUI_HEADER_TEXT "$2" "$3"
   nsDialogs::Create 1018
@@ -148,7 +156,7 @@ Function CarpetaPropia
   StrCpy $INSTDIR "$INSTDIR\${APPID}"
   IfFileExists "$INSTDIR\app\*.*" 0 propia
   IfFileExists "$INSTDIR\app\${EXE}" propia 0
-  MessageBox MB_OK|MB_ICONEXCLAMATION "En esa carpeta ya hay otras cosas. Elige otra para ${APPNAME}." /SD IDOK
+  MessageBox MB_OK|MB_ICONEXCLAMATION "$(OtraCarpeta)" /SD IDOK
   SetErrorLevel 2
   Abort
   propia:
@@ -185,9 +193,9 @@ Function EsperarCierre
   Goto otra
   preguntar:
   StrCpy $1 0
-  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${APPNAME} está abierto. Guarda lo que tengas a medias, ciérralo y pulsa «Reintentar»." /SD IDCANCEL IDRETRY otra
+  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(EstaAbierto)" /SD IDCANCEL IDRETRY otra
   SetErrorLevel 2
-  Abort "No se ha cambiado nada: ${APPNAME} seguía abierto."
+  Abort "$(SeguiaAbierto)"
   libre:
 FunctionEnd
 
@@ -212,7 +220,7 @@ Section "Instalar"
   WriteRegStr HKCU "Software\${APPID}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\${APPID}" "Edicion" "${EDICION}"
   ; «Abrir con» para los PDF
-  WriteRegStr HKCU "Software\Classes\${PROGID}" "" "Documento PDF"
+  WriteRegStr HKCU "Software\Classes\${PROGID}" "" "$(DocumentoPdf)"
   WriteRegStr HKCU "Software\Classes\${PROGID}\DefaultIcon" "" "$INSTDIR\app.ico"
   WriteRegStr HKCU "Software\Classes\${PROGID}\shell\open\command" "" '"$INSTDIR\app\${EXE}" "%1"'
   WriteRegStr HKCU "Software\Classes\.pdf\OpenWithProgids" "${PROGID}" ""
@@ -232,13 +240,13 @@ Section "Instalar"
   !macroend
   !define PDFMENU "Software\Classes\SystemFileAssociations\.pdf\shell\${APPID}"
   !insertmacro MENU "${PDFMENU}"
-  !insertmacro ITEM "${PDFMENU}" "1juntar" "Combinar los elegidos" "--juntar"
-  !insertmacro ITEM "${PDFMENU}" "2comprimir" "Comprimir…" "--con comprimir"
-  !insertmacro ITEM "${PDFMENU}" "3word" "Convertir a Word…" "--con a-word"
-  !insertmacro ITEM "${PDFMENU}" "4proteger" "Proteger con contraseña…" "--con proteger"
-  !insertmacro ITEM "${PDFMENU}" "5firmar" "Firmar con certificado…" "--firmar"
+  !insertmacro ITEM "${PDFMENU}" "1juntar" "$(MenuJuntar)" "--juntar"
+  !insertmacro ITEM "${PDFMENU}" "2comprimir" "$(MenuComprimir)" "--con comprimir"
+  !insertmacro ITEM "${PDFMENU}" "3word" "$(MenuWord)" "--con a-word"
+  !insertmacro ITEM "${PDFMENU}" "4proteger" "$(MenuProteger)" "--con proteger"
+  !insertmacro ITEM "${PDFMENU}" "5firmar" "$(MenuFirmar)" "--firmar"
   !macro CONVERT EXT
-    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\${APPID}" "" "Convertir en PDF con ${APPNAME}"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\${APPID}" "" "$(MenuConvertir)"
     WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\${APPID}" "Icon" "$INSTDIR\app.ico"
     WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\${APPID}\command" "" '"$INSTDIR\app\${EXE}" --juntar "%1"'
   !macroend
@@ -272,7 +280,7 @@ Section "Uninstall"
   ; Nuestra impresora solo está si se puso desde la app, y quitarla pide permiso de administrador.
   ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Control\Print\Printers\${APPNAME}" "Name"
   StrCmp $0 "" sinimpresora
-  MessageBox MB_YESNO|MB_ICONQUESTION "También se quita la impresora «${APPNAME}» de Windows. Hace falta permiso de administrador. ¿Quitarla ahora?" /SD IDNO IDNO sinimpresora
+  MessageBox MB_YESNO|MB_ICONQUESTION "$(QuitarImpresora)" /SD IDNO IDNO sinimpresora
   ExecShellWait "runas" "$INSTDIR\app\${EXE}" "--quitar-impresora"
   sinimpresora:
   Delete "$SMPROGRAMS\${APPNAME}.lnk"

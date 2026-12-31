@@ -43,8 +43,8 @@ public sealed partial class MainWindow
             else
             {
                 using var copy = new MemoryStream();
-                using (Stream asset = GuideChapter.Asset("practicas.pdf")) await asset.CopyToAsync(copy);
-                OpenTab(DocumentSession.Unsaved(copy.ToArray(), "Prácticas.pdf", practice: true), keep: true);
+                using (Stream asset = GuideChapter.LocalAsset("practicas.pdf")) await asset.CopyToAsync(copy);
+                OpenTab(DocumentSession.Unsaved(copy.ToArray(), T("Prácticas.pdf"), practice: true), keep: true);
             }
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
         }
@@ -57,7 +57,7 @@ public sealed partial class MainWindow
         if (chapter.Mode == "marcas") await PlaceAsync(OverlayKind.Check);
         else if (chapter.Mode == "tachar") await RedactZonesAsync();
         else if (chapter.Mode == "firmar") await NewSignatureAsync();
-        if (chapter.Mode is not ("marcas" or "tachar" or "firmar")) SetStatus("PDF de prácticas: cambia lo que quieras, es solo para probar.");
+        if (chapter.Mode is not ("marcas" or "tachar" or "firmar")) SetStatus(T("PDF de prácticas: cambia lo que quieras, es solo para probar."));
         Activate();
     }
 }

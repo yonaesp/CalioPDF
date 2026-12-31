@@ -39,9 +39,9 @@ public sealed partial class MainWindow
             KillerPdf.Engine.Documents.PdfContentBounds? part = null;
             if (view is { } seen && only is { } index && _pages.ElementAtOrDefault(index) is { } page) part = page.ToUser(new Rect(seen.X * page.Scale, seen.Y * page.Scale, seen.Width * page.Scale, seen.Height * page.Scale));
             SetStatus("");
-            if (Mac.MacServices.Print(path, session.DisplayName, only, part, to)) SetStatus("Enviado a imprimir.", Paleta.Good);
+            if (Mac.MacServices.Print(path, session.DisplayName, only, part, to)) SetStatus(T("Enviado a imprimir."), Paleta.Good);
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); SetStatus($"No se pudo imprimir: {CalioPdf.Core.Documents.Reason.Of(e)}", Paleta.Bad); }
+        catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); SetStatus(T($"No se pudo imprimir: {CalioPdf.Core.Documents.Reason.Of(e)}"), Paleta.Bad); }
     }
 
     /// <summary>Pasa los menús de la ventana a la barra del Mac. Son los mismos: lo que cambia en uno cambia en el otro.</summary>
@@ -55,12 +55,12 @@ public sealed partial class MainWindow
         if (Application.Current is not { } app) return;
         var menu = new NativeMenu
         {
-            Plain($"Acerca de {Brand.Name}", null, Free(() => _ = ShowAboutAsync())), new NativeMenuItemSeparator(),
-            Plain("Preferencias…", new KeyGesture(Key.OemComma, KeyModifiers.Meta), Free(() => _ = ShowPreferencesAsync())), new NativeMenuItemSeparator(),
-            Plain($"Ocultar {Brand.Name}", new KeyGesture(Key.H, KeyModifiers.Meta), () => Tell("hide:")),
-            Plain("Ocultar los demás", new KeyGesture(Key.H, KeyModifiers.Meta | KeyModifiers.Alt), () => Tell("hideOtherApplications:")),
-            Plain("Mostrar todo", null, () => Tell("unhideAllApplications:")), new NativeMenuItemSeparator(),
-            Plain($"Salir de {Brand.Name}", new KeyGesture(Key.Q, KeyModifiers.Meta), Free(Close))
+            Plain(T($"Acerca de {Brand.Name}"), null, Free(() => _ = ShowAboutAsync())), new NativeMenuItemSeparator(),
+            Plain(T("Preferencias…"), new KeyGesture(Key.OemComma, KeyModifiers.Meta), Free(() => _ = ShowPreferencesAsync())), new NativeMenuItemSeparator(),
+            Plain(T($"Ocultar {Brand.Name}"), new KeyGesture(Key.H, KeyModifiers.Meta), () => Tell("hide:")),
+            Plain(T("Ocultar los demás"), new KeyGesture(Key.H, KeyModifiers.Meta | KeyModifiers.Alt), () => Tell("hideOtherApplications:")),
+            Plain(T("Mostrar todo"), null, () => Tell("unhideAllApplications:")), new NativeMenuItemSeparator(),
+            Plain(T($"Salir de {Brand.Name}"), new KeyGesture(Key.Q, KeyModifiers.Meta), Free(Close))
         };
         NativeMenu.SetMenu(app, menu);
 

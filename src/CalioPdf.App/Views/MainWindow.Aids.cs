@@ -22,9 +22,9 @@ public sealed partial class MainWindow
         return item;
     }
 
-    private MenuItem RulersItem() { PageView.Rulers = _prefs.Rulers; return CheckItem("Re_glas", "", _prefs.Rulers, on => SetAids(_prefs.Grid, on)); }
-    private MenuItem GridItem() { PageView.Grid = _prefs.Grid; return CheckItem("_Cuadrícula", "", _prefs.Grid, on => SetAids(on, _prefs.Rulers)); }
-    private MenuItem LoupeItem() => _loupeItem = CheckItem("_Lupa", "", false, SetLoupe);
+    private MenuItem RulersItem() { PageView.Rulers = _prefs.Rulers; return CheckItem(T("Re_glas"), "", _prefs.Rulers, on => SetAids(_prefs.Grid, on)); }
+    private MenuItem GridItem() { PageView.Grid = _prefs.Grid; return CheckItem(T("_Cuadrícula"), "", _prefs.Grid, on => SetAids(on, _prefs.Rulers)); }
+    private MenuItem LoupeItem() => _loupeItem = CheckItem(T("_Lupa"), "", false, SetLoupe);
 
     private void SetAids(bool grid, bool rulers)
     {
@@ -58,7 +58,7 @@ public sealed partial class MainWindow
     private void SetLoupe(bool on)
     {
         _loupeItem.IsChecked = on;
-        if (on) { SetStatus("Pasa el ratón por la página para verla ampliada. Esc para quitar la lupa."); return; }
+        if (on) { SetStatus(T("Pasa el ratón por la página para verla ampliada. Esc para quitar la lupa.")); return; }
         _loupe!.IsVisible = false;
         _loupeSource = null;
         _loupeImage.Source = null;
@@ -114,12 +114,12 @@ public sealed partial class MainWindow
     private async Task SearchFolderAsync()
     {
         var query = new TextBox { PlaceholderText = T("Texto que buscar. ? vale por una letra, y * por varias"), Text = _searchBox.Text, MinHeight = 30, FontSize = 13 };
-        var folder = new Label { Text = _prefs.SearchFolder ?? "Ninguna carpeta elegida", TextTrimming = TextTrimming.PathSegmentEllipsis, VerticalAlignment = VerticalAlignment.Center, Foreground = Paleta.TextMuted };
-        var choose = new Button { Content = "Elegir carpeta…", FontSize = 13 };
-        var inside = new CheckBox { Content = "También en sus subcarpetas", IsChecked = true, FontSize = 13 };
+        var folder = new Label { Text = _prefs.SearchFolder ?? T("Ninguna carpeta elegida"), TextTrimming = TextTrimming.PathSegmentEllipsis, VerticalAlignment = VerticalAlignment.Center, Foreground = Paleta.TextMuted };
+        var choose = new Button { Content = T("Elegir carpeta…"), FontSize = 13 };
+        var inside = new CheckBox { Content = T("También en sus subcarpetas"), IsChecked = true, FontSize = 13 };
         var state = new Label { Foreground = Paleta.TextMuted, FontSize = 12, TextWrapping = TextWrapping.Wrap };
         var results = new StackPanel { Spacing = 2 };
-        var search = new Button { Content = "Buscar", IsDefault = true, Background = Paleta.AccentBrush, Foreground = Brushes.White, Padding = new Thickness(18, 6) };
+        var search = new Button { Content = T("Buscar"), IsDefault = true, Background = Paleta.AccentBrush, Foreground = Brushes.White, Padding = new Thickness(18, 6) };
         var list = new Button { Content = T("Guardar la lista…"), FontSize = 12, Padding = new Thickness(10, 4), IsVisible = false, VerticalAlignment = VerticalAlignment.Top };
         ToolTip.SetTip(list, T("En CSV: se abre con Excel"));
         var all = new List<FolderHit>();
@@ -137,13 +137,13 @@ public sealed partial class MainWindow
         DockPanel.SetDock(top, Dock.Top);
         var window = new Window
         {
-            Title = "Buscar en varios PDF", Width = 620, Height = Dialogs.Room(this, 560, 40), MinWidth = 420, MinHeight = 320, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
+            Title = T("Buscar en varios PDF"), Width = 620, Height = Dialogs.Room(this, 560, 40), MinWidth = 420, MinHeight = 320, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
             Background = Paleta.Chrome, Content = new DockPanel { Children = { top, new ScrollViewer { Content = results, Padding = new Thickness(12, 0, 12, 12) } } }
         };
         window.KeyDown += (_, e) => { if (e.Key == Key.Escape) window.Close(); };
         choose.Click += async (_, _) =>
         {
-            var picked = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Carpeta con los PDF" });
+            var picked = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T("Carpeta con los PDF") });
             if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } local) return;
             folder.Text = path = _prefs.SearchFolder = local;
             _prefs.Save();
@@ -152,9 +152,9 @@ public sealed partial class MainWindow
         {
             if (running is not null) { running.Cancel(); return; }
             string wanted = query.Text?.Trim() ?? "";
-            if (wanted.Length == 0 || path is null) { state.Text = path is null ? "Elige antes una carpeta." : "Escribe qué buscar."; return; }
+            if (wanted.Length == 0 || path is null) { state.Text = path is null ? T("Elige antes una carpeta.") : T("Escribe qué buscar."); return; }
             using var cancel = running = new CancellationTokenSource();
-            search.Content = "Parar";
+            search.Content = T("Parar");
             results.Children.Clear();
             all.Clear();
             list.IsVisible = false;
@@ -166,14 +166,14 @@ public sealed partial class MainWindow
                 if (p.Unread) unread++;
                 if (p.Scan) scans++;
                 if (p.Hit is { } hit) { hits += hit.Count; all.Add(hit); list.IsVisible = true; if (results.Children.Count < 1000) results.Children.Add(HitRow(hit, wanted)); }
-                state.Text = $"{hits} en {files} PDF" + (unread > 0 ? $" · {unread} no se han podido leer (protegidos o dañados)" : "") + (scans > 0 ? T($" · {scans} sin texto: son escaneos") : "");
+                state.Text = T($"{hits} en {files} PDF") + (unread > 0 ? T($" · {unread} no se han podido leer (protegidos o dañados)") : "") + (scans > 0 ? T($" · {scans} sin texto: son escaneos") : "");
             });
             bool deep = inside.IsChecked == true;
             try { await Task.Run(() => SearchFiles(path, deep, wanted, say, cancel.Token)); }
-            catch (Exception x) when (x is IOException or UnauthorizedAccessException) { state.Text = $"No se pudo leer la carpeta: {Reason.Of(x)}"; }
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException) { state.Text = T($"No se pudo leer la carpeta: {Reason.Of(x)}"); }
             catch (OperationCanceledException) { }
             running = null;
-            search.Content = "Buscar";
+            search.Content = T("Buscar");
         };
         list.Click += async (_, _) =>
         {
@@ -204,7 +204,7 @@ public sealed partial class MainWindow
             {
                 Children =
                 {
-                    new Label { Text = $"{Path.GetFileName(hit.File)} · pág. {hit.Page + 1}" + (hit.Count > 1 ? $" · {hit.Count} veces" : ""), FontWeight = FontWeight.SemiBold, FontSize = 13 },
+                    new Label { Text = T($"{Path.GetFileName(hit.File)} · pág. {hit.Page + 1}") + (hit.Count > 1 ? T($" · {hit.Count} veces") : ""), FontWeight = FontWeight.SemiBold, FontSize = 13 },
                     new Label { Text = hit.Text, FontSize = 12, Foreground = Paleta.TextMuted, TextTrimming = TextTrimming.CharacterEllipsis }
                 }
             }

@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Name=@@NOMBRE@@
+GenericName=PDF editor
+GenericName[es]=Editor de PDF
+GenericName[fr]=Éditeur PDF
+GenericName[de]=PDF-Editor
+GenericName[it]=Editor PDF
+GenericName[pt]=Editor de PDF
+Comment=Edit, sign, redact and convert PDF files
+Comment[es]=Edita, firma, tacha y convierte ficheros PDF
+Comment[fr]=Modifier, signer, caviarder et convertir des fichiers PDF
+Comment[de]=PDF-Dateien bearbeiten, signieren, schwärzen und umwandeln
+Comment[it]=Modifica, firma, oscura e converti file PDF
+Comment[pt]=Edite, assine, tarje e converta arquivos PDF
+Exec=@@ORDEN@@ %F
+Icon=@@ID@@
+Terminal=false
+Categories=Office;Viewer;
+Keywords=pdf;sign;redact;ocr;merge;editor;firmar;tachar;unir;
+MimeType=application/pdf;
+StartupWMClass=@@PROGRAMA@@

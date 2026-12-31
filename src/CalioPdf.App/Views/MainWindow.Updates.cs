@@ -24,13 +24,13 @@ public sealed partial class MainWindow
 
     private static Version Current => typeof(MainWindow).Assembly.GetName().Version ?? new Version(0, 0, 0);
 
-    private Control[] UpdateItems() => Store.Packaged ? [Item("_Buscar actualizaciones…", "", () => _ = OpenStoreAsync())]
-        : !Updates.Available ? [Item("_Buscar actualizaciones", "", () => _ = CheckUpdatesAsync(asked: true))]
-        : [Item("_Buscar actualizaciones", "", () => _ = CheckUpdatesAsync(asked: true)), CheckItem("A_visar de las versiones nuevas", "", _prefs.UpdateNotices, on => { _prefs.UpdateNotices = on; _prefs.Save(); })];
+    private Control[] UpdateItems() => Store.Packaged ? [Item(T("_Buscar actualizaciones…"), "", () => _ = OpenStoreAsync())]
+        : !Updates.Available ? [Item(T("_Buscar actualizaciones"), "", () => _ = CheckUpdatesAsync(asked: true))]
+        : [Item(T("_Buscar actualizaciones"), "", () => _ = CheckUpdatesAsync(asked: true)), CheckItem(T("A_visar de las versiones nuevas"), "", _prefs.UpdateNotices, on => { _prefs.UpdateNotices = on; _prefs.Save(); })];
 
     private async Task OpenStoreAsync()
     {
-        if (!await Launcher.LaunchUriAsync(new Uri("ms-windows-store://pdp/?ProductId=" + Brand.StoreId))) SetStatus("Windows no ha podido abrir la Microsoft Store.", Paleta.Bad);
+        if (!await Launcher.LaunchUriAsync(new Uri("ms-windows-store://pdp/?ProductId=" + Brand.StoreId))) SetStatus(T("Windows no ha podido abrir la Microsoft Store."), Paleta.Bad);
     }
 
     /// <summary>Una vez al día, con la ventana ya en marcha y sin molestar si no hay conexión.</summary>
@@ -51,7 +51,7 @@ public sealed partial class MainWindow
     {
         if (_downloading is not null || _checking) return;
         _checking = true;
-        if (asked) SetStatus("Buscando una versión nueva…");
+        if (asked) SetStatus(T("Buscando una versión nueva…"));
         try
         {
             Update? found = await Task.Run(() => Updates.CheckAsync(Current));
@@ -99,15 +99,15 @@ public sealed partial class MainWindow
     private void OfferUpdate()
     {
         bool direct = CanInstall;
-        ShowUpdateBar($"Hay una versión nueva: {Brand.Name} {_update!.Name}. Tienes la {Current.ToString(3)}.",
-            ("Ahora no", false, SkipUpdate),
-            ("Novedades", false, () => _ = OpenUpdatePageAsync()),
-            direct ? ("Actualizar", true, () => _ = InstallUpdateAsync()) : ("Descargar", true, () => _ = OpenUpdatePageAsync()));
+        ShowUpdateBar(T($"Hay una versión nueva: {Brand.Name} {_update!.Name}. Tienes la {Current.ToString(3)}."),
+            (T("Ahora no"), false, SkipUpdate),
+            (T("Novedades"), false, () => _ = OpenUpdatePageAsync()),
+            direct ? (T("Actualizar"), true, () => _ = InstallUpdateAsync()) : (T("Descargar"), true, () => _ = OpenUpdatePageAsync()));
     }
 
     private async Task OpenUpdatePageAsync()
     {
-        if (!await LaunchAsync(_update!.Page)) SetStatus($"{Brand.System} no ha podido abrir el enlace.", Paleta.Bad);
+        if (!await LaunchAsync(_update!.Page)) SetStatus(T($"{Brand.System} no ha podido abrir el enlace."), Paleta.Bad);
     }
 
     private TextBlock ShowUpdateBar(string text, params (string Text, bool Main, Action Do)[] actions)
@@ -133,7 +133,7 @@ public sealed partial class MainWindow
         using var cancel = new CancellationTokenSource();
         _downloading = cancel;
         string size = $"{update.Size / 1e6:0} MB";
-        TextBlock label = ShowUpdateBar($"Descargando {Brand.Name} {update.Name} ({size})…", ("Cancelar", false, cancel.Cancel));
+        TextBlock label = ShowUpdateBar(T($"Descargando {Brand.Name} {update.Name} ({size})…"), (T("Cancelar"), false, cancel.Cancel));
         int shown = -1;
         try
         {
@@ -142,17 +142,17 @@ public sealed partial class MainWindow
                 int percent = (int)(done * 100);
                 if (percent == shown) return;
                 shown = percent;
-                Dispatcher.UIThread.Post(() => label.Text = $"Descargando {Brand.Name} {update.Name} ({size}): {percent} %");
+                Dispatcher.UIThread.Post(() => label.Text = T($"Descargando {Brand.Name} {update.Name} ({size}): {percent} %"));
             }, cancel.Token));
             _downloading = null;
             // Al cerrar se pregunta por los cambios sin guardar. Si se dice «Cancelar», OnClosing quita el instalador y todo sigue como estaba.
             _installer = file;
-            ShowUpdateBar($"{Brand.Name} {update.Name} está lista. El programa se cierra, se actualiza y se vuelve a abrir.", ("Ahora no", false, () => { _installer = null; _updateBar.IsVisible = false; }), ("Actualizar", true, () => { _installer = file; Close(); }));
+            ShowUpdateBar(T($"{Brand.Name} {update.Name} está lista. El programa se cierra, se actualiza y se vuelve a abrir."), (T("Ahora no"), false, () => { _installer = null; _updateBar.IsVisible = false; }), (T("Actualizar"), true, () => { _installer = file; Close(); }));
             if (!_testing) Close();
         }
         catch (OperationCanceledException) { OfferUpdate(); }
         catch (CalioPdf.Core.Tools.ToolError e) { OfferUpdate(); SetStatus(Reason.Sentence(e), Paleta.Bad); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { OfferUpdate(); SetStatus("No se ha podido guardar la versión nueva: " + Reason.Of(e), Paleta.Bad); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { OfferUpdate(); SetStatus(T("No se ha podido guardar la versión nueva: ") + Reason.Of(e), Paleta.Bad); }
         finally { _downloading = null; }
     }
 
@@ -161,7 +161,7 @@ public sealed partial class MainWindow
     private void StartInstaller(string file)
     {
         if (_testing) return;
-        try { Process.Start(new ProcessStartInfo(file, "/ACTUALIZAR") { UseShellExecute = true }); }
+        try { Process.Start(new ProcessStartInfo(file, $"/ACTUALIZAR /IDIOMA={Texts.Language}") { UseShellExecute = true }); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { CrashLog.Write(e); }
     }
 }

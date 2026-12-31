@@ -10,12 +10,12 @@ They are opened, changed and saved on your computer. They are never sent to a se
 
 ## What is stored on your computer
 
-In the folder `%LOCALAPPDATA%\CalioPDF` (on a Mac, `~/Library/Application Support/CalioPDF`), only so that the program can work:
+In the folder `%LOCALAPPDATA%\CalioPDF` (on a Mac, `~/Library/Application Support/CalioPDF`; on Linux, `~/.local/share/CalioPDF`), only so that the program can work:
 
 - your settings, the last values used in each tool (for example, your name and address if you make a quote) and the list of recent documents;
 - the handwritten signatures you save, and the fonts and languages you add;
 - a copy of unsaved changes, to recover them if the program closes unexpectedly;
-- `errores.log`, with any errors. It is never sent on its own (see "Suggestions and errors").
+- `errores.log`, with any errors. It is never sent on its own (see "Suggestions and problems").
 
 If you add the virtual printer, whatever you print to it goes through `%PROGRAMDATA%\CalioPDF` until the program opens it.
 
@@ -32,19 +32,19 @@ Once a day, to see whether there is a new version, and when you ask for somethin
 
 | When | Who with | What is sent |
 |---|---|---|
-| Once a day, while the program is open. Turn it off in Ayuda › Avisar de las versiones nuevas. The Microsoft Store version does not do this: Windows updates it | GitHub | A request for the latest version number, with the program's name and version. Not your documents, nor anything that identifies you |
-| You click "Actualizar" (update) | GitHub | The request for the new installer |
+| Once a day, while the program is open. Turn it off in Help › Notify me about new versions. The Microsoft Store version does not do this: Windows updates it | GitHub | A request for the latest version number, with the program's name and version. Not your documents, nor anything that identifies you |
+| You click "Update" | GitHub | The request for the new installer |
 | You sign with a timestamp | The authority you choose: ACCV, DigiCert, Sectigo or GlobalSign | A hash of the signature. The document cannot be worked out from it |
 | You sign with long-term validation, or look at the signatures in a PDF | Whoever issued the certificates | A request for their list of revoked certificates, or the certificate's number |
-| You recognise text in a language that is not included | GitHub | The request for that language. Not the document |
+| You recognize text in a language that is not included | GitHub | The request for that language. Not the document |
 | You save a web page as a PDF | That page, using your own Edge or Chrome | The same as if you visited it in your browser |
 | You click a link | The linked page, in your browser | The same as if you visited it |
 
 "Send by email" opens your email program with the PDF attached. You are the one who sends it.
 
-## Suggestions and errors
+## Suggestions and problems
 
-Nothing is sent on its own. "Ayuda › Sugerencias y fallos…" shows you a report and opens your email program, or GitHub, with it already written: you complete it and send it yourself, or not. It has the program's version, the Windows or macOS version and, if something failed that week, the date, the type of error and the program's functions it went through. It does not have your documents, their names or their folders.
+Nothing is sent on its own. "Help › Suggestions and problems…" shows you a report and opens your email program, or GitHub, with it already written: you complete it and send it yourself, or not. It has the program's version, the version of your system and, if something failed that week, the date, the type of error and the program's functions it went through. It does not have your documents, their names or their folders.
 
 If you write to soporte@caliopdf.com, Cloudflare forwards the email to the mailbox of the person who makes the program, on Gmail. Your address and what you write are used only to answer you and fix the problem; you can ask for them to be deleted. What you write on GitHub is public.
 

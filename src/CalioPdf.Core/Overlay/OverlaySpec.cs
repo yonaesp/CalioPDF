@@ -97,17 +97,17 @@ public sealed record OverlayItem(int PageIndex, int Index, int ObjectNumber, str
     public ReviewState State => Replies.LastOrDefault(r => r.State is not null)?.State ?? ReviewState.None;
     public string Label => Spec?.Kind switch
     {
-        OverlayKind.Text => "Texto", OverlayKind.Image => "Imagen", OverlayKind.Signature => "Firma",
-        OverlayKind.Rectangle => "Rectángulo", OverlayKind.Ellipse => "Elipse", OverlayKind.Line => "Línea", OverlayKind.Arrow => "Flecha",
-        OverlayKind.Ink => "Dibujo", OverlayKind.Check or OverlayKind.Cross or OverlayKind.Dot => "Marca", OverlayKind.Stamp => "Sello",
-        OverlayKind.Highlight => "Resaltado", OverlayKind.Underline => "Subrayado", OverlayKind.StrikeOut => "Tachado", OverlayKind.Note => "Nota", OverlayKind.Seal => "Firma digital",
-        OverlayKind.Squiggly => "Subrayado ondulado", OverlayKind.Polygon => "Polígono", OverlayKind.PolyLine => "Línea quebrada", OverlayKind.Cloud => "Nube", OverlayKind.Callout => "Llamada",
-        OverlayKind.Distance => "Distancia", OverlayKind.Perimeter => "Perímetro", OverlayKind.Area => "Área", OverlayKind.Angle => T("Ángulo"), OverlayKind.Attachment => "Fichero adjunto",
+        OverlayKind.Text => T("Texto"), OverlayKind.Image => T("Imagen"), OverlayKind.Signature => T("Firma"),
+        OverlayKind.Rectangle => T("Rectángulo"), OverlayKind.Ellipse => T("Elipse"), OverlayKind.Line => T("Línea"), OverlayKind.Arrow => T("Flecha"),
+        OverlayKind.Ink => T("Dibujo"), OverlayKind.Check or OverlayKind.Cross or OverlayKind.Dot => T("Marca"), OverlayKind.Stamp => T("Sello"),
+        OverlayKind.Highlight => T("Resaltado"), OverlayKind.Underline => T("Subrayado"), OverlayKind.StrikeOut => T("Tachado"), OverlayKind.Note => T("Nota"), OverlayKind.Seal => T("Firma digital"),
+        OverlayKind.Squiggly => T("Subrayado ondulado"), OverlayKind.Polygon => T("Polígono"), OverlayKind.PolyLine => T("Línea quebrada"), OverlayKind.Cloud => T("Nube"), OverlayKind.Callout => T("Llamada"),
+        OverlayKind.Distance => T("Distancia"), OverlayKind.Perimeter => T("Perímetro"), OverlayKind.Area => T("Área"), OverlayKind.Angle => T("Ángulo"), OverlayKind.Attachment => T("Fichero adjunto"),
         _ => Subtype switch
         {
-            "Text" => "Nota", "FreeText" => "Texto", "Highlight" => "Resaltado", "Underline" => "Subrayado", "StrikeOut" => "Tachado",
-            "Squiggly" => "Subrayado ondulado", "Stamp" => "Sello", "Ink" => "Dibujo", "Square" => "Rectángulo", "Circle" => "Elipse",
-            "Line" => "Línea", "FileAttachment" => "Fichero adjunto", "Polygon" or "PolyLine" => "Polígono", _ => Subtype
+            "Text" => T("Nota"), "FreeText" => T("Texto"), "Highlight" => T("Resaltado"), "Underline" => T("Subrayado"), "StrikeOut" => T("Tachado"),
+            "Squiggly" => T("Subrayado ondulado"), "Stamp" => T("Sello"), "Ink" => T("Dibujo"), "Square" => T("Rectángulo"), "Circle" => T("Elipse"),
+            "Line" => T("Línea"), "FileAttachment" => T("Fichero adjunto"), "Polygon" or "PolyLine" => T("Polígono"), _ => Subtype
         }
     };
 }

@@ -65,7 +65,7 @@ public static partial class PageSurgeon
         {
             if (m.Text is not { } block) continue;
             List<int> own = block.Over.Count == 0 ? [.. Within(texts, Absolute(block.Bounds))] : [.. Owned(texts, block, true, g)];
-            if (own.Count == 0) throw new NotSupportedException("uno de los textos está dentro de un grupo de dibujo.");
+            if (own.Count == 0) throw new NotSupportedException(T("uno de los textos está dentro de un grupo de dibujo."));
             foreach (int i in own) moves[i] = MoveOf(m);
         }
         if (moves.Count > 0) content = RewriteText(content, texts, [], Affine.Identity, delete, null, null, [.. moves.Keys], moves);
@@ -75,17 +75,17 @@ public static partial class PageSurgeon
         {
             List<(int Index, int Type)> draws = Draws(document, pageIndex, content);
             var pictures = objects.Where(o => o.Type is 3 or 5).ToList();
-            if (draws.Count != pictures.Count || draws.Where((d, i) => d.Type != pictures[i].Type).Any()) throw new NotSupportedException("no se puede saber qué orden dibuja esta imagen.");
+            if (draws.Count != pictures.Count || draws.Where((d, i) => d.Type != pictures[i].Type).Any()) throw new NotSupportedException(T("no se puede saber qué orden dibuja esta imagen."));
             chosen.AddRange(what.Where(m => m.Object is { Kind: not PageObjectKind.Path }).Select(m => new Chosen(draws[m.Object!.Order].Index, draws[m.Object.Order].Index, false, MoveOf(m))));
         }
         if (what.Any(m => m.Object is { Kind: PageObjectKind.Path }))
         {
             List<DrawnPath> paths = DrawnPaths(content);
-            if (paths.Count != objects.Count(o => o.Type == 2)) throw new NotSupportedException("no se puede saber qué orden dibuja este recuadro.");
+            if (paths.Count != objects.Count(o => o.Type == 2)) throw new NotSupportedException(T("no se puede saber qué orden dibuja este recuadro."));
             foreach (Moved m in what.Where(m => m.Object is { Kind: PageObjectKind.Path }))
             {
                 DrawnPath p = paths[m.Object!.Order];
-                if (p.Mixed) throw new NotSupportedException("este recuadro está escrito de una forma que no se puede cambiar.");
+                if (p.Mixed) throw new NotSupportedException(T("este recuadro está escrito de una forma que no se puede cambiar."));
                 chosen.Add(new Chosen(p.Start, p.End, p.Clips, MoveOf(m)));
             }
         }
@@ -96,9 +96,9 @@ public static partial class PageSurgeon
         // El borde nuevo sobresale la mitad de su grosor.
         double grow = 3 + (look is null ? 0 : look.Width / 2);
         PageCheck check = PageCheck.Compare(before, changed, pageIndex, [.. what.SelectMany(m => new[] { Grow(m.From, grow), Grow(m.To, grow) })]);
-        if (check.OutsideRatio > 0.0004) throw new NotSupportedException("cambiaría otra parte de la página, así que se deja como estaba.");
+        if (check.OutsideRatio > 0.0004) throw new NotSupportedException(T("cambiaría otra parte de la página, así que se deja como estaba."));
         if (check.InsidePixels == 0 && !delete && look is null && what.Any(m => m.From != m.To))
-            throw new NotSupportedException("está recortado o tapado por el diseño de la página y no se vería en el sitio nuevo.");
+            throw new NotSupportedException(T("está recortado o tapado por el diseño de la página y no se vería en el sitio nuevo."));
         if (!delete && look is null) StillShown(before, changed, pageIndex, what);
         return result;
     }
@@ -113,14 +113,14 @@ public static partial class PageSurgeon
             if (mine.Count == 0) continue;
             List<PdfiumObject> Drawn(PdfiumDocument d) => path ? [.. d.GetPaths(pageIndex).Select(p => p.Object)] : [.. d.GetObjects(pageIndex).Where(o => o.Type is 3 or 5)];
             List<PdfiumObject> then = Drawn(before), now = Drawn(changed);
-            if (then.Count != now.Count) throw new NotSupportedException("no se puede comprobar cómo queda en el sitio nuevo.");
+            if (then.Count != now.Count) throw new NotSupportedException(T("no se puede comprobar cómo queda en el sitio nuevo."));
             foreach (Moved m in mine)
             {
                 double w = Math.Min(m.To.Right, g.Width) - Math.Max(m.To.Left, 0), h = Math.Min(m.To.Top, g.Height) - Math.Max(m.To.Bottom, 0);
                 if (w <= 1 && h <= 1) continue;
                 PdfContentBounds? seen = now[m.Object!.Order].Shown(g);
                 if (seen is not { } s || s.Width < w - Math.Max(2, w * 0.03) || s.Height < h - Math.Max(2, h * 0.03))
-                    throw new NotSupportedException("comparte un recorte con otras cosas de la página, y en el sitio nuevo saldría cortado.");
+                    throw new NotSupportedException(T("comparte un recorte con otras cosas de la página, y en el sitio nuevo saldría cortado."));
             }
         }
     }

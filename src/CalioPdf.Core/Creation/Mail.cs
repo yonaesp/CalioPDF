@@ -153,7 +153,7 @@ internal sealed class Mail
         (string Label, string Text)[] head = [.. new[]
         {
             (T("De"), From), (T("Para"), To), (T("Copia"), Cc),
-            (T("Fecha"), Date is { } d ? d.ToLocalTime().ToString("d 'de' MMMM 'de' yyyy, H:mm", CultureInfo.GetCultureInfo("es-ES")) : ""),
+            (T("Fecha"), Date is { } d ? LongDayAndTime(d.LocalDateTime) : ""),
             (files.Count == 1 ? T("Adjunto") : T("Adjuntos"), string.Join(", ", files.Select(f => $"{f.Name} ({Size(f.Data.Length)})"))),
         }.Where(r => r.Item2.Trim().Length > 0)];
 
@@ -187,7 +187,7 @@ internal sealed class Mail
         return (pdf, note.Length > 0 ? note : null);
     }
 
-    private static string Size(long bytes) => bytes < 1024 ? $"{bytes} bytes" : bytes < 1024 * 1024 ? $"{bytes / 1024.0:0} KB" : (bytes / 1048576.0).ToString("0.0", CultureInfo.GetCultureInfo("es-ES")) + " MB";
+    private static string Size(long bytes) => bytes < 1024 ? $"{bytes} bytes" : bytes < 1024 * 1024 ? $"{bytes / 1024.0:0} KB" : (bytes / 1048576.0).ToString("0.0", Culture) + " MB";
 }
 
 /// <summary>El HTML de un correo, rehecho con solo lo que hace falta para leerlo: ni programas, ni formularios, ni nada que se pida a otro sitio (al abrirlo, avisaría a quien lo mandó).</summary>

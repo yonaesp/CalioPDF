@@ -7,7 +7,7 @@ namespace CalioPdf.Core.Creation;
 /// <summary>Códigos QR y de barras. Se dibujan con rectángulos: se imprimen nítidos a cualquier tamaño.</summary>
 public static class Codes
 {
-    public static readonly (string Value, string Text)[] Kinds = [("qr", "Código QR"), ("code128", "Barras (Code 128)"), ("ean13", "Barras de producto (EAN-13)"), ("datamatrix", "Data Matrix"), ("pdf417", "PDF417")];
+    public static readonly (string Value, string Text)[] Kinds = [("qr", T("Código QR")), ("code128", T("Barras (Code 128)")), ("ean13", T("Barras de producto (EAN-13)")), ("datamatrix", T("Data Matrix")), ("pdf417", T("PDF417"))];
     public static bool Wide(string kind) => kind is "code128" or "ean13" or "pdf417";
 
     public static BitMatrix Encode(string kind, string text)
@@ -18,13 +18,13 @@ public static class Codes
         if (kind == "ean13")
         {
             text = new string([.. text.Where(char.IsAsciiDigit)]);
-            if (text.Length is not (12 or 13)) throw new Tools.ToolError("un EAN-13 tiene 13 cifras (o 12, y la última se calcula).");
+            if (text.Length is not (12 or 13)) throw new Tools.ToolError(T("un EAN-13 tiene 13 cifras (o 12, y la última se calcula)."));
             int sum = text.Take(12).Select((c, n) => (c - '0') * (n % 2 == 0 ? 1 : 3)).Sum(), check = (10 - sum % 10) % 10;
-            if (text.Length == 13 && text[12] - '0' != check) throw new Tools.ToolError($"ese EAN-13 está mal escrito: la última cifra tendría que ser un {check}.");
+            if (text.Length == 13 && text[12] - '0' != check) throw new Tools.ToolError(T($"ese EAN-13 está mal escrito: la última cifra tendría que ser un {check}."));
             text = text[..12] + check;
         }
         try { return new MultiFormatWriter().encode(text, format, 1, 1, hints); }
-        catch (Exception e) when (e is WriterException or ArgumentException or System.FormatException or IndexOutOfRangeException) { throw new Tools.ToolError(kind == "code128" ? "Code 128 no admite acentos ni la ñ, y como mucho 80 letras. Prueba con un código QR." : "el texto es demasiado largo para ese código."); }
+        catch (Exception e) when (e is WriterException or ArgumentException or System.FormatException or IndexOutOfRangeException) { throw new Tools.ToolError(kind == "code128" ? T("Code 128 no admite acentos ni la ñ, y como mucho 80 letras. Prueba con un código QR.") : T("el texto es demasiado largo para ese código.")); }
     }
 
     /// <summary>Lo pinta en esa caja (el origen, abajo a la izquierda). Las casillas seguidas van en un solo rectángulo, para que no se vean rayitas entre ellas.</summary>
@@ -45,10 +45,10 @@ public static class Codes
         to.Fill();
     }
 
-    public static Drawing Block(string text, double side, string color = "#000000", string alt = "Código QR")
+    public static Drawing Block(string text, double side, string color = "#000000", string? alt = null)
     {
         BitMatrix code = Encode("qr", text);
-        return new Drawing(side, side, b => Draw(b, code, 0, 0, side, side, color)) { Alt = alt, After = 0 };
+        return new Drawing(side, side, b => Draw(b, code, 0, 0, side, side, color)) { Alt = alt ?? T("Código QR"), After = 0 };
     }
 
     /// <summary>La ficha de contacto que entienden los móviles.</summary>

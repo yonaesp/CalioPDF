@@ -39,7 +39,7 @@ public static class SlideWriter
                         // Un recuadro: su fondo o su marco, y encima lo que lleve, cada cosa en su sitio.
                         case FlowTable { Cells.Count: 1 } b:
                             shapes.Append($"<p:sp><p:nvSpPr><p:cNvPr id=\"{++id}\" name=\"Recuadro {id}\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>{Place(b.Box)}<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>{(b.Cells[0].Fill is { } paper ? $"<a:solidFill><a:srgbClr val=\"{paper}\"/></a:solidFill>" : "<a:noFill/>")}"
-                                + $"<a:ln{(b.Ruled ? $" w=\"6350\"><a:solidFill><a:srgbClr val=\"{b.Color}\"/></a:solidFill>" : "><a:noFill/>")}</a:ln></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"es-ES\"/></a:p></p:txBody></p:sp>");
+                                + $"<a:ln{(b.Ruled ? $" w=\"6350\"><a:solidFill><a:srgbClr val=\"{b.Color}\"/></a:solidFill>" : "><a:noFill/>")}</a:ln></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"{Texts.DocumentLanguage}\"/></a:p></p:txBody></p:sp>");
                             Draw(b.Cells[0].Items);
                             break;
                         case FlowTable { Ruled: false } c: Draw(c.Cells.SelectMany(x => x.Items)); break;
@@ -75,7 +75,7 @@ public static class SlideWriter
                         string span = cell is null ? "" : own ? (cell.RowSpan > 1 ? $" rowSpan=\"{cell.RowSpan}\"" : "") + (cell.ColumnSpan > 1 ? $" gridSpan=\"{cell.ColumnSpan}\"" : "") : (cell.Column < c ? " hMerge=\"1\"" : "") + (cell.Row < r ? " vMerge=\"1\"" : "");
                         string text = own && cell is not null ? string.Concat(Lines(cell.Items).Select(x => Paragraph(x, k))) : "";
                         string line = $"w=\"6350\"><a:solidFill><a:srgbClr val=\"{t.Color}\"/></a:solidFill></a:ln", side = t.Lines == TableLines.Grid ? line : "w=\"0\"><a:noFill/></a:ln";
-                        shapes.Append($"<a:tc{span}><a:txBody><a:bodyPr/><a:lstStyle/>{(text.Length > 0 ? text : "<a:p><a:endParaRPr lang=\"es-ES\" sz=\"600\"/></a:p>")}</a:txBody><a:tcPr marL=\"36000\" marR=\"36000\" marT=\"18000\" marB=\"18000\">"
+                        shapes.Append($"<a:tc{span}><a:txBody><a:bodyPr/><a:lstStyle/>{(text.Length > 0 ? text : $"<a:p><a:endParaRPr lang=\"{Texts.DocumentLanguage}\" sz=\"600\"/></a:p>")}</a:txBody><a:tcPr marL=\"36000\" marR=\"36000\" marT=\"18000\" marB=\"18000\">"
                             + $"<a:lnL {side}L><a:lnR {side}R><a:lnT {line}T><a:lnB {line}B>{(cell?.Fill is { } fill ? $"<a:solidFill><a:srgbClr val=\"{fill}\"/></a:solidFill>" : "<a:noFill/>")}</a:tcPr></a:tc>");
                     }
                     shapes.Append("</a:tr>");
@@ -119,7 +119,7 @@ public static class SlideWriter
     {
         string align = t.Justified ? "just" : t.Align switch { TextAlign.Center => "ctr", TextAlign.Right => "r", _ => "l" };
         string leading = t.Leading > 0 ? $"<a:lnSpc><a:spcPts val=\"{I(t.Leading * k * 100)}\"/></a:lnSpc>" : "";
-        return $"<a:p><a:pPr{(t.Mark is null ? "" : $" marL=\"{E(t.Hang * k)}\" indent=\"-{E(t.Hang * k)}\"")} algn=\"{align}\">{leading}</a:pPr>" + string.Concat((t.Mark is null ? t.Runs : [t.Runs[0] with { Text = t.Mark + "\t" }, .. t.Runs]).Select(r => $"<a:r><a:rPr lang=\"es-ES\" sz=\"{Math.Clamp(I(r.Size * k * 100), 100, 400000)}\"{(r.Bold ? " b=\"1\"" : "")}{(r.Italic ? " i=\"1\"" : "")}><a:solidFill><a:srgbClr val=\"{r.Color}\"/></a:solidFill>{(r.Back is null ? "" : $"<a:highlight><a:srgbClr val=\"{r.Back}\"/></a:highlight>")}"
+        return $"<a:p><a:pPr{(t.Mark is null ? "" : $" marL=\"{E(t.Hang * k)}\" indent=\"-{E(t.Hang * k)}\"")} algn=\"{align}\">{leading}</a:pPr>" + string.Concat((t.Mark is null ? t.Runs : [t.Runs[0] with { Text = t.Mark + "\t" }, .. t.Runs]).Select(r => $"<a:r><a:rPr lang=\"{Texts.DocumentLanguage}\" sz=\"{Math.Clamp(I(r.Size * k * 100), 100, 400000)}\"{(r.Bold ? " b=\"1\"" : "")}{(r.Italic ? " i=\"1\"" : "")}><a:solidFill><a:srgbClr val=\"{r.Color}\"/></a:solidFill>{(r.Back is null ? "" : $"<a:highlight><a:srgbClr val=\"{r.Back}\"/></a:highlight>")}"
             + $"<a:latin typeface=\"{Esc(FlowStyles.FontName(r.Family))}\"/><a:cs typeface=\"{Esc(FlowStyles.FontName(r.Family))}\"/></a:rPr><a:t>{Esc(r.Text)}</a:t></a:r>")) + "</a:p>";
     }
 }

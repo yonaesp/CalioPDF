@@ -27,7 +27,7 @@ public static class PageOperations
         int count = PdfPageInformation.Read(document).Count;
         var doomed = pages.Distinct().Where(p => p >= 0 && p < count).OrderByDescending(p => p).ToList();
         if (doomed.Count == 0) return source;
-        if (doomed.Count >= count) throw new NotSupportedException("No se pueden eliminar todas las páginas: el PDF se quedaría vacío.");
+        if (doomed.Count >= count) throw new NotSupportedException(T("No se pueden eliminar todas las páginas: el PDF se quedaría vacío."));
         return Edit(document, editor => doomed.ForEach(p => editor.RemovePage(p)));
     }
 
@@ -113,14 +113,14 @@ public static class PageOperations
             using PdfiumDocument render = PdfiumDocument.Open(made), before = PdfiumDocument.Open(other);
             int from = Math.Clamp(at, 0, render.PageCount - before.PageCount);
             for (int p = 0; p < Math.Min(before.PageCount, 3); p++)
-                if (Tools.Raster.Ink(before.Render(p, 0.3)) is not null && Tools.Raster.Ink(render.Render(from + p, 0.3)) is null) throw new InvalidDataException($"La página {p + 1} se queda en blanco.");
+                if (Tools.Raster.Ink(before.Render(p, 0.3)) is not null && Tools.Raster.Ink(render.Render(from + p, 0.3)) is null) throw new InvalidDataException(T($"La página {p + 1} se queda en blanco."));
             return made;
         }
 
         byte[] ByPdfium()
         {
             using PdfiumDocument into = PdfiumDocument.Open(source), from = PdfiumDocument.Open(other);
-            return into.Import(from, Math.Clamp(at, 0, into.PageCount)) ? into.SaveCopy() : throw new InvalidDataException("PDFium no ha podido traer las páginas.");
+            return into.Import(from, Math.Clamp(at, 0, into.PageCount)) ? into.SaveCopy() : throw new InvalidDataException(T("PDFium no ha podido traer las páginas."));
         }
     }
 
@@ -166,7 +166,7 @@ public static class PageOperations
     /// <summary>Junta varios PDF en uno, en el orden dado.</summary>
     public static byte[] Combine(IReadOnlyList<byte[]> files)
     {
-        if (files.Count == 0) throw new ArgumentException("No hay ficheros que combinar.", nameof(files));
+        if (files.Count == 0) throw new ArgumentException(T("No hay ficheros que combinar."), nameof(files));
         if (files.Count == 1) return files[0];
         try
         {
@@ -188,7 +188,7 @@ public static class PageOperations
     private static PdfDocument OpenPlain(byte[] bytes)
     {
         PdfDocument document = TextEditService.OpenDocument(bytes);
-        if (document.IsEncrypted) throw new ProtectedPdfException("Ese PDF está protegido con contraseña: ábrelo y guárdalo sin contraseña antes de juntarlo.");
+        if (document.IsEncrypted) throw new ProtectedPdfException(T("Ese PDF está protegido con contraseña: ábrelo y guárdalo sin contraseña antes de juntarlo."));
         return document;
     }
 

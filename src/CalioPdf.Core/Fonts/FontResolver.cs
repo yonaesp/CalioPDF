@@ -21,11 +21,11 @@ public sealed record ResolvedFont(TrueTypeFont Font, FontMatch Match, string Fam
 {
     public static string Label(FontMatch match) => match switch
     {
-        FontMatch.Original => "fuente original",
-        FontMatch.Embedded => "fuente original (incrustada)",
-        FontMatch.Installed => "misma fuente, instalada",
-        FontMatch.MetricCompatible => "equivalente de mismas medidas",
-        _ => "fuente parecida"
+        FontMatch.Original => T("fuente original"),
+        FontMatch.Embedded => T("fuente original (incrustada)"),
+        FontMatch.Installed => T("misma fuente, instalada"),
+        FontMatch.MetricCompatible => T("equivalente de mismas medidas"),
+        _ => T("fuente parecida")
     };
 }
 

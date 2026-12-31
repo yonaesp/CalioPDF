@@ -69,14 +69,14 @@ public sealed partial class MainWindow
         void Say(string text, IBrush color) => (message.Text, message.Foreground, message.IsVisible) = (text, color, text.Length > 0);
 
         var list = new StackPanel { Spacing = 2 };
-        var saved = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Una acción guardada…" };
+        var saved = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = T("Una acción guardada…") };
         var where = new Label { VerticalAlignment = VerticalAlignment.Center, Foreground = Paleta.TextMuted, TextTrimming = TextTrimming.CharacterEllipsis };
-        var name = new TextBox { PlaceholderText = "Guardar estos pasos con un nombre (opcional)", FontSize = 13 };
-        void ShowFolder() => where.Text = folder ?? (files.Count > 0 ? Path.Combine(Path.GetDirectoryName(files[0])!, "Hechos") : "Una carpeta «Hechos» junto a los ficheros");
+        var name = new TextBox { PlaceholderText = T("Guardar estos pasos con un nombre (opcional)"), FontSize = 13 };
+        void ShowFolder() => where.Text = folder ?? (files.Count > 0 ? Path.Combine(Path.GetDirectoryName(files[0])!, "Hechos") : T("Una carpeta «Hechos» junto a los ficheros"));
         void ShowSteps()
         {
             list.Children.Clear();
-            if (steps.Count == 0) list.Children.Add(Muted("Añade lo que quieres hacer con cada fichero, en su orden."));
+            if (steps.Count == 0) list.Children.Add(Muted(T("Añade lo que quieres hacer con cada fichero, en su orden.")));
             for (int n = 0; n < steps.Count; n++)
             {
                 int at = n;
@@ -90,9 +90,9 @@ public sealed partial class MainWindow
                 DocumentTool? tool = ToolCatalog.Find(steps[at].Tool);
                 var row = new DockPanel { Children = { Docked(new StackPanel { Orientation = Orientation.Horizontal, Children =
                 {
-                    Act(Icons.Tools, "Cambiar sus opciones", async () => { if (await AskStepAsync(tool!, steps[at].Values) is { } values) steps[at] = new(steps[at].Tool, values); }, tool?.Fields.Count > 0),
-                    Act(Icons.Up, "Antes", () => { (steps[at - 1], steps[at]) = (steps[at], steps[at - 1]); ShowSteps(); }, at > 0),
-                    Act(Icons.Trash, "Quitar", () => { steps.RemoveAt(at); ShowSteps(); })
+                    Act(Icons.Tools, T("Cambiar sus opciones"), async () => { if (await AskStepAsync(tool!, steps[at].Values) is { } values) steps[at] = new(steps[at].Tool, values); }, tool?.Fields.Count > 0),
+                    Act(Icons.Up, T("Antes"), () => { (steps[at - 1], steps[at]) = (steps[at], steps[at - 1]); ShowSteps(); }, at > 0),
+                    Act(Icons.Trash, T("Quitar"), () => { steps.RemoveAt(at); ShowSteps(); })
                 } }, Dock.Right), new Label { Text = $"{at + 1}. {steps[at].Name}", VerticalAlignment = VerticalAlignment.Center } } };
                 list.Children.Add(row);
             }
@@ -106,7 +106,7 @@ public sealed partial class MainWindow
             name.Text = action;
             ShowSteps();
         };
-        var add = new Button { Content = "Añadir un paso", Padding = new Thickness(12, 5) };
+        var add = new Button { Content = T("Añadir un paso"), Padding = new Thickness(12, 5) };
         var flyout = new MenuFlyout();
         foreach (var group in Batch.Steps.GroupBy(t => t.Group))
         {
@@ -120,10 +120,10 @@ public sealed partial class MainWindow
             flyout.Items.Add(level);
         }
         add.Flyout = flyout;
-        var choose = new Button { Content = "Elegir…", Padding = new Thickness(12, 5), Margin = new Thickness(0, 0, 10, 0) };
+        var choose = new Button { Content = T("Elegir…"), Padding = new Thickness(12, 5), Margin = new Thickness(0, 0, 10, 0) };
         choose.Click += async (_, _) =>
         {
-            var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Dónde se guarda lo que salga" });
+            var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T("Dónde se guarda lo que salga") });
             if (picked.Count > 0 && picked[0].TryGetLocalPath() is { } path) { folder = path; ShowFolder(); }
         };
         ShowSteps(); ShowSaved(); ShowFolder();
@@ -133,15 +133,15 @@ public sealed partial class MainWindow
             Spacing = 8,
             Children =
             {
-                Title("Qué se hace"), saved, list, add, name,
-                Title("Con qué ficheros"), ToolForm.FileList((Window)this, "Ficheros", ["pdf", .. Importer.Extensions.Select(e => e[1..])], files, all => { files = all; ShowFolder(); }),
-                Title("Dónde se guarda"), new DockPanel { Children = { Docked(choose, Dock.Left), where } }, Muted("Los originales no se tocan."), message
+                Title(T("Qué se hace")), saved, list, add, name,
+                Title(T("Con qué ficheros")), ToolForm.FileList((Window)this, T("Ficheros"), ["pdf", .. Importer.Extensions.Select(e => e[1..])], files, all => { files = all; ShowFolder(); }),
+                Title(T("Dónde se guarda")), new DockPanel { Children = { Docked(choose, Dock.Left), where } }, Muted(T("Los originales no se tocan.")), message
             }
         };
-        bool ok = await Dialogs.FormAsync(this, "Varias acciones seguidas", 560, body, "Empezar", () =>
+        bool ok = await Dialogs.FormAsync(this, T("Varias acciones seguidas"), 560, body, T("Empezar"), () =>
         {
-            if (steps.Count == 0) { Say("Añade al menos un paso.", Paleta.Bad); return false; }
-            if (files.Count == 0) { Say("Añade los ficheros.", Paleta.Bad); return false; }
+            if (steps.Count == 0) { Say(T("Añade al menos un paso."), Paleta.Bad); return false; }
+            if (files.Count == 0) { Say(T("Añade los ficheros."), Paleta.Bad); return false; }
             return true;
         });
         // Lo escrito se guarda aunque al final no se empiece; las contraseñas, nunca.
@@ -157,18 +157,18 @@ public sealed partial class MainWindow
     private async Task<IReadOnlyList<BatchOutcome>> DoBatchAsync(IReadOnlyList<string> files, IReadOnlyList<BatchStep> steps, string folder)
     {
         var fonts = (await _editorReady).Fonts;
-        SetStatus("Trabajando…");
+        SetStatus(T("Trabajando…"));
         IReadOnlyList<BatchOutcome> results;
         try { results = await Task.Run(() => Batch.Run(files, steps, folder, fonts, text => Dispatcher.UIThread.Post(() => SetStatus(text)))); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus($"No se ha podido: {Reason.Of(e)}", Paleta.Bad); return []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus(T($"No se ha podido: {Reason.Of(e)}"), Paleta.Bad); return []; }
         int good = results.Count(r => r.Ok), look = results.Count(r => r is { Ok: true, Look: true });
-        SetStatus((good == results.Count ? $"Hechos {Plural(good, "fichero", "ficheros")}, en {folder}." : $"{Plural(good, "bien", "bien")} y {results.Count - good} sin hacer. Lo hecho está en {folder}.")
-            + (look > 0 ? $" En {Plural(look, "fichero", "ficheros")} no había nada que tachar: míralo antes de enviarlo." : ""), good == results.Count && look == 0 ? Paleta.Good : Paleta.Warn);
+        SetStatus((good == results.Count ? T($"Hechos {Plural(good, T("fichero"), T("ficheros"))}, en {folder}.") : T($"{Plural(good, T("bien"), T("bien"))} y {results.Count - good} sin hacer. Lo hecho está en {folder}."))
+            + (look > 0 ? T($" En {Plural(look, T("fichero"), T("ficheros"))} no había nada que tachar: míralo antes de enviarlo.") : ""), good == results.Count && look == 0 ? Paleta.Good : Paleta.Warn);
         LastReport = [.. results.Select(r => (Path.GetFileName(r.File), r.Ok ? string.Join(", ", r.Made.Select(Path.GetFileName)) + (r.Message.Length > 0 ? "\n" + r.Message : "") : r.Message))];
         if (_testing) return results;
         var rows = Rows(LastReport);
-        if (await Dialogs.FormAsync(this, good == results.Count && look == 0 ? "Terminado" : "Terminado, con avisos", 560, new ScrollViewer { MaxHeight = Dialogs.Room(this, 420), Padding = new Thickness(0, 0, 14, 0), Content = rows }, "Abrir la carpeta") && OperatingSystem.IsWindows())
-            if (OperatingSystem.IsMacOS()) Mac.MacServices.OpenFolder(folder); else Windows.Explorer.Open(folder);
+        if (await Dialogs.FormAsync(this, good == results.Count && look == 0 ? T("Terminado") : T("Terminado, con avisos"), 560, new ScrollViewer { MaxHeight = Dialogs.Room(this, 420), Padding = new Thickness(0, 0, 14, 0), Content = rows }, T("Abrir la carpeta")) && OperatingSystem.IsWindows())
+            if (OperatingSystem.IsMacOS()) Mac.MacServices.OpenFolder(folder); else if (Brand.Linux) Linux.LinuxServices.OpenFolder(folder); else Windows.Explorer.Open(folder);
         return results;
     }
 
@@ -176,7 +176,7 @@ public sealed partial class MainWindow
     private async Task<Dictionary<string, string>?> AskStepAsync(DocumentTool tool, IReadOnlyDictionary<string, string>? start)
     {
         if (tool.Fields.Count == 0) return [];
-        var form = new ToolForm(tool with { Accept = "Añadir", Preview = tool.Preview && _session is not null }, tool.Preview ? _session : null, _pages.Count > 0 ? CurrentPage() : 0, (await _editorReady).Fonts, start ?? Remembered(tool), (_, _, _) => Task.FromResult<string?>(null), this);
+        var form = new ToolForm(tool with { Accept = T("Añadir"), Preview = tool.Preview && _session is not null }, tool.Preview ? _session : null, _pages.Count > 0 ? CurrentPage() : 0, (await _editorReady).Fonts, start ?? Remembered(tool), (_, _, _) => Task.FromResult<string?>(null), this);
         await form.ShowDialog(Dialogs.Current?.Window ?? (Window)this);
         return form.Accepted ? new(form.Values) : null;
     }

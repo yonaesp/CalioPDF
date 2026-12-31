@@ -15,9 +15,9 @@ public static class JoinTools
 {
     public static IEnumerable<DocumentTool> All() =>
     [
-        new("combinar", "Páginas", T("Combinar archivos"), "Combine", T("Varios PDF en uno, con índice y portada si quieres"), Join)
+        new("combinar", T("Páginas"), T("Combinar archivos"), "Combine", T("Varios PDF en uno, con índice y portada si quieres"), Join)
         {
-            Creates = true, Accept = T("Combinar"), Words = "juntar unir fusionar índice portada tabla de contenidos",
+            Creates = true, Accept = T("Combinar"), Words = T("juntar unir fusionar índice portada tabla de contenidos"),
             Fields = [new("ficheros", T("PDF, en su orden"), FieldKind.Files) { Extensions = ["pdf"] }, new("marcadores", T("Un marcador con el nombre de cada archivo"), FieldKind.Check, "sí"), .. Front],
         },
     ];

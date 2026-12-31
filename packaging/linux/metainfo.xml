@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>@@ID@@</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>@@NOMBRE@@</name>
+  <summary>Edit, sign, redact and convert PDF files</summary>
+  <summary xml:lang="es">Edita, firma, tacha y convierte ficheros PDF</summary>
+  <summary xml:lang="fr">Modifier, signer, caviarder et convertir des fichiers PDF</summary>
+  <summary xml:lang="de">PDF-Dateien bearbeiten, signieren, schwärzen und umwandeln</summary>
+  <summary xml:lang="it">Modifica, firma, oscura e converti file PDF</summary>
+  <summary xml:lang="pt">Edite, assine, tarje e converta arquivos PDF</summary>
+  <description>
+    <p>Click a word, change it, and it keeps the original typeface. Comment, fill in forms, sign, recognize scanned text, merge and split pages, and convert to Word, Excel and other formats. Redacted data is deleted from the file, not covered. No account, no ads and no usage statistics.</p>
+    <p xml:lang="es">Pinchas en una palabra, la cambias y sigue con la letra del original. Comenta, rellena formularios, firma, reconoce lo escaneado, junta y divide páginas, y convierte a Word, Excel y otros formatos. Lo tachado se borra del fichero, no se tapa. Sin cuenta, sin publicidad y sin estadísticas de uso.</p>
+  </description>
+  <launchable type="desktop-id">@@ID@@.desktop</launchable>
+  <url type="homepage">@@WEB@@</url>
+  <url type="bugtracker">@@CODIGO@@/issues</url>
+  <developer id="com.caliopdf"><name>yonaesp</name></developer>
+  <categories><category>Office</category></categories>
+  <provides><mediatype>application/pdf</mediatype></provides>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="@@VERSION@@" date="@@FECHA@@"/></releases>
+</component>

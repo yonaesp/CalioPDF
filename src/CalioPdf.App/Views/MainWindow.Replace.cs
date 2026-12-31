@@ -10,8 +10,8 @@ namespace CalioPdf.App.Views;
 public sealed partial class MainWindow
 {
     private readonly StackPanel _replaceRow = new() { Orientation = Orientation.Horizontal, Spacing = 6, IsVisible = false };
-    private readonly TextBox _replaceBox = new() { PlaceholderText = "Reemplazar por", Width = 220, FontSize = 13, MinHeight = 28 };
-    private readonly CheckBox _wholeWord = new() { Content = "Palabra entera", FontSize = 12, MinHeight = 28 };
+    private readonly TextBox _replaceBox = new() { PlaceholderText = T("Reemplazar por"), Width = 220, FontSize = 13, MinHeight = 28 };
+    private readonly CheckBox _wholeWord = new() { Content = T("Palabra entera"), FontSize = 12, MinHeight = 28 };
 
     private Control BuildReplaceRow()
     {
@@ -28,7 +28,7 @@ public sealed partial class MainWindow
             else if (e.Key == Key.Enter) { e.Handled = true; _ = ReplaceAsync(all: false); }
         };
         _wholeWord.IsCheckedChanged += (_, _) => _ = SearchAsync();
-        _replaceRow.Children.AddRange([_replaceBox, _wholeWord, Make("Todos", true), Make("Reemplazar", false)]);
+        _replaceRow.Children.AddRange([_replaceBox, _wholeWord, Make(T("Todos"), true), Make(T("Reemplazar"), false)]);
         return _replaceRow;
     }
 
@@ -61,17 +61,17 @@ public sealed partial class MainWindow
         }
         TextEditService editor = await _editorReady;
         TextReplacer.Result? result = null;
-        SetStatus("Reemplazando…");
+        SetStatus(T("Reemplazando…"));
         await RunEditAsync(bytes =>
         {
             TextReplacer.Result made = TextReplacer.Run(editor, bytes, options, only);
             result ??= made;
             // Sin nada cambiado no se apunta un paso en Deshacer.
-            return made.Replaced == 0 ? throw new NotSupportedException(made.Why ?? "ese texto no está entre lo que se puede editar.") : made.Document;
-        }, "Reemplazado.");
+            return made.Replaced == 0 ? throw new NotSupportedException(made.Why ?? T("ese texto no está entre lo que se puede editar.")) : made.Document;
+        }, T("Reemplazado."));
         if (result is not { Replaced: > 0 } done) return;
-        SetStatus((done.Replaced == 1 ? "1 cambio hecho." : $"{done.Replaced} cambios hechos.")
-            + (done.Refused == 0 ? "" : $" {done.Refused} no se han podido: {done.Why}")
-            + (done.Unread == 0 ? "" : done.Unread == 1 ? " Hay 1 página que no se ha podido mirar." : $" Hay {done.Unread} páginas que no se han podido mirar."), done.Refused + done.Unread == 0 ? Paleta.Good : Paleta.Warn);
+        SetStatus((done.Replaced == 1 ? T("1 cambio hecho.") : T($"{done.Replaced} cambios hechos."))
+            + (done.Refused == 0 ? "" : T($" {done.Refused} no se han podido: {done.Why}"))
+            + (done.Unread == 0 ? "" : done.Unread == 1 ? T(" Hay 1 página que no se ha podido mirar.") : T($" Hay {done.Unread} páginas que no se han podido mirar.")), done.Refused + done.Unread == 0 ? Paleta.Good : Paleta.Warn);
     }
 }

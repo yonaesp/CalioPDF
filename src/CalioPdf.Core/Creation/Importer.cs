@@ -25,18 +25,18 @@ public static class Importer
         if (PictureReader.Extensions.Contains(ext)) return (Pictures([path], options with { Paper = options.Paper }, cancel), null);
         // Los formatos antiguos no se pueden mirar por dentro antes de dárselos a Office, y una página puede llamar a otro equipo: lo decide el usuario.
         if (!options.Trusted && Programs.NeedsTrust(path)) throw new NotSupportedException(Programs.TrustMessage);
-        if (Programs.Web.Contains(ext)) return (Programs.Page(path, cancel), Programs.UsesInternet(path) ? "No se han cargado las imágenes ni los estilos que la página toma de internet." : null);
+        if (Programs.Web.Contains(ext)) return (Programs.Page(path, cancel), Programs.UsesInternet(path) ? T("No se han cargado las imágenes ni los estilos que la página toma de internet.") : null);
         if (Programs.Word.Contains(ext) || Programs.Excel.Contains(ext) || Programs.Slides.Contains(ext))
         {
-            if (Programs.Office(path, cancel, out bool cut) is { } made) return (made, cut ? "No se han cargado las imágenes o los datos que el documento toma de otro sitio." : null);
-            string Rough = OperatingSystem.IsMacOS() ? "Este Mac no tiene LibreOffice, que es quien conserva el formato: se ha pasado el contenido con el básico." : "Este equipo no tiene Office ni LibreOffice: se ha pasado el contenido con su formato básico.";
+            if (Programs.Office(path, cancel, out bool cut) is { } made) return (made, cut ? T("No se han cargado las imágenes o los datos que el documento toma de otro sitio.") : null);
+            string Rough = OperatingSystem.IsMacOS() ? T("Este Mac no tiene LibreOffice, que es quien conserva el formato: se ha pasado el contenido con el básico.") : T("Este equipo no tiene Office ni LibreOffice: se ha pasado el contenido con su formato básico.");
             if (ext is ".docx" or ".docm" or ".dotx")
             {
                 (List<Block> blocks, Sheet sheet) = OfficeReaders.Word(File.ReadAllBytes(path), Page(options, title, false));
                 return (new Composer(fonts, sheet with { Foot = null }).Build(Filled(blocks), cancel), Rough);
             }
             if (ext is ".xlsx" or ".xlsm") return (Book(File.ReadAllBytes(path), fonts, options, title, cancel), Rough);
-            throw new NotSupportedException(OperatingSystem.IsMacOS() ? "para este tipo de fichero hace falta tener instalado LibreOffice." : "para este tipo de fichero hace falta tener instalado Office o LibreOffice.");
+            throw new NotSupportedException(OperatingSystem.IsMacOS() ? T("para este tipo de fichero hace falta tener instalado LibreOffice.") : T("para este tipo de fichero hace falta tener instalado Office o LibreOffice."));
         }
         byte[] data = File.ReadAllBytes(path);
         if (Mails.Contains(ext)) return Mail.ToPdf(data, ext, fonts, options, title, cancel);
@@ -46,7 +46,7 @@ public static class Importer
         if (Tables.Contains(ext))
         {
             List<string[]> rows = TextReaders.Rows(text);
-            if (rows.Count == 0) throw new NotSupportedException("la tabla está vacía.");
+            if (rows.Count == 0) throw new NotSupportedException(T("la tabla está vacía."));
             return (Data([(title, rows)], fonts, options, title, cancel), null);
         }
         return (Written(text, Marked.Contains(ext), Path.GetDirectoryName(Path.GetFullPath(path)), fonts, options, title, cancel), null);
@@ -61,12 +61,12 @@ public static class Importer
         return new Composer(fonts, sheet).Build(Filled(blocks), cancel);
     }
 
-    private static List<Block> Filled(List<Block> blocks) => blocks.Count > 0 ? blocks : throw new NotSupportedException("el documento está vacío.");
+    private static List<Block> Filled(List<Block> blocks) => blocks.Count > 0 ? blocks : throw new NotSupportedException(T("el documento está vacío."));
 
     private static byte[] Book(byte[] data, FontResolver fonts, ImportOptions options, string title, CancellationToken cancel)
     {
         var sheets = OfficeReaders.Excel(data);
-        return sheets.Count > 0 ? Data(sheets, fonts, options, title, cancel) : throw new NotSupportedException("el libro no tiene datos.");
+        return sheets.Count > 0 ? Data(sheets, fonts, options, title, cancel) : throw new NotSupportedException(T("el libro no tiene datos."));
     }
 
     private static byte[] Data(List<(string Name, List<string[]> Rows)> tables, FontResolver fonts, ImportOptions options, string title, CancellationToken cancel)
@@ -99,7 +99,7 @@ public static class Importer
         for (int i = 0; i < paths.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
-            progress?.Invoke($"Leyendo {i + 1} de {paths.Count}…");
+            progress?.Invoke(T($"Leyendo {i + 1} de {paths.Count}…"));
             try { images.AddRange(PictureReader.Read(File.ReadAllBytes(paths[i]))); }
             // Si es una sola, quien avisa ya dice cuál.
             catch (NotSupportedException ex) when (paths.Count > 1) { throw new NotSupportedException($"«{Path.GetFileName(paths[i])}»: {ex.Message}"); }
@@ -109,7 +109,7 @@ public static class Importer
 
     public static byte[] Pictures(IReadOnlyList<PageImage> images, ImportOptions options)
     {
-        if (images.Count == 0) throw new NotSupportedException("no hay ninguna imagen.");
+        if (images.Count == 0) throw new NotSupportedException(T("no hay ninguna imagen."));
         var builder = new PdfDocumentBuilder().SetMetadata(new PdfDocumentMetadata { Producer = Brand.Name, Creator = Brand.Name });
         double margin = options.Margin * 72 / 25.4;
         foreach (PageImage i in images)
@@ -131,11 +131,11 @@ public static class Importer
     /// <summary>Un libro: lo maqueta el motor, con sus estilos. Si se deja un capítulo (una tabla que no le cabe), se rehace entero con lo nuestro: sin estilos, pero sin perder nada.</summary>
     private static (byte[] Pdf, string? Note) Epub(byte[] data, FontResolver fonts, ImportOptions options, string title, CancellationToken cancel)
     {
-        KillerPdf.Engine.Fonts.TrueTypeFont letter = (fonts.Resolve(new FontRequest("Georgia", false, false, "aeiou1"), null) ?? throw new NotSupportedException("no hay ninguna fuente instalada.")).Font;
+        KillerPdf.Engine.Fonts.TrueTypeFont letter = (fonts.Resolve(new FontRequest("Georgia", false, false, "aeiou1"), null) ?? throw new NotSupportedException(T("no hay ninguna fuente instalada."))).Font;
         (double w, double h) = Sheet.Paper(options.Paper);
         EpubDocument book;
         try { book = EpubDocument.Open(data, cancel); }
-        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException)) { throw new NotSupportedException("el libro está dañado o lleva protección anticopia."); }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException)) { throw new NotSupportedException(T("el libro está dañado o lleva protección anticopia.")); }
         bool lost = false;
         try
         {
@@ -167,7 +167,7 @@ public static class Importer
             }
             catch (Exception ex) when (ex is System.Xml.XmlException or KeyNotFoundException) { failed++; }
         }
-        return (new Composer(fonts, sheet).Build(Filled(blocks), cancel), failed == 0 ? "El libro se ha pasado con su formato básico, sin sus estilos." : $"No se {(failed == 1 ? "ha podido leer un capítulo" : $"han podido leer {failed} capítulos")} del libro.");
+        return (new Composer(fonts, sheet).Build(Filled(blocks), cancel), failed == 0 ? T("El libro se ha pasado con su formato básico, sin sus estilos.") : T($"No se {(failed == 1 ? T("ha podido leer un capítulo") : T($"han podido leer {failed} capítulos"))} del libro."));
     }
 
     /// <summary>«OEBPS/c1.xhtml» y «../img/a.png» → «img/a.png».</summary>

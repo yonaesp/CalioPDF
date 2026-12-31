@@ -26,11 +26,11 @@ public partial class MainWindow
             b.Click += (_, _) => { _textBar!.IsVisible = false; _ = run(); };
             row.Children.Add(b);
         }
-        Add(Icons.Note, "Comentar este texto", CommentSelectionAsync);
-        Add(Icons.Strike, "Tachar", () => PlaceAsync(OverlayKind.StrikeOut));
-        Add(Icons.Underline, "Subrayar", () => PlaceAsync(OverlayKind.Underline));
-        Add(Icons.Highlight, "Resaltar", () => PlaceAsync(OverlayKind.Highlight));
-        Add(Icons.Copy, "Copiar (Ctrl+C)", CopySelectionAsync);
+        Add(Icons.Note, T("Comentar este texto"), CommentSelectionAsync);
+        Add(Icons.Strike, T("Tachar", "texto"), () => PlaceAsync(OverlayKind.StrikeOut));
+        Add(Icons.Underline, T("Subrayar"), () => PlaceAsync(OverlayKind.Underline));
+        Add(Icons.Highlight, T("Resaltar"), () => PlaceAsync(OverlayKind.Highlight));
+        Add(Icons.Copy, T("Copiar (Ctrl+C)"), CopySelectionAsync);
         return _textBar = new Border
         {
             IsVisible = false, Child = row, Padding = new Thickness(3), Background = Paleta.Chrome, BorderBrush = Paleta.Divider, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
@@ -133,7 +133,7 @@ public partial class MainWindow
         if (_session is null || _pages.Count == 0) return;
         SettleView();
         List<ViewPlace> from = back ? _viewsBack : _viewsNext, to = back ? _viewsNext : _viewsBack;
-        if (from.Count == 0) { SetStatus(back ? "No hay una vista anterior." : "No hay una vista siguiente."); return; }
+        if (from.Count == 0) { SetStatus(back ? T("No hay una vista anterior.") : T("No hay una vista siguiente.")); return; }
         ViewPlace next = from[^1];
         from.RemoveAt(from.Count - 1);
         to.Add(ViewNow());

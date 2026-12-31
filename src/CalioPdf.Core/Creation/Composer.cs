@@ -148,7 +148,7 @@ public sealed class Composer(FontResolver fonts, Sheet sheet)
             case Words w: return Text(w, width, parent);
             case Grid g:
                 // Cada tabla de dentro es un nivel más al medir, al dibujar y al escribir el fichero.
-                if (++_nested > 60) throw new NotSupportedException("lleva demasiadas tablas unas dentro de otras.");
+                if (++_nested > 60) throw new NotSupportedException(T("lleva demasiadas tablas unas dentro de otras."));
                 try { return Table(g, width, parent, room); }
                 finally { _nested--; }
             case Picture p:
@@ -346,7 +346,7 @@ public sealed class Composer(FontResolver fonts, Sheet sheet)
         string family = run.Mono ? sheet.Mono : sheet.Family;
         if (_faces.TryGetValue((family, run.Bold, run.Italic), out TrueTypeFont? known)) return known;
         return _faces[(family, run.Bold, run.Italic)] = (fonts.Find(family, run.Bold, run.Italic, "aeiou1") ?? fonts.Resolve(new FontRequest(family, run.Bold, run.Italic, "aeiou1"), null)
-            ?? throw new NotSupportedException("no hay ninguna fuente que pueda escribir este texto.")).Font;
+            ?? throw new NotSupportedException(T("no hay ninguna fuente que pueda escribir este texto."))).Font;
     }
 
     private static readonly string[] Spare = ["Segoe UI Symbol", "Segoe UI", "Segoe UI Emoji", "Arial", "Microsoft YaHei", "MS Gothic", "Yu Gothic", "Malgun Gothic", "Nirmala UI", "DejaVu Sans", "Liberation Sans"];

@@ -114,7 +114,7 @@ public static class CommentExchange
             using var reader = XmlReader.Create(new MemoryStream(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             document = XDocument.Load(reader);
         }
-        catch (XmlException e) { throw new FormatException("no es un fichero XFDF, o está dañado.", e); }
+        catch (XmlException e) { throw new FormatException(T("no es un fichero XFDF, o está dañado."), e); }
         var found = new List<(string Name, Comment Comment)>();
         var replies = new List<(string To, CommentReply Reply)>();
         foreach (XElement e in document.Descendants().Where(e => e.Name.LocalName == "annots").Elements())
@@ -128,7 +128,7 @@ public static class CommentExchange
             if (Attribute("inreplyto") is { Length: > 0 } to)
             {
                 ReviewState? state = Attribute("state") is { Length: > 0 } s ? Enum.TryParse(s, out ReviewState known) ? known : ReviewState.None : null;
-                if (replies.Count >= MaxComments) throw new InvalidDataException("trae demasiados comentarios.");
+                if (replies.Count >= MaxComments) throw new InvalidDataException(T("trae demasiados comentarios."));
                 if (Attribute("statemodel") != "Marked") replies.Add((to, new CommentReply(author, contents, OverlayService.ReadDate(Attribute("date")), state)));
                 continue;
             }
@@ -178,7 +178,7 @@ public static class CommentExchange
             if (made is null or { Kind: OverlayKind.Ink, Strokes.Length: 0 }) continue;
             // Lo mismo que se le exige a la ficha de un PDF: medidas con sentido y todo lo que hace falta para dibujarlo.
             if (OverlaySpec.FromJson(made.ToJson()) is null) continue;
-            if (found.Count >= MaxComments || replies.Count >= MaxComments) throw new InvalidDataException("trae demasiados comentarios.");
+            if (found.Count >= MaxComments || replies.Count >= MaxComments) throw new InvalidDataException(T("trae demasiados comentarios."));
             found.Add((Attribute("name"), new Comment(page, box, made, author, [])));
         }
         // Cada respuesta, a un solo comentario: con el nombre repetido se multiplicarían.

@@ -52,7 +52,7 @@ public static partial class Updates
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException or TaskCanceledException && !cancel.IsCancellationRequested)
         {
-            throw new Tools.ToolError("no se ha podido mirar si hay una versión nueva. Comprueba la conexión a internet.");
+            throw new Tools.ToolError(T("no se ha podido mirar si hay una versión nueva. Comprueba la conexión a internet."));
         }
     }
 
@@ -67,14 +67,14 @@ public static partial class Updates
         string name = $"{Brand.Id}-{version}-instalador.exe", page = $"{Brand.Source}/releases/tag/v{version}";
         foreach (JsonElement file in release.GetProperty("assets").EnumerateArray())
         {
-            if (OperatingSystem.IsMacOS() || file.GetProperty("name").GetString() != name) continue;
+            if (OperatingSystem.IsMacOS() || Brand.Linux || file.GetProperty("name").GetString() != name) continue;
             string address = file.GetProperty("browser_download_url").GetString() ?? "";
             string hash = file.TryGetProperty("digest", out JsonElement digest) && digest.GetString() is { } d && d.StartsWith("sha256:", StringComparison.Ordinal) ? d[7..].ToLowerInvariant() : "";
             long size = file.GetProperty("size").GetInt64();
             if (address == $"{Brand.Source}/releases/download/v{version}/{name}" && hash.Length == 64 && size is > 0 and < Biggest) return new(version, page, address, size, hash);
         }
-        // En Mac solo se avisa si esa versión también ha salido para Mac: si no, se ofrecería una que no puede instalar.
-        if (OperatingSystem.IsMacOS() && !release.GetProperty("assets").EnumerateArray().Any(f => f.GetProperty("name").GetString() is { } n && n.StartsWith($"{Brand.Id}-{version}-mac", StringComparison.Ordinal))) return null;
+        // En Mac y en Linux solo se avisa si esa versión también ha salido para ellos: si no, se ofrecería una que no pueden instalar.
+        if ((OperatingSystem.IsMacOS() || Brand.Linux) && !release.GetProperty("assets").EnumerateArray().Any(f => f.GetProperty("name").GetString() is { } n && n.StartsWith($"{Brand.Id}-{version}-{(Brand.Linux ? "linux" : "mac")}", StringComparison.Ordinal))) return null;
         return new(version, page, null, 0, "");
     }
 
@@ -102,12 +102,12 @@ public static partial class Updates
                 }
             }
             if (done == update.Size && Convert.ToHexStringLower(hash.GetHashAndReset()) == update.Hash) return file;
-            throw new Tools.ToolError("la versión nueva ha llegado incompleta o cambiada, y no se ha instalado. Vuelve a intentarlo.");
+            throw new Tools.ToolError(T("la versión nueva ha llegado incompleta o cambiada, y no se ha instalado. Vuelve a intentarlo."));
         }
         catch (Exception e)
         {
             try { Directory.Delete(Path.GetDirectoryName(file)!, true); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
-            if (e is HttpRequestException or IOException || e is OperationCanceledException && !cancel.IsCancellationRequested) throw new Tools.ToolError("se ha cortado la descarga de la versión nueva. Comprueba la conexión a internet.");
+            if (e is HttpRequestException or IOException || e is OperationCanceledException && !cancel.IsCancellationRequested) throw new Tools.ToolError(T("se ha cortado la descarga de la versión nueva. Comprueba la conexión a internet."));
             throw;
         }
     }

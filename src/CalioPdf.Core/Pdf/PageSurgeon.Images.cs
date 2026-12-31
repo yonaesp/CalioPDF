@@ -36,7 +36,7 @@ public static partial class PageSurgeon
     {
         PdfContentBounds b = image.Bounds;
         var part = new PdfContentBounds(Math.Max(b.Left, keep.Left), Math.Max(b.Bottom, keep.Bottom), Math.Min(b.Right, keep.Right), Math.Min(b.Top, keep.Top));
-        if (part.Width < 3 || part.Height < 3) throw new NotSupportedException("la zona marcada no cae sobre la imagen.");
+        if (part.Width < 3 || part.Height < 3) throw new NotSupportedException(T("la zona marcada no cae sobre la imagen."));
         return Rewrite(source, image.PageIndex, b, b, image, delete: false, keep: part);
     }
 }

@@ -54,38 +54,38 @@ public sealed partial class MainWindow
         }
         var items = new List<Control>
         {
-            On(copy, Icons.Copy, "Copiar página como imagen", () => _ = CopyPageImageAsync(page())),
-            On(copy, Icons.Image, "Guardar página como imagen…", () => _ = SavePageImageAsync(page())),
+            On(copy, Icons.Copy, T("Copiar página como imagen"), () => _ = CopyPageImageAsync(page())),
+            On(copy, Icons.Image, T("Guardar página como imagen…"), () => _ = SavePageImageAsync(page())),
             new Separator(),
-            On(print, Icons.Print, "Imprimir esta página…", () => _ = PrintAsync(page())),
-            On(print, Icons.PrintView, "Imprimir la vista actual…", () => _ = PrintAsync(page(), view is null ? VisiblePart(_pages.ElementAtOrDefault(page())) : view()))
+            On(print, Icons.Print, T("Imprimir esta página…"), () => _ = PrintAsync(page())),
+            On(print, Icons.PrintView, T("Imprimir la vista actual…"), () => _ = PrintAsync(page(), view is null ? VisiblePart(_pages.ElementAtOrDefault(page())) : view()))
         };
         // Desde una miniatura no hay «vista»: lo que se ve es la página entera.
         if (session is not null && view is null) items.RemoveAt(items.Count - 1);
         items.Add(new Separator());
-        items.Add(On(edit && copy, Icons.CopyPage, "Copiar página", () => _ = CopyPagesAsync([page()])));
+        items.Add(On(edit && copy, Icons.CopyPage, T("Copiar página"), () => _ = CopyPagesAsync([page()])));
         if (copied is { Count: > 0 })
-            items.Add(BeforeAfter(Icons.Paste, copied.Count > 1 ? $"Pegar {copied.Count} PDF copiados" : IsOwnCopy(copied[0]) ? "Pegar la página copiada" : $"Pegar «{Path.GetFileName(copied[0])}»",
+            items.Add(BeforeAfter(Icons.Paste, copied.Count > 1 ? T($"Pegar {copied.Count} PDF copiados") : IsOwnCopy(copied[0]) ? T("Pegar la página copiada") : T($"Pegar «{Path.GetFileName(copied[0])}»"),
                 at => _ = PasteFilesAsync(copied, at)));
-        items.Add(On(edit && session?.PageCount != 1, Icons.Trash, "Eliminar página", () => _ = PageOperationAsync(page(), (b, p) => PageOperations.Delete(b, [p]), "Página eliminada. Deshacer la recupera.")));
-        items.Add(On(edit && copy, Icons.Extract, "Extraer página…", () => _ = ExtractAsync([page()])));
-        items.Add(BeforeAfter(Icons.BlankPage, "Insertar página en blanco", at =>
+        items.Add(On(edit && session?.PageCount != 1, Icons.Trash, T("Eliminar página"), () => _ = PageOperationAsync(page(), (b, p) => PageOperations.Delete(b, [p]), T("Página eliminada. Deshacer la recupera."))));
+        items.Add(On(edit && copy, Icons.Extract, T("Extraer página…"), () => _ = ExtractAsync([page()])));
+        items.Add(BeforeAfter(Icons.BlankPage, T("Insertar página en blanco"), at =>
         {
             int like = page();
-            _ = PageOperationAsync(at, (b, p) => PageOperations.InsertBlank(b, p, like), "Página en blanco insertada.", goTo: at);
+            _ = PageOperationAsync(at, (b, p) => PageOperations.InsertBlank(b, p, like), T("Página en blanco insertada."), goTo: at);
         }));
         items.Add(new Separator());
-        items.Add(On(edit, Icons.RotateLeft, "Girar a la izquierda", () => _ = PageOperationAsync(page(), (b, p) => PageOperations.Rotate(b, [p], false), "Página girada.")));
-        items.Add(On(edit, Icons.Rotate, "Girar a la derecha", () => _ = PageOperationAsync(page(), (b, p) => PageOperations.Rotate(b, [p], true), "Página girada.")));
+        items.Add(On(edit, Icons.RotateLeft, T("Girar a la izquierda"), () => _ = PageOperationAsync(page(), (b, p) => PageOperations.Rotate(b, [p], false), T("Página girada."))));
+        items.Add(On(edit, Icons.Rotate, T("Girar a la derecha"), () => _ = PageOperationAsync(page(), (b, p) => PageOperations.Rotate(b, [p], true), T("Página girada."))));
         items.Add(new Separator());
-        items.Add(On(true, Icons.Info, "Información de la página…", () => _ = ShowPageInfoAsync(page())));
+        items.Add(On(true, Icons.Info, T("Información de la página…"), () => _ = ShowPageInfoAsync(page())));
         return items;
 
         MenuItem BeforeAfter(string icon, string text, Action<int> insertAt)
         {
             var group = new MenuItem { Header = text, Icon = Icons.Make(icon, 16), IsEnabled = edit };
-            group.Items.Add(Item("Antes de esta", "", () => insertAt(page())));
-            group.Items.Add(Item("Después de esta", "", () => insertAt(page() + 1)));
+            group.Items.Add(Item(T("Antes de esta"), "", () => insertAt(page())));
+            group.Items.Add(Item(T("Después de esta"), "", () => insertAt(page() + 1)));
             return group;
         }
     }
@@ -96,18 +96,18 @@ public sealed partial class MainWindow
         var pages = Selection;
         return
         [
-            IconItem(Icons.CopyPage, $"Copiar {pages.Count} páginas", () => _ = CopyPagesAsync(pages)),
-            IconItem(Icons.Extract, $"Extraer {pages.Count} páginas…", () => _ = ExtractAsync(pages)),
-            IconItem(Icons.Trash, $"Eliminar {pages.Count} páginas", () => _ = DeleteSelectedAsync()),
+            IconItem(Icons.CopyPage, T($"Copiar {pages.Count} páginas"), () => _ = CopyPagesAsync(pages)),
+            IconItem(Icons.Extract, T($"Extraer {pages.Count} páginas…"), () => _ = ExtractAsync(pages)),
+            IconItem(Icons.Trash, T($"Eliminar {pages.Count} páginas"), () => _ = DeleteSelectedAsync()),
             new Separator(),
-            IconItem(Icons.RotateLeft, "Girar a la izquierda", () => _ = RotateSelectedAsync(false)),
-            IconItem(Icons.Rotate, "Girar a la derecha", () => _ = RotateSelectedAsync(true))
+            IconItem(Icons.RotateLeft, T("Girar a la izquierda"), () => _ = RotateSelectedAsync(false)),
+            IconItem(Icons.Rotate, T("Girar a la derecha"), () => _ = RotateSelectedAsync(true))
         ];
     }
 
     private async Task<bool> PageOperationAsync(int page, Func<byte[], int, byte[]> operation, string done, int? goTo = null)
     {
-        if (_session is null) { SetStatus("Abre antes un PDF."); return false; }
+        if (_session is null) { SetStatus(T("Abre antes un PDF.")); return false; }
         if (!await CommitAllAsync() || !await RunPageOperationAsync(b => operation(b, page), done, [goTo ?? page])) return false;
         if (goTo is { } target) ShowPage(target);
         return true;
@@ -138,8 +138,8 @@ public sealed partial class MainWindow
 
     private async Task CopyPageImageAsync(int page)
     {
-        if (_session is not { } session) { SetStatus("Abre antes un PDF."); return; }
-        if (!session.CanCopy) { SetStatus("El autor de este PDF no permite copiar su contenido.", Paleta.Bad); return; }
+        if (_session is not { } session) { SetStatus(T("Abre antes un PDF.")); return; }
+        if (!session.CanCopy) { SetStatus(T("El autor de este PDF no permite copiar su contenido."), Paleta.Bad); return; }
         if (Clipboard is null || !await CommitAllAsync()) return;
         try
         {
@@ -148,17 +148,17 @@ public sealed partial class MainWindow
             double scale = Math.Min(200 / 72.0, Math.Sqrt(20e6 / (w * h)));
             PageBitmap pixels = await Task.Run(() => session.Render.Render(page, scale));
             await ToClipboardAsync(pixels, AlphaFormat.Opaque);
-            SetStatus($"Página {page + 1} copiada como imagen ({pixels.Width} × {pixels.Height}). Pégala con Ctrl+V donde quieras.", Paleta.Good);
+            SetStatus(T($"Página {page + 1} copiada como imagen ({pixels.Width} × {pixels.Height}). Pégala con Ctrl+V donde quieras."), Paleta.Good);
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); SetStatus($"No se pudo copiar: {Reason.Of(e)}", Paleta.Bad); }
+        catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); SetStatus(T($"No se pudo copiar: {Reason.Of(e)}"), Paleta.Bad); }
     }
 
     private async Task SavePageImageAsync(int page)
     {
-        if (_session is not { } session) { SetStatus("Abre antes un PDF."); return; }
-        if (!session.CanCopy) { SetStatus("El autor de este PDF no permite copiar ni exportar su contenido.", Paleta.Bad); return; }
+        if (_session is not { } session) { SetStatus(T("Abre antes un PDF.")); return; }
+        if (!session.CanCopy) { SetStatus(T("El autor de este PDF no permite copiar ni exportar su contenido."), Paleta.Bad); return; }
         if (!await CommitAllAsync()) return;
-        if (await PickSaveAsync("Guardar la página como imagen", $"{Path.GetFileNameWithoutExtension(session.DisplayName)}_pág{page + 1}.png", ("Imagen PNG", "png"), ("Imagen JPG", "jpg")) is not { } path) return;
+        if (await PickSaveAsync(T("Guardar la página como imagen"), T($"{Path.GetFileNameWithoutExtension(session.DisplayName)}_pág{page + 1}.png"), (T("Imagen PNG"), "png"), (T("Imagen JPG"), "jpg")) is not { } path) return;
         bool jpg = Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg";
         try
         {
@@ -169,9 +169,9 @@ public sealed partial class MainWindow
                 double real = bitmap.Width / session.Render.GetGeometry(page).Displayed.Width * 72;
                 File.WriteAllBytes(path, Pictures.Encode(bitmap, jpg, 90, (int)Math.Round(real), false));
             });
-            SetStatus($"Página {page + 1} guardada en {Path.GetFileName(path)}.", Paleta.Good);
+            SetStatus(T($"Página {page + 1} guardada en {Path.GetFileName(path)}."), Paleta.Good);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { SetStatus($"No se pudo guardar: {Reason.Of(e)}", Paleta.Bad); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { SetStatus(T($"No se pudo guardar: {Reason.Of(e)}"), Paleta.Bad); }
     }
 
     private static string CopiesFolder => Path.Combine(Brand.TempFolder, "copiadas");
@@ -180,9 +180,9 @@ public sealed partial class MainWindow
     /// <summary>Copia páginas como un PDF: se pega aquí, en otra ventana del programa, en un correo o en una carpeta.</summary>
     private async Task CopyPagesAsync(IReadOnlyList<int> pages)
     {
-        if (_session is not { } session) { SetStatus("Abre antes un PDF."); return; }
-        if (!session.CanModify || !session.CanCopy) { SetStatus("El autor de este PDF no permite copiar su contenido.", Paleta.Bad); return; }
-        if (Clipboard is not { } clipboard || !await CommitAllAsync() || !await UnprotectedOutAsync(session, "la copia")) return;
+        if (_session is not { } session) { SetStatus(T("Abre antes un PDF.")); return; }
+        if (!session.CanModify || !session.CanCopy) { SetStatus(T("El autor de este PDF no permite copiar su contenido."), Paleta.Bad); return; }
+        if (Clipboard is not { } clipboard || !await CommitAllAsync() || !await UnprotectedOutAsync(session, T("la copia"))) return;
         byte[] source = session.Bytes;
         string name = $"{Path.GetFileNameWithoutExtension(session.DisplayName)}_{PageRange(pages)}.pdf";
         try
@@ -198,15 +198,15 @@ public sealed partial class MainWindow
                 File.WriteAllBytes(target, copy);
                 return target;
             });
-            if (await StorageProvider.TryGetFileFromPathAsync(path) is not { } file) throw new IOException("no se encuentra la copia.");
+            if (await StorageProvider.TryGetFileFromPathAsync(path) is not { } file) throw new IOException(T("no se encuentra la copia."));
             await clipboard.SetFileAsync(file);
             await clipboard.FlushAsync();
-            SetStatus($"{(pages.Count == 1 ? $"Página {pages[0] + 1} copiada" : $"{pages.Count} páginas copiadas")}. Pégala con el botón derecho en este PDF o en otro, o con Ctrl+V en un correo o una carpeta."
-                .Replace("Pégala", pages.Count == 1 ? "Pégala" : "Pégalas"), Paleta.Good);
+            SetStatus(pages.Count == 1 ? T($"Página {pages[0] + 1} copiada. Pégala con el botón derecho en este PDF o en otro, o con Ctrl+V en un correo o una carpeta.")
+                : T($"{pages.Count} páginas copiadas. Pégalas con el botón derecho en este PDF o en otro, o con Ctrl+V en un correo o una carpeta."), Paleta.Good);
         }
         catch (Exception e) when (e is not OutOfMemoryException) // también si otro programa tiene cogido el portapapeles
         {
-            SetStatus($"No se pudo copiar: {Reason.Of(e)}", Paleta.Bad);
+            SetStatus(T($"No se pudo copiar: {Reason.Of(e)}"), Paleta.Bad);
         }
     }
 
@@ -252,35 +252,35 @@ public sealed partial class MainWindow
 
     private async Task ShowPageInfoAsync(int page)
     {
-        if (_session is not { } session) { SetStatus("Abre antes un PDF."); return; }
+        if (_session is not { } session) { SetStatus(T("Abre antes un PDF.")); return; }
         int added = _items.Count(i => i.PageIndex == page);
         var rows = await Task.Run(() => PageRows(session, page, added));
-        await ShowRowsAsync($"Página {page + 1}", rows);
+        await ShowRowsAsync(T($"Página {page + 1}"), rows);
     }
 
     private static List<(string Name, string Value)> PageRows(DocumentSession session, int page, int added)
     {
         PageGeometry geometry = session.Render.GetGeometry(page);
         var (w, h) = geometry.Displayed;
-        var rows = new List<(string, string)> { ("Página", $"{page + 1} de {session.PageCount}"), ("Tamaño", PageInfo.Size(w, h)) };
-        if (geometry.Rotation != 0) rows.Add(("Girada", $"{geometry.Rotation * 90}° a la derecha"));
+        var rows = new List<(string, string)> { (T("Página"), T($"{page + 1} de {session.PageCount}")), (T("Tamaño"), PageInfo.Size(w, h)) };
+        if (geometry.Rotation != 0) rows.Add((T("Girada"), T($"{geometry.Rotation * 90}° a la derecha")));
         PageText text = session.Render.GetText(page);
         string all = text.Letters.Count == 0 ? "" : text.Copy(0, text.Letters.Count - 1);
         int words = all.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         var images = session.Render.GetImageSizes(page);
-        rows.Add(("Texto", words > 0 ? Plural(words, "palabra", "palabras") : images.Count > 0 ? "No tiene: es una imagen o un escaneado" : "No tiene"));
+        rows.Add((T("Texto"), words > 0 ? Plural(words, T("palabra"), T("palabras")) : images.Count > 0 ? T("No tiene: es una imagen o un escaneado") : T("No tiene")));
         if (images.Count > 0)
         {
             var dpi = images.Where(i => i.Dpi > 1).Select(i => Math.Round(i.Dpi)).ToList();
-            rows.Add(("Imágenes", $"{images.Count}" + (dpi.Count == 0 ? "" : dpi.Min() == dpi.Max() ? $" · {dpi[0]:0} ppp" : $" · de {dpi.Min():0} a {dpi.Max():0} ppp")));
+            rows.Add((T("Imágenes"), $"{images.Count}" + (dpi.Count == 0 ? "" : dpi.Min() == dpi.Max() ? $" · {dpi[0]:0} ppp" : T($" · de {dpi.Min():0} a {dpi.Max():0} ppp"))));
         }
-        if (added > 0) rows.Add(("Añadidos", Plural(added, "objeto o comentario", "objetos y comentarios")));
+        if (added > 0) rows.Add((T("Añadidos"), Plural(added, T("objeto o comentario"), T("objetos y comentarios"))));
         if (!session.CanModify) return rows;
         try
         {
             IReadOnlyList<(string Name, bool Embedded)> fonts;
             lock (session.EngineLock) fonts = PageInfo.Fonts(session.Engine, page);
-            if (fonts.Count > 0) rows.Add(("Fuentes", string.Join("\n", fonts.Select(f => f.Embedded ? f.Name : f.Name + " (no va dentro del PDF)"))));
+            if (fonts.Count > 0) rows.Add((T("Fuentes"), string.Join("\n", fonts.Select(f => f.Embedded ? f.Name : f.Name + T(" (no va dentro del PDF)")))));
         }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { }
         return rows;
@@ -293,7 +293,7 @@ public sealed partial class MainWindow
 
     private Control BuildPageBox()
     {
-        ToolTip.SetTip(_pageBox, "Escribe un número de página y pulsa Intro (Ctrl+G)");
+        ToolTip.SetTip(_pageBox, T("Escribe un número de página y pulsa Intro (Ctrl+G)"));
         _pageBox.GotFocus += (_, _) => Dispatcher.UIThread.Post(_pageBox.SelectAll);
         _pageBox.LostFocus += (_, _) => { UpdatePageLabel(); _pageBox.ClearSelection(); };
         _pageBox.KeyDown += (_, e) =>
@@ -309,8 +309,8 @@ public sealed partial class MainWindow
             Orientation = Orientation.Horizontal,
             Children =
             {
-                ToolButton(Icons.Prev, "Página anterior", () => GoToPage(CurrentPage() - _pagesPanel.Columns)), _pageBox, _pageCount,
-                ToolButton(Icons.Next, "Página siguiente", () => GoToPage(CurrentPage() + _pagesPanel.Columns))
+                ToolButton(Icons.Prev, T("Página anterior"), () => GoToPage(CurrentPage() - _pagesPanel.Columns)), _pageBox, _pageCount,
+                ToolButton(Icons.Next, T("Página siguiente"), () => GoToPage(CurrentPage() + _pagesPanel.Columns))
             }
         };
     }
@@ -324,7 +324,7 @@ public sealed partial class MainWindow
 
     private MenuItem TwoPagesItem()
     {
-        var item = new MenuItem { Header = "_Dos páginas a la vez", ToggleType = MenuItemToggleType.CheckBox };
+        var item = new MenuItem { Header = T("_Dos páginas a la vez"), ToggleType = MenuItemToggleType.CheckBox };
         item.Click += (_, _) => ShowColumns(item.IsChecked ? 2 : 1);
         return item;
     }
@@ -353,7 +353,7 @@ public sealed partial class MainWindow
     {
         IsVisible = false, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 24),
         Padding = new Thickness(16, 8), CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromArgb(0xD0, 0x20, 0x20, 0x20)),
-        Child = new Label { Text = Keyboard.Say("Esc o F11 para salir · flechas para pasar de página"), Foreground = Brushes.White, FontSize = 14 }
+        Child = new Label { Text = Keyboard.Say(T("Esc o F11 para salir · flechas para pasar de página")), Foreground = Brushes.White, FontSize = 14 }
     };
 
     private void ToggleFullScreen()
@@ -374,7 +374,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            if (_session is null) { SetStatus("Abre antes un PDF."); return; }
+            if (_session is null) { SetStatus(T("Abre antes un PDF.")); return; }
             if (_editorBox is not null || _textEditor is not null) { _ = CommitAllAsync(); }
             _beforeFullScreen = (WindowState, _leftPanel.IsVisible, _tool, _fitWidth, _fitPage, _zoom);
             SetTool(Tool.Hand);

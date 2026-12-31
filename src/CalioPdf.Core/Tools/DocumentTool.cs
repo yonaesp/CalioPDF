@@ -66,7 +66,7 @@ public sealed class ToolInput(byte[] bytes, string name, IReadOnlyDictionary<str
     public byte[] File(string key)
     {
         string path = Text(key);
-        if (path.Length == 0) throw new ToolError("falta elegir un fichero.");
+        if (path.Length == 0) throw new ToolError(T("falta elegir un fichero."));
         return System.IO.File.ReadAllBytes(path);
     }
 
@@ -105,7 +105,7 @@ public sealed record DocumentTool(string Id, string Group, string Name, string I
     public bool MovesPages { get; init; }
     /// <summary>No parte de un PDF: crea uno.</summary>
     public bool Creates { get; init; }
-    public string Accept { get; init; } = "Aplicar";
+    public string Accept { get; init; } = T("Aplicar");
     /// <summary>Con qué se abre el formulario, a partir de lo que se usó la última vez.</summary>
     public Func<Dictionary<string, string>, Dictionary<string, string>>? Start { get; init; }
 
@@ -118,9 +118,12 @@ public static class PageRange
     public static IReadOnlyList<int> Parse(string text, int count)
     {
         text = text.Trim().ToLowerInvariant();
+        // En el idioma de la app, y en castellano siempre: así viajan los valores guardados y los de la línea de órdenes.
+        static string Known(string word) => word == T("todas") ? "todas" : word == T("pares") ? "pares" : word == T("impares") ? "impares" : word == T("última") ? "última" : word;
+        text = Known(text);
         if (text is "" or "todas" or "todo") return [.. Enumerable.Range(0, count)];
         var pages = new List<int>();
-        foreach (string raw in text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (string raw in text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(Known))
         {
             switch (raw)
             {
@@ -131,9 +134,9 @@ public static class PageRange
             }
             string[] ends = raw.Split('-', StringSplitOptions.TrimEntries);
             if (ends.Length > 2 || !End(ends[0], 1, out int from) || !End(ends[^1], count, out int to))
-                throw new ToolError($"no entiendo las páginas «{raw}». Escribe, por ejemplo, 1-3, 7, 10-");
+                throw new ToolError(T($"no entiendo las páginas «{raw}». Escribe, por ejemplo, 1-3, 7, 10-"));
             if (ends.Length == 1) to = from;
-            if (from < 1 || from > count || to < 1) throw new ToolError($"la página {raw} no existe: el documento tiene {count}.");
+            if (from < 1 || from > count || to < 1) throw new ToolError(T($"la página {raw} no existe: el documento tiene {count}."));
             to = Math.Min(to, count);
             for (int i = from; from <= to ? i <= to : i >= to; i += from <= to ? 1 : -1) pages.Add(i - 1);
         }

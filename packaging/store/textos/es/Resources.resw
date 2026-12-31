@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Editor" xml:space="preserve"><value>Editor de PDF</value></data>
+  <data name="Documento" xml:space="preserve"><value>Documento PDF</value></data>
+  <data name="Juntar" xml:space="preserve"><value>Combinar los elegidos</value></data>
+  <data name="Comprimir" xml:space="preserve"><value>Comprimir…</value></data>
+  <data name="Word" xml:space="preserve"><value>Convertir a Word…</value></data>
+  <data name="Proteger" xml:space="preserve"><value>Proteger con contraseña…</value></data>
+  <data name="Firmar" xml:space="preserve"><value>Firmar con certificado…</value></data>
+</root>

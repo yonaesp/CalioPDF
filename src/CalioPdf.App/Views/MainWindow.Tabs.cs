@@ -56,7 +56,7 @@ public sealed partial class MainWindow
     /// medias caerían en él. Si lo que se escribe no se puede aplicar, se queda en su pestaña, sin quitar el sitio.</summary>
     private async Task<bool> ShowNewAsync(DocumentSession session)
     {
-        if (Busy) SetStatus($"«{session.DisplayName}» se abrirá al terminar esto.");
+        if (Busy) SetStatus(T($"«{session.DisplayName}» se abrirá al terminar esto."));
         bool applied;
         do
         {
@@ -73,7 +73,7 @@ public sealed partial class MainWindow
     /// <summary>Espera a que acabe el cambio que esté en marcha: con otro documento delante, se perdería.</summary>
     private async Task SettledAsync()
     {
-        const string waiting = "Terminando lo que está en marcha…";
+        string waiting = T("Terminando lo que está en marcha…");
         if (_editGate.CurrentCount == 0) SetStatus(waiting);
         await _editGate.WaitAsync();
         _editGate.Release();
@@ -129,7 +129,7 @@ public sealed partial class MainWindow
         }
         CloseEditor();
         CloseTabNow(tab);
-        if (_tab is null) SetStatus("Documento cerrado.");
+        if (_tab is null) SetStatus(T("Documento cerrado."));
         return true;
     }
 
@@ -161,7 +161,7 @@ public sealed partial class MainWindow
             DocTab own = tab;
             bool now = tab == _tab;
             var close = new Button { Content = Icons.Make(Icons.Close, 9), Background = Brushes.Transparent, Padding = new Thickness(4), VerticalAlignment = VerticalAlignment.Center };
-            ToolTip.SetTip(close, "Cerrar (Ctrl+W)");
+            ToolTip.SetTip(close, T("Cerrar (Ctrl+W)"));
             close.Click += (_, e) => { e.Handled = true; _ = CloseTabAsync(own); };
             var item = new Border
             {

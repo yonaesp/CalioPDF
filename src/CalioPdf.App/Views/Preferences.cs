@@ -45,6 +45,8 @@ public sealed class Preferences
     public bool SingleKeys { get; set; } = true;
     /// <summary>«claro», «oscuro» o «sistema» (el que tenga el equipo).</summary>
     public string Theme { get; set; } = "claro";
+    /// <summary>El idioma de la app; vacío, el del equipo. Vale desde que se vuelve a abrir.</summary>
+    public string Language { get; set; } = "";
     public bool Night { get; set; }
     /// <summary>El panel derecho, abierto en las ventanas anchas.</summary>
     public bool ToolsPanel { get; set; } = true;
@@ -67,6 +69,18 @@ public sealed class Preferences
 
     /// <summary>Las fuentes añadidas desde un fichero, sin instalarlas en Windows.</summary>
     public static string FontsFolder => Path.Combine(Folder, "fuentes");
+
+    /// <summary>Solo el idioma, sin leer lo demás: al arrancar hace falta antes que ningún otro texto.</summary>
+    public static string ChosenLanguage()
+    {
+        try
+        {
+            if (!File.Exists(FilePath)) return "";
+            using var saved = JsonDocument.Parse(File.ReadAllBytes(FilePath));
+            return saved.RootElement.ValueKind == JsonValueKind.Object && saved.RootElement.TryGetProperty(nameof(Language), out JsonElement code) && code.ValueKind == JsonValueKind.String ? code.GetString()! : "";
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return ""; }
+    }
 
     public static Preferences Load()
     {

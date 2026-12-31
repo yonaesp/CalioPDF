@@ -28,11 +28,11 @@ public sealed record PrintJob(string Printer, int Copies, IReadOnlyList<int> Pag
     }
 }
 
-/// <summary>Impresión en Windows. Cada página va como imagen a los ppp elegidos: sale igual que en pantalla, con cualquier fuente.</summary>
+/// <summary>Impresión en Windows y en Linux. Cada página va como imagen a los ppp elegidos: sale igual que en pantalla, con cualquier fuente.</summary>
 public static class Printing
 {
-    public static IReadOnlyList<string> Printers() => OperatingSystem.IsWindows() ? [.. SDP.PrinterSettings.InstalledPrinters.Cast<string>()] : [];
-    public static string? DefaultPrinter() => OperatingSystem.IsWindows() ? new SDP.PrinterSettings().PrinterName : null;
+    public static IReadOnlyList<string> Printers() => OperatingSystem.IsWindows() ? [.. SDP.PrinterSettings.InstalledPrinters.Cast<string>()] : Brand.Linux ? Linux.LinuxServices.Printers() : [];
+    public static string? DefaultPrinter() => OperatingSystem.IsWindows() ? new SDP.PrinterSettings().PrinterName : Brand.Linux ? Linux.LinuxServices.DefaultPrinter() : null;
 
     /// <summary>Dónde cae la página en la hoja, en las mismas unidades que <paramref name="paper"/>. Centrada.</summary>
     /// <param name="page">Tamaño de la página en puntos.</param>
@@ -59,9 +59,10 @@ public static class Printing
     /// <param name="opened">El documento ya abierto, si no se puede abrir otra vez sin su contraseña.</param>
     public static void Print(byte[] bytes, PdfiumDocument? opened, PrintJob job, string name, Action<int> progress)
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("solo se puede imprimir en Windows.");
+        if (!OperatingSystem.IsWindows() && !Brand.Linux) throw new PlatformNotSupportedException(T("solo se puede imprimir en Windows."));
         using PdfiumDocument? copy = opened is null ? PdfiumDocument.Open(bytes) : null;
-        PrintOnWindows(opened ?? copy!, job, name, progress);
+        if (OperatingSystem.IsWindows()) PrintOnWindows(opened ?? copy!, job, name, progress);
+        else Linux.LinuxServices.Print(opened ?? copy!, job, name, progress);
     }
 
     [SupportedOSPlatform("windows")]
@@ -69,7 +70,7 @@ public static class Printing
     {
         using var print = new SDP.PrintDocument { DocumentName = name, PrintController = new SDP.StandardPrintController(), OriginAtMargins = false };
         print.PrinterSettings.PrinterName = job.Printer;
-        if (!print.PrinterSettings.IsValid) throw new InvalidOperationException($"la impresora «{job.Printer}» no responde.");
+        if (!print.PrinterSettings.IsValid) throw new InvalidOperationException(T($"la impresora «{job.Printer}» no responde."));
         // Las copias las hace la impresora si sabe; si no, se repite el trabajo aquí.
         bool ownCopies = print.PrinterSettings.MaximumCopies < job.Copies;
         if (!ownCopies) { print.PrinterSettings.Copies = (short)job.Copies; print.PrinterSettings.Collate = true; }
@@ -140,7 +141,7 @@ public sealed class PrintPreview : Control
             for (int y = 0; y < page.Height; y++) Marshal.Copy(page.Bgra, y * page.Stride, buffer.Address + y * buffer.RowBytes, page.Stride);
         _bitmap?.Dispose();
         (_bitmap, _page, _job, _count) = (bitmap, new Size(size.Width, size.Height), job, count);
-        ToolTip.SetTip(this, count > 1 ? "Clic: página siguiente. Clic derecho: anterior." : null);
+        ToolTip.SetTip(this, count > 1 ? T("Clic: página siguiente. Clic derecho: anterior.") : null);
         InvalidateVisual();
     }
 
@@ -164,7 +165,7 @@ public sealed class PrintPreview : Control
         Rect to = Printing.Layout(paper, new Rect(paper).Deflate(margin), _page, _job, 1);
         using (context.PushClip(sheet))
             context.DrawImage(_bitmap, new Rect(0, 0, _bitmap.PixelSize.Width, _bitmap.PixelSize.Height), new Rect(sheet.X + to.X * k, sheet.Y + to.Y * k, to.Width * k, to.Height * k));
-        var text = new FormattedText($"Hoja {Index + 1} de {_count}", System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 12, Paleta.TextMuted);
+        var text = new FormattedText(T($"Hoja {Index + 1} de {_count}"), System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 12, Paleta.TextMuted);
         context.DrawText(text, new Point((Bounds.Width - text.Width) / 2, Bounds.Height - 20));
     }
 }

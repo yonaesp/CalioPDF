@@ -10,6 +10,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   app:
+    # «[linux]» en el mensaje del commit: solo cambia lo de Linux, y el Mac no se repite.
+    if: ${{ !contains(github.event.head_commit.message, '[linux]') }}
     # Las dos son un Mac con chip de Apple. «xcode-27» lleva macOS 27 y suele tener cola: solo si el mensaje del commit dice [27].
     runs-on: ${{ contains(github.event.head_commit.message, '[27]') && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 40

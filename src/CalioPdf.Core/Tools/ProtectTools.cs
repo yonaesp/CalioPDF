@@ -13,57 +13,57 @@ namespace CalioPdf.Core.Tools;
 /// <summary>Contraseñas, tachar datos, quitar lo oculto y aplanar.</summary>
 public static partial class ProtectTools
 {
-    private const string Group = "Proteger";
-    private static readonly ToolField PagesField = new("páginas", "Páginas", FieldKind.Pages) { Hint = "Todas. O, por ejemplo: 1-3, 7, 10-" };
+    private static string Group => T("Proteger");
+    private static readonly ToolField PagesField = new("páginas", T("Páginas"), FieldKind.Pages) { Hint = T("Todas. O, por ejemplo: 1-3, 7, 10-") };
 
     public static IEnumerable<DocumentTool> All() =>
     [
-        new("proteger", Group, "Proteger con contraseña", "Lock", "Pide una contraseña para abrirlo, o limita lo que se puede hacer con él", Protect)
+        new("proteger", Group, T("Proteger con contraseña"), "Lock", T("Pide una contraseña para abrirlo, o limita lo que se puede hacer con él"), Protect)
         {
-            Words = "cifrar permisos clave seguridad bloquear encriptar", Accept = "Proteger",
+            Words = T("cifrar permisos clave seguridad bloquear encriptar"), Accept = T("Proteger"),
             Fields =
             [
-                new("abrir", "Contraseña para abrirlo", FieldKind.Password) { Hint = "Vacía: cualquiera lo abre, pero con los límites de abajo" },
-                new("permisos", "Contraseña para cambiar los permisos", FieldKind.Password) { Hint = "Obligatoria si se quita algún permiso" },
-                new("imprimir", "Dejar imprimir", FieldKind.Check, "sí"), new("copiar", "Dejar copiar el texto", FieldKind.Check, "sí"),
-                new("modificar", "Dejar modificarlo", FieldKind.Check, "sí"), new("comentar", "Dejar comentar y rellenar formularios", FieldKind.Check, "sí")
+                new("abrir", T("Contraseña para abrirlo"), FieldKind.Password) { Hint = T("Vacía: cualquiera lo abre, pero con los límites de abajo") },
+                new("permisos", T("Contraseña para cambiar los permisos"), FieldKind.Password) { Hint = T("Obligatoria si se quita algún permiso") },
+                new("imprimir", T("Dejar imprimir"), FieldKind.Check, "sí"), new("copiar", T("Dejar copiar el texto"), FieldKind.Check, "sí"),
+                new("modificar", T("Dejar modificarlo"), FieldKind.Check, "sí"), new("comentar", T("Dejar comentar y rellenar formularios"), FieldKind.Check, "sí")
             ]
         },
-        new("desproteger", Group, "Quitar la contraseña", "Unlock", "Deja el PDF sin contraseña ni límites. Hay que saber la contraseña", i =>
+        new("desproteger", Group, T("Quitar la contraseña"), "Unlock", T("Deja el PDF sin contraseña ni límites. Hay que saber la contraseña"), i =>
         {
             using PdfiumDocument render = PdfiumDocument.Open(i.Bytes, i.Text("clave") is { Length: > 0 } key ? key : null);
             // Imprimir, modificar y copiar: con la contraseña de permisos están los tres.
-            if ((render.Permissions & 28) != 28) throw new ToolError("su autor le puso límites, y para quitarlos hace falta la contraseña de permisos, que no es la de abrirlo.");
-            return ToolResult.Of(render.SaveCopy(removeSecurity: true), "Sin contraseña.");
-        }) { Words = "desbloquear descifrar permisos", Fields = [new("clave", "Contraseña del PDF", FieldKind.Password)], Accept = "Quitar" },
-        new("tachar-datos", Group, "Buscar y tachar datos", "Redact", "Borra de verdad un texto o los datos personales: no queda nada debajo de la caja negra", RedactFound)
+            if ((render.Permissions & 28) != 28) throw new ToolError(T("su autor le puso límites, y para quitarlos hace falta la contraseña de permisos, que no es la de abrirlo."));
+            return ToolResult.Of(render.SaveCopy(removeSecurity: true), T("Sin contraseña."));
+        }) { Words = T("desbloquear descifrar permisos"), Fields = [new("clave", T("Contraseña del PDF"), FieldKind.Password)], Accept = T("Quitar") },
+        new("tachar-datos", Group, T("Buscar y tachar datos"), "Redact", T("Borra de verdad un texto o los datos personales: no queda nada debajo de la caja negra"), RedactFound)
         {
-            Words = "censurar redactar ocultar dni nif iban teléfono correo anonimizar rgpd", Accept = "Tachar", Preview = true,
+            Words = T("censurar redactar ocultar dni nif iban teléfono correo anonimizar rgpd"), Accept = T("Tachar"), Preview = true,
             Fields =
             [
-                new("texto", "Texto que se tacha", FieldKind.Lines) { Hint = "Uno por línea. Puede quedar vacío" },
-                new("palabras", "Solo palabras completas", FieldKind.Check, "sí"),
-                new("dni", "DNI, NIE y CIF", FieldKind.Check, "no"), new("iban", "Cuentas bancarias (IBAN)", FieldKind.Check, "no"), new("tarjeta", "Tarjetas", FieldKind.Check, "no"),
-                new("teléfono", "Teléfonos", FieldKind.Check, "no"), new("correo", "Correos electrónicos", FieldKind.Check, "no"),
-                new("rótulo", "Escribir encima", FieldKind.Text) { Hint = "Por ejemplo: CONFIDENCIAL" }, PagesField
+                new("texto", T("Texto que se tacha"), FieldKind.Lines) { Hint = T("Uno por línea. Puede quedar vacío") },
+                new("palabras", T("Solo palabras completas"), FieldKind.Check, "sí"),
+                new("dni", T("DNI, NIE y CIF"), FieldKind.Check, "no"), new("iban", T("Cuentas bancarias (IBAN)"), FieldKind.Check, "no"), new("tarjeta", T("Tarjetas"), FieldKind.Check, "no"),
+                new("teléfono", T("Teléfonos"), FieldKind.Check, "no"), new("correo", T("Correos electrónicos"), FieldKind.Check, "no"),
+                new("rótulo", T("Escribir encima"), FieldKind.Text) { Hint = T("Por ejemplo: CONFIDENCIAL") }, PagesField
             ]
         },
-        new("limpiar", Group, "Quitar datos ocultos", "Eraser", "Autor, fechas, adjuntos, código, capas y otras cosas que no se ven", Sanitize)
+        new("limpiar", Group, T("Quitar datos ocultos"), "Eraser", T("Autor, fechas, adjuntos, código, capas y otras cosas que no se ven"), Sanitize)
         {
-            Words = "metadatos sanear privacidad javascript adjuntos", Accept = "Quitar",
+            Words = T("metadatos sanear privacidad javascript adjuntos"), Accept = T("Quitar"),
             Fields =
             [
-                new("metadatos", "Autor, título, fechas y programa", FieldKind.Check, "sí"), new("adjuntos", "Ficheros adjuntos", FieldKind.Check, "sí"),
-                new("código", "JavaScript y acciones al abrir", FieldKind.Check, "sí"), new("miniaturas", "Miniaturas guardadas", FieldKind.Check, "sí"),
-                new("comentarios", "Comentarios y objetos añadidos", FieldKind.Check, "no"), new("marcadores", "Marcadores", FieldKind.Check, "no"),
-                new("capas", "Capas ocultas", FieldKind.Check, "sí"), new("formularios", "Campos de formulario", FieldKind.Check, "no"),
-                new("invisible", "Texto invisible (el que deja un OCR)", FieldKind.Check, "no")
+                new("metadatos", T("Autor, título, fechas y programa"), FieldKind.Check, "sí"), new("adjuntos", T("Ficheros adjuntos"), FieldKind.Check, "sí"),
+                new("código", T("JavaScript y acciones al abrir"), FieldKind.Check, "sí"), new("miniaturas", T("Miniaturas guardadas"), FieldKind.Check, "sí"),
+                new("comentarios", T("Comentarios y objetos añadidos"), FieldKind.Check, "no"), new("marcadores", T("Marcadores"), FieldKind.Check, "no"),
+                new("capas", T("Capas ocultas"), FieldKind.Check, "sí"), new("formularios", T("Campos de formulario"), FieldKind.Check, "no"),
+                new("invisible", T("Texto invisible (el que deja un OCR)"), FieldKind.Check, "no")
             ]
         },
-        new("aplanar", Group, "Aplanar", "Layers", "Los comentarios, los objetos añadidos y los formularios pasan a ser parte de la página", Flatten)
+        new("aplanar", Group, T("Aplanar"), "Layers", T("Los comentarios, los objetos añadidos y los formularios pasan a ser parte de la página"), Flatten)
         {
-            Words = "fijar formulario anotaciones fusionar",
-            Fields = [new("objetos", "Comentarios y objetos añadidos", FieldKind.Check, "sí"), new("formularios", "Formularios", FieldKind.Check, "sí")]
+            Words = T("fijar formulario anotaciones fusionar"),
+            Fields = [new("objetos", T("Comentarios y objetos añadidos"), FieldKind.Check, "sí"), new("formularios", T("Formularios"), FieldKind.Check, "sí")]
         }
     ];
 
@@ -71,10 +71,10 @@ public static partial class ProtectTools
     {
         string open = i.Text("abrir"), owner = i.Text("permisos");
         bool limits = !i.On("imprimir") || !i.On("copiar") || !i.On("modificar") || !i.On("comentar");
-        if (open.Length == 0 && !limits) throw new ToolError("escribe una contraseña o quita algún permiso: así no protegería nada.");
-        if (open.Length > 0 && open == owner) throw new ToolError("las dos contraseñas no pueden ser la misma: quien lo abra podría quitar los límites.");
+        if (open.Length == 0 && !limits) throw new ToolError(T("escribe una contraseña o quita algún permiso: así no protegería nada."));
+        if (open.Length > 0 && open == owner) throw new ToolError(T("las dos contraseñas no pueden ser la misma: quien lo abra podría quitar los límites."));
         // Con límites y sin contraseña de permisos, ni quien lo protege podría volver a cambiarlo.
-        if (limits && owner.Length == 0) throw new ToolError("escribe también la contraseña de permisos: sin ella, tú tampoco podrías volver a cambiarlo.");
+        if (limits && owner.Length == 0) throw new ToolError(T("escribe también la contraseña de permisos: sin ella, tú tampoco podrías volver a cambiarlo."));
         if (owner.Length == 0) owner = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
         bool change = i.On("modificar"), comment = i.On("comentar") || change;
         return new PdfPasswordEncryptionOptions
@@ -88,8 +88,8 @@ public static partial class ProtectTools
     private static ToolResult Protect(ToolInput i)
     {
         PdfPasswordEncryptionOptions options = Options(i);
-        if (i.Bytes.AsSpan().IndexOf("/ByteRange"u8) >= 0) throw new ToolError("está firmado, y al ponerle contraseña la firma dejaría de valer. Protege primero y firma después.");
-        return ToolResult.Of(PdfDocumentEncryptionWriter.EncryptWithPasswords(TextEditService.OpenDocument(i.Bytes), options), "Protegido con contraseña (AES de 256 bits).");
+        if (i.Bytes.AsSpan().IndexOf("/ByteRange"u8) >= 0) throw new ToolError(T("está firmado, y al ponerle contraseña la firma dejaría de valer. Protege primero y firma después."));
+        return ToolResult.Of(PdfDocumentEncryptionWriter.EncryptWithPasswords(TextEditService.OpenDocument(i.Bytes), options), T("Protegido con contraseña (AES de 256 bits)."));
     }
 
     [GeneratedRegex(@"(?<![A-Za-z0-9])(?:\d{8}[ \-]?[A-HJ-NP-TV-Z]|[XYZ][ \-]?\d{7}[ \-]?[A-HJ-NP-TV-Z]|\d{2}\.\d{3}\.\d{3}[ \-]?[A-HJ-NP-TV-Z]|[ABCDEFGHJNPQRSUVW][ \-]?\d{7}[ \-]?[0-9A-J])(?![A-Za-z0-9])")]
@@ -198,24 +198,24 @@ public static partial class ProtectTools
     private static ToolResult RedactFound(ToolInput i)
     {
         if (i.Text("texto").Trim().Length == 0 && !new[] { "dni", "iban", "tarjeta", "teléfono", "correo" }.Any(i.On))
-            throw new ToolError("escribe un texto o marca qué datos se tachan.");
+            throw new ToolError(T("escribe un texto o marca qué datos se tachan."));
         var found = Find(i, out IReadOnlyList<int> unread, out IReadOnlyList<int> badNotes);
         byte[] source = i.Bytes;
         int outside = 0, hard = 0;
         bool whole = i.Pages(PdfAccess.Pages(TextEditService.OpenDocument(source)).Count).Count() == PdfAccess.Pages(TextEditService.OpenDocument(source)).Count;
         // El mismo dato suele estar también en el título, en un marcador o en la descripción de una imagen.
         if (whole) (source, outside, hard) = HiddenData.RewriteTexts(source, Struck(i), i.Cancel);
-        string left = unread.Count == 0 ? "" : $" Ojo: no se ha podido mirar {Named(unread)}, porque {(unread.Count == 1 ? "es una imagen o casi no tiene" : "son imágenes o casi no tienen")} texto: pasa antes «Reconocer texto (OCR)».";
-        if (badNotes.Count > 0) left += $" Hay anotaciones mal escritas que no se han podido mirar en {Named(badNotes)}.";
-        if (hard > 0) left += " Hay partes del fichero mal escritas que no se han podido mirar.";
-        if (InfoTools.HasAttachments(TextEditService.OpenDocument(source))) left += " Los ficheros adjuntos no se han mirado.";
-        if (!whole) left += " Lo que haya fuera de esas páginas (propiedades, marcadores) sigue igual.";
-        if (found.Count == 0 && outside == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, "No se ha encontrado nada que tachar." + left) { NothingDone = true };
+        string left = unread.Count == 0 ? "" : T($" Ojo: no se ha podido mirar {Named(unread)}, porque {(unread.Count == 1 ? T("es una imagen o casi no tiene") : T("son imágenes o casi no tienen"))} texto: pasa antes «Reconocer texto (OCR)».");
+        if (badNotes.Count > 0) left += T($" Hay anotaciones mal escritas que no se han podido mirar en {Named(badNotes)}.");
+        if (hard > 0) left += T(" Hay partes del fichero mal escritas que no se han podido mirar.");
+        if (InfoTools.HasAttachments(TextEditService.OpenDocument(source))) left += T(" Los ficheros adjuntos no se han mirado.");
+        if (!whole) left += T(" Lo que haya fuera de esas páginas (propiedades, marcadores) sigue igual.");
+        if (found.Count == 0 && outside == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, T("No se ha encontrado nada que tachar.") + left) { NothingDone = true };
         string note = "";
         byte[] done = source;
         if (found.Count > 0) done = Redact(source, [.. found.SelectMany(f => f.Areas.Select(a => (f.Page, a)))], i.Text("rótulo"), i.Cancel, out note);
-        if (outside > 0) note += found.Count > 0 ? " También estaba en las propiedades, los marcadores u otros textos que no se ven, y se ha tapado." : "";
-        string count = found.Count switch { 0 => "Solo estaba en las propiedades, los marcadores u otros textos que no se ven: se ha tapado", 1 => "Tachado 1 dato", _ => $"Tachados {found.Count} datos" };
+        if (outside > 0) note += found.Count > 0 ? T(" También estaba en las propiedades, los marcadores u otros textos que no se ven, y se ha tapado.") : "";
+        string count = found.Count switch { 0 => T("Solo estaba en las propiedades, los marcadores u otros textos que no se ven: se ha tapado"), 1 => T("Tachado 1 dato"), _ => T($"Tachados {found.Count} datos") };
         // Al cambiar solo los textos de fuera, lo de antes sigue en el fichero, detrás de lo nuevo: se rehace entero.
         if (found.Count == 0) done = Rebuilt(done);
         return ToolResult.Of(done, $"{count}.{note}{left}") with { NothingDone = unread.Count > 0 || badNotes.Count > 0 };
@@ -230,8 +230,8 @@ public static partial class ProtectTools
     }
 
     /// <summary>«la página 3», «las páginas 3, 5 y 8».</summary>
-    private static string Named(IReadOnlyList<int> pages) => pages.Count == 1 ? $"la página {pages[0] + 1}"
-        : pages.Count <= 20 ? $"las páginas {string.Join(", ", pages.SkipLast(1).Select(p => p + 1))} y {pages[^1] + 1}" : $"{pages.Count} páginas ({string.Join(", ", pages.Take(20).Select(p => p + 1))}…)";
+    private static string Named(IReadOnlyList<int> pages) => pages.Count == 1 ? T($"la página {pages[0] + 1}")
+        : pages.Count <= 20 ? T($"las páginas {string.Join(", ", pages.SkipLast(1).Select(p => p + 1))} y {pages[^1] + 1}") : T($"{pages.Count} páginas ({string.Join(", ", pages.Take(20).Select(p => p + 1))}…)");
 
     /// <summary>Un texto con lo buscado tapado.</summary>
     private static Func<string, string> Struck(ToolInput i)
@@ -262,7 +262,7 @@ public static partial class ProtectTools
         // Las páginas que el motor no sabe limpiar por piezas se convierten en imagen: es lo único seguro.
         PdfContentRedactionResult result = PdfContentRedaction.Apply(document, regions,
             new PdfContentRedactionOptions { ApprovedRasterPages = plan.RasterPages, RasterDpi = 220, ClearDocumentMetadata = false, AllowSignatureInvalidation = true, RemoveEncryption = true }, cancel);
-        note = plan.RasterPages.Count == 0 ? "" : $" {(plan.RasterPages.Count == 1 ? "1 página ha pasado" : $"{plan.RasterPages.Count} páginas han pasado")} a ser una imagen, para que no quede nada debajo.";
+        note = plan.RasterPages.Count == 0 ? "" : T($" {(plan.RasterPages.Count == 1 ? T("1 página ha pasado") : T($"{plan.RasterPages.Count} páginas han pasado"))} a ser una imagen, para que no quede nada debajo.");
         return result.Document.ToArray();
     }
 
@@ -275,17 +275,17 @@ public static partial class ProtectTools
         if (i.On("invisible"))
         {
             source = clean;
-            if (unread.Count > 0) left.Add($"No se ha podido mirar si hay texto invisible en {Named(unread)}.");
+            if (unread.Count > 0) left.Add(T($"No se ha podido mirar si hay texto invisible en {Named(unread)}."));
         }
-        else if (written > 0) left.Add($"Queda texto invisible en {written} {(written == 1 ? "página" : "páginas")}: marca «Texto invisible» si también sobra.");
+        else if (written > 0) left.Add(T($"Queda texto invisible en {written} {(written == 1 ? T("página") : T("páginas"))}: marca «Texto invisible» si también sobra."));
         if (i.On("código"))
         {
             (source, _, int hard) = HiddenData.RemoveActions(source, i.Cancel);
-            if (hard > 0) left.Add("Hay partes del fichero mal escritas que no se han podido mirar.");
+            if (hard > 0) left.Add(T("Hay partes del fichero mal escritas que no se han podido mirar."));
         }
-        if (i.On("código") && !i.On("formularios") && HiddenData.HasFormScript(source)) left.Add("El formulario lleva código propio (XFA) que no se ha quitado: marca también «Formularios» para que se vaya.");
+        if (i.On("código") && !i.On("formularios") && HiddenData.HasFormScript(source)) left.Add(T("El formulario lleva código propio (XFA) que no se ha quitado: marca también «Campos de formulario» para que se vaya."));
         int cropped = Cropped(source);
-        if (cropped > 0) left.Add($"{(cropped == 1 ? "1 página está recortada" : $"{cropped} páginas están recortadas")}: lo que quedó fuera sigue en el fichero. Para quitarlo, táchalo.");
+        if (cropped > 0) left.Add(T($"{(cropped == 1 ? T("1 página está recortada") : T($"{cropped} páginas están recortadas"))}: lo que quedó fuera sigue en el fichero. Para quitarlo, táchalo."));
         PdfDocument document = TextEditService.OpenDocument(source);
         PdfOptimizationOptions options = PdfOptimizationOptions.ForDocument(document) with
         {
@@ -294,7 +294,7 @@ public static partial class ProtectTools
             RemoveFormFields = i.On("formularios"), RemoveXfaData = i.On("formularios"), PruneUnreachableObjects = true, AllowSignatureInvalidation = true
         };
         PdfOptimizationPlan plan = PdfOptimizer.CreatePlan(document, options);
-        return ToolResult.Of(plan.Apply().Data.ToArray(), "Quitado. Guarda el documento para que el fichero quede limpio." + string.Concat(left.Select(l => " " + l)));
+        return ToolResult.Of(plan.Apply().Data.ToArray(), T("Quitado. Guarda el documento para que el fichero quede limpio.") + string.Concat(left.Select(l => " " + l)));
     }
 
     /// <summary>Cuántas páginas enseñan menos de lo que tienen.</summary>
@@ -310,8 +310,8 @@ public static partial class ProtectTools
     private static ToolResult Flatten(ToolInput i)
     {
         byte[] bytes = Flat(i.Bytes, i.On("objetos"), i.On("formularios"), out int count, out int skipped);
-        string left = skipped == 0 ? "" : skipped == 1 ? " Ojo: 1 no se ha podido y sigue suelto." : $" Ojo: {skipped} no se han podido y siguen sueltos.";
-        return count == 0 ? new ToolResult(null, "No hay nada que aplanar." + left) { NothingDone = skipped > 0 } : ToolResult.Of(bytes, $"Aplanado: {count} {(count == 1 ? "elemento" : "elementos")} en la página.{left}");
+        string left = skipped == 0 ? "" : skipped == 1 ? T(" Ojo: 1 no se ha podido y sigue suelto.") : T($" Ojo: {skipped} no se han podido y siguen sueltos.");
+        return count == 0 ? new ToolResult(null, T("No hay nada que aplanar.") + left) { NothingDone = skipped > 0 } : ToolResult.Of(bytes, T($"Aplanado: {count} {(count == 1 ? T("elemento") : T("elementos"))} en la página.{left}"));
     }
 
     /// <summary>Los objetos y las casillas pasan a ser parte del dibujo de la página.</summary>

@@ -25,7 +25,7 @@ public static class Programs
             try { if (Automate(path, ext, cancel, out cut) is { } made) return made; }
             catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException)) { why = (ex as TargetInvocationException)?.InnerException ?? ex; }
         if (LibreOffice() is { } office) return Convert(office, path, cancel, out cut);
-        return why is null ? null : throw new NotSupportedException($"Office no ha podido abrirlo: {Documents.Reason.Of(why)}");
+        return why is null ? null : throw new NotSupportedException(T($"Office no ha podido abrirlo: {Documents.Reason.Of(why)}"));
     }
 
     /// <summary>Una copia del documento que no llama a nadie: las plantillas, las imágenes y los datos enlazados de fuera dejan de tener dirección. Los enlaces
@@ -39,7 +39,7 @@ public static class Programs
         using (FileStream file = File.OpenRead(path)) file.ReadAtLeast(start, 4, throwOnEndOfStream: false);
         if (!start.SequenceEqual("PK\x03\x04"u8))
             return !modern ? null : throw new NotSupportedException(start.SequenceEqual((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0])
-                ? "tiene contraseña, o es de un formato antiguo con otro nombre. Ábrelo con Office, guárdalo sin contraseña y vuelve a probar." : "está dañado o no es de ese tipo.");
+                ? T("tiene contraseña, o es de un formato antiguo con otro nombre. Ábrelo con Office, guárdalo sin contraseña y vuelve a probar.") : T("está dañado o no es de ese tipo."));
         // Con su nombre de verdad: puede salir escrito en el pie de página.
         string copy = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "copia")).FullName, Path.GetFileName(path));
         if (copy.Length > 200) copy = Path.Combine(folder, "documento" + Path.GetExtension(path));
@@ -47,11 +47,11 @@ public static class Programs
         File.SetAttributes(copy, FileAttributes.Normal);
         using ZipArchive zip = ZipFile.Open(copy, ZipArchiveMode.Update);
         // Se mira ahora: después de abrir una pieza ya no se puede preguntar lo que ocupa.
-        if (zip.Entries.Any(e => e.Length > 300_000_000 && (e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)))) throw new NotSupportedException("el documento es demasiado grande.");
+        if (zip.Entries.Any(e => e.Length > 300_000_000 && (e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)))) throw new NotSupportedException(T("el documento es demasiado grande."));
         // Los de LibreOffice también van en un ZIP, pero por dentro son de otra manera.
-        if (zip.GetEntry("[Content_Types].xml") is not { } types) return modern ? throw new NotSupportedException("está dañado o no es de ese tipo.") : null;
+        if (zip.GetEntry("[Content_Types].xml") is not { } types) return modern ? throw new NotSupportedException(T("está dañado o no es de ese tipo.")) : null;
         // Las hojas de macros antiguas no las para el ajuste de las macros. Se conocen por su tipo: la carpeta puede llamarse como sea.
-        if (zip.Entries.Any(e => e.FullName.Contains("macrosheet", StringComparison.OrdinalIgnoreCase)) || Load(types).Descendants().Any(t => ((string?)t.Attribute("ContentType"))?.Contains("macrosheet", StringComparison.OrdinalIgnoreCase) == true)) throw new NotSupportedException("lleva macros de las antiguas (Excel 4.0), y no se abre.");
+        if (zip.Entries.Any(e => e.FullName.Contains("macrosheet", StringComparison.OrdinalIgnoreCase)) || Load(types).Descendants().Any(t => ((string?)t.Attribute("ContentType"))?.Contains("macrosheet", StringComparison.OrdinalIgnoreCase) == true)) throw new NotSupportedException(T("lleva macros de las antiguas (Excel 4.0), y no se abre."));
         foreach (ZipArchiveEntry entry in zip.Entries.Where(e => e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)).ToList())
         {
             XDocument links = Load(entry);
@@ -68,7 +68,7 @@ public static class Programs
                 {
                     string owner = entry.FullName[..entry.FullName.LastIndexOf("_rels/", StringComparison.OrdinalIgnoreCase)];
                     string whole = part.StartsWith('/') ? part[1..] : new Uri(new Uri("zip://x/" + owner), part).AbsolutePath[1..];
-                    if (zip.Entries.FirstOrDefault(e => e.FullName.Equals(Uri.UnescapeDataString(whole), StringComparison.OrdinalIgnoreCase)) is not { } inner) throw new NotSupportedException("lleva otro documento dentro, y no se ha podido mirar.");
+                    if (zip.Entries.FirstOrDefault(e => e.FullName.Equals(Uri.UnescapeDataString(whole), StringComparison.OrdinalIgnoreCase)) is not { } inner) throw new NotSupportedException(T("lleva otro documento dentro, y no se ha podido mirar."));
                     string kept = inner.FullName;
                     inner.Delete();
                     using (var empty = new StreamWriter(zip.CreateEntry(kept).Open())) empty.Write(kept.EndsWith(".rtf", StringComparison.OrdinalIgnoreCase) ? "{\\rtf1 }" : "<html><body></body></html>");
@@ -141,7 +141,7 @@ public static class Programs
             using Stream s = entry.Open();
             using var reader = XmlReader.Create(s, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 40_000_000 });
             try { return XDocument.Load(reader); }
-            catch (XmlException) { throw new NotSupportedException("está dañado, o es demasiado grande."); }
+            catch (XmlException) { throw new NotSupportedException(T("está dañado, o es demasiado grande.")); }
         }
 
         void Replace(ZipArchiveEntry entry, XDocument with)
@@ -180,7 +180,7 @@ public static class Programs
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or RegexMatchTimeoutException) { return false; }
     }
 
-    public const string TrustMessage = "puede llamar a otros equipos al abrirse. Si te fías de él, ábrelo con «Archivo › Abrir», que te lo pregunta. Si es de Office, también puedes guardarlo antes como .docx, .xlsx o .pptx.";
+    public static string TrustMessage => T("puede llamar a otros equipos al abrirse. Si te fías de él, ábrelo con «Archivo › Abrir», que te lo pregunta. Si es de Office, también puedes guardarlo antes como .docx, .xlsx o .pptx.");
 
     /// <summary>Un documento de Office de los de antes (.doc, .xls, .rtf…) con la marca de Windows de haber llegado de internet: por dentro puede llamar a otros sitios
     /// al abrirse, y no se sabe quitárselo como a los nuevos (<see cref="Quiet"/>).</summary>
@@ -190,6 +190,8 @@ public static class Programs
         if (Web.Contains(ext)) return CallsOthers(path);
         if (Modern.Contains(ext) || !Word.Contains(ext) && !Excel.Contains(ext) && !Slides.Contains(ext)) return false;
         if (OperatingSystem.IsMacOS()) return Documents.Quarantine.Has(path);
+        // Linux no apunta de dónde ha llegado un fichero: se pregunta siempre.
+        if (Brand.Linux) return true;
         try
         {
             using var mark = new StreamReader(path + ":Zone.Identifier");
@@ -247,7 +249,7 @@ public static class Programs
                 Close(program, before);
                 thread.Join(3000);
                 cancel.ThrowIfCancellationRequested();
-                throw new NotSupportedException("ha tardado demasiado en convertirlo.");
+                throw new NotSupportedException(T("ha tardado demasiado en convertirlo."));
             }
             if (failed is not null) throw failed;
             return File.ReadAllBytes(made);
@@ -258,14 +260,14 @@ public static class Programs
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static void Work(string id, string path, string made)
     {
-        using Automation app = Automation.Create(id) ?? throw new NotSupportedException("Office no arranca.");
+        using Automation app = Automation.Create(id) ?? throw new NotSupportedException(T("Office no arranca."));
         bool power = id == "PowerPoint.Application";
         object? links = null;
         try
         {
             // Las macros del documento no se ejecutan (3 = desactivadas a la fuerza). Si no se puede asegurar, no se abre.
             app.Set("AutomationSecurity", 3);
-            if (app.Get("AutomationSecurity") is not 3) throw new NotSupportedException("no deja desactivar las macros.");
+            if (app.Get("AutomationSecurity") is not 3) throw new NotSupportedException(T("no deja desactivar las macros."));
             if (id == "Word.Application")
             {
                 app.Set("Visible", false);
@@ -295,14 +297,16 @@ public static class Programs
             Try(() => { if (!power || app.Child("Presentations").Get("Count") is 0) app.Call("Quit"); });
         }
 
-        static Automation Opened(object? made) => made as Automation ?? throw new NotSupportedException("no ha podido abrirlo.");
+        static Automation Opened(object? made) => made as Automation ?? throw new NotSupportedException(T("no ha podido abrirlo."));
         static void Try(Action action) { try { action(); } catch (System.Runtime.InteropServices.COMException) { } }
     }
 
     private static string? LibreOffice() => OperatingSystem.IsWindows()
         ? Installed(@"LibreOffice\program\soffice.exe")
         : OperatingSystem.IsMacOS() ? InApplications("LibreOffice.app/Contents/MacOS/soffice")
-        : new[] { "/usr/bin/soffice", "/usr/lib/libreoffice/program/soffice" }.FirstOrDefault(File.Exists);
+        : new[] { "/usr/bin/soffice", "/usr/bin/libreoffice", "/usr/lib/libreoffice/program/soffice", "/usr/lib64/libreoffice/program/soffice" }.FirstOrDefault(File.Exists)
+            // El que se baja de su web va aquí, con la versión en el nombre.
+            ?? (Directory.Exists("/opt") ? Directory.GetDirectories("/opt", "libreoffice*").OrderDescending().Select(d => Path.Combine(d, "program/soffice")).FirstOrDefault(File.Exists) : null);
 
     private static string? Installed(string tail) => new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData }
         .Select(f => Path.Combine(Environment.GetFolderPath(f), tail)).FirstOrDefault(File.Exists);
@@ -319,7 +323,7 @@ public static class Programs
             path = Quiet(path, folder, out cut) ?? path;
             // Con su propio perfil, para no chocar con un LibreOffice que ya esté abierto.
             Launch(office, [$"-env:UserInstallation={new Uri(Path.Combine(folder, "perfil")).AbsoluteUri}", "--headless", "--norestore", "--convert-to", "pdf", "--outdir", folder, path], 180, cancel);
-            return File.ReadAllBytes(Directory.GetFiles(folder, "*.pdf").FirstOrDefault() ?? throw new NotSupportedException("LibreOffice no ha podido convertirlo."));
+            return File.ReadAllBytes(Directory.GetFiles(folder, "*.pdf").FirstOrDefault() ?? throw new NotSupportedException(T("LibreOffice no ha podido convertirlo.")));
         }
         finally { Clean(folder); }
     }
@@ -327,14 +331,16 @@ public static class Programs
     public static string? Browser() => OperatingSystem.IsWindows()
         ? Installed(@"Microsoft\Edge\Application\msedge.exe") ?? Installed(@"Google\Chrome\Application\chrome.exe")
         : OperatingSystem.IsMacOS() ? InApplications("Google Chrome.app/Contents/MacOS/Google Chrome") ?? InApplications("Microsoft Edge.app/Contents/MacOS/Microsoft Edge")
-        : new[] { "/usr/bin/chromium", "/usr/bin/google-chrome" }.FirstOrDefault(File.Exists);
+        : new[] { "/usr/bin/chromium", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/microsoft-edge", "/usr/bin/brave-browser", "/usr/bin/chromium-browser" }
+            // En Ubuntu, «chromium-browser» lanza el de Snap, que no puede leer fuera de su caja.
+            .FirstOrDefault(p => File.Exists(p) && !(p.EndsWith("-browser", StringComparison.Ordinal) && p.Contains("chromium") && File.Exists("/snap/bin/chromium")));
 
     /// <summary>Una página web, o un HTML del disco, en PDF: la imprime el navegador del equipo, sin abrir ventana.</summary>
     public static byte[] Page(string address, CancellationToken cancel)
     {
-        string browser = Browser() ?? throw new NotSupportedException("hace falta Microsoft Edge o Google Chrome para convertir páginas web.");
+        string browser = Browser() ?? throw new NotSupportedException(T("hace falta Microsoft Edge o Google Chrome para convertir páginas web."));
         if (!Uri.TryCreate(File.Exists(address) ? Path.GetFullPath(address) : address.Contains("://") ? address : "https://" + address, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https" or "file"))
-            throw new NotSupportedException("esa dirección no es de una página web.");
+            throw new NotSupportedException(T("esa dirección no es de una página web."));
         string folder = Brand.NewTempFolder(), made = Path.Combine(folder, "pagina.pdf");
         try
         {
@@ -347,7 +353,7 @@ public static class Programs
                 .. OperatingSystem.IsMacOS() ? ["--use-mock-keychain", "--no-default-browser-check", "--disable-component-update"] : Array.Empty<string>(), uri.AbsoluteUri], 90, cancel, () => Whole(made));
             // En Windows el proceso que se lanza puede acabar antes que el que imprime.
             for (int i = 0; i < (OperatingSystem.IsWindows() ? 100 : 10) && !(File.Exists(made) && new FileInfo(made).Length > 0); i++) { cancel.ThrowIfCancellationRequested(); Thread.Sleep(200); }
-            return File.Exists(made) ? File.ReadAllBytes(made) : throw new NotSupportedException("el navegador no ha podido abrir la página. Mira si hay conexión.");
+            return File.Exists(made) ? File.ReadAllBytes(made) : throw new NotSupportedException(T("el navegador no ha podido abrir la página. Mira si hay conexión."));
         }
         finally { Clean(folder); }
     }
@@ -372,7 +378,7 @@ public static class Programs
         int done = 0;
         var info = new ProcessStartInfo(program) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (string a in args) info.ArgumentList.Add(a);
-        using Process p = Process.Start(info) ?? throw new NotSupportedException("no arranca el programa que convierte.");
+        using Process p = Process.Start(info) ?? throw new NotSupportedException(T("no arranca el programa que convierte."));
         // Se lee lo que escriba: con el tubo lleno, el programa se quedaría parado.
         p.OutputDataReceived += static (_, _) => { };
         p.ErrorDataReceived += static (_, _) => { };
@@ -386,7 +392,7 @@ public static class Programs
             try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             if (done >= 4 && !cancel.IsCancellationRequested) return;
             cancel.ThrowIfCancellationRequested();
-            throw new NotSupportedException("ha tardado demasiado en convertirlo.");
+            throw new NotSupportedException(T("ha tardado demasiado en convertirlo."));
         }
     }
 

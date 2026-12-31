@@ -24,7 +24,7 @@ public sealed partial class MainWindow
             Console.WriteLine(line);
         }
         if (!FixedPauses && Timers is null) Log("  FALLO no se ven los temporizadores de Avalonia: las pausas van enteras");
-        Log($"arranque: cultura {System.Globalization.CultureInfo.CurrentCulture.Name}, {1.5}");
+        Log($"arranque: cultura {System.Globalization.CultureInfo.CurrentCulture.Name}, {1.5}, idioma {Texts.Language}");
         Log($"arranque: ventana abierta a los {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds:0} ms");
         _testing = true;
         try

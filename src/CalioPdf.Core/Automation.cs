@@ -55,13 +55,13 @@ public sealed unsafe class Automation : IDisposable
         if (CLSIDFromProgID(program, out Guid id) < 0) return null;
         const uint Here = 1, OtherProcess = 4;
         int result = CoCreateInstance(id, IntPtr.Zero, Here | OtherProcess, Dispatch, out IntPtr made);
-        if (result < 0) throw new COMException($"{program} no arranca", result);
+        if (result < 0) throw new COMException(T($"{program} no arranca"), result);
         return new Automation(made, null);
     }
 
     /// <summary>Una propiedad o una función que solo devuelve algo: como en VBScript, sin tener que saber cuál de las dos es.</summary>
     public object? Get(string name, params object[] args) => Invoke(name, PropertyGet | Method, args);
-    public Automation Child(string name, params object[] args) => Get(name, args) as Automation ?? throw new COMException($"{name} no devuelve un objeto");
+    public Automation Child(string name, params object[] args) => Get(name, args) as Automation ?? throw new COMException(T($"{name} no devuelve un objeto"));
     public void Set(string name, object value) => Invoke(name, value is Automation ? PropertyPutRef : PropertyPut, [value]);
     public object? Call(string name, params object[] args) => Invoke(name, Method, args);
 
@@ -76,7 +76,7 @@ public sealed unsafe class Automation : IDisposable
             char* one = letters;
             result = ((delegate* unmanaged[Stdcall]<IntPtr, Guid*, char**, uint, int, int*, int>)table[5])(_object, &none, &one, 1, English, &id);
         }
-        if (result < 0) throw new COMException($"no tiene «{name}»", result);
+        if (result < 0) throw new COMException(T($"no tiene «{name}»"), result);
         var values = new ComVariant[Math.Max(1, args.Length)];
         ComVariant answer = default;
         Failure failure = default;
@@ -121,7 +121,7 @@ public sealed unsafe class Automation : IDisposable
             case Automation other:
                 Marshal.AddRef(other._object);
                 return ComVariant.CreateRaw(VarEnum.VT_DISPATCH, other._object);
-            default: throw new ArgumentException($"no se puede pasar un {value.GetType().Name}");
+            default: throw new ArgumentException(T($"no se puede pasar un {value.GetType().Name}"));
         }
     }
 

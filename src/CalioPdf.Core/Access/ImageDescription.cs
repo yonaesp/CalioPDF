@@ -17,12 +17,12 @@ public static class ImageDescription
         return Element(document, image) is { } reference && Resolve(document, reference) is PdfDictionary element ? ReadText(Get(document, element, "Alt")) : null;
     }
 
-    public static byte[] Write(byte[] source, PageObject image, string text, string language = "es-ES")
+    public static byte[] Write(byte[] source, PageObject image, string text, string? language = null)
     {
         PdfDocument document = TextEditService.OpenDocument(source);
         // Sin etiquetas no hay dónde apuntarla.
-        if (!Tagger.IsTagged(document)) document = TextEditService.OpenDocument(source = Tagger.Tag(source, language).Document);
-        if (Element(document, image) is not { } reference || Resolve(document, reference) is not PdfDictionary element) throw new NotSupportedException("esta imagen está marcada como adorno, o forma parte de un dibujo mayor, y no se le puede poner descripción.");
+        if (!Tagger.IsTagged(document)) document = TextEditService.OpenDocument(source = Tagger.Tag(source, language ?? Texts.DocumentLanguage).Document);
+        if (Element(document, image) is not { } reference || Resolve(document, reference) is not PdfDictionary element) throw new NotSupportedException(T("esta imagen está marcada como adorno, o forma parte de un dibujo mayor, y no se le puede poner descripción."));
         return new PdfIncrementalUpdateBuilder(document).ReplaceObject(reference.ObjectNumber, With(element, ("Alt", text.Trim().Length == 0 ? null : Text(text.Trim())))).Build();
     }
 

@@ -16,7 +16,7 @@ public static class WebWriter
     {
         var styles = new FlowStyles(pages);
         string body = Body(FlowStyles.Flowing(pages), styles, i => $"data:image/{(i.Jpeg ? "jpeg" : "png")};base64,{System.Convert.ToBase64String(i.Data)}");
-        return Encoding.UTF8.GetBytes($"<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{Esc(title)}</title>\n<style>{Css.Replace("%F%", $"'{styles.Family.Replace("'", "")}'")}</style>\n</head>\n<body>\n{body}</body>\n</html>\n");
+        return Encoding.UTF8.GetBytes($"<!doctype html>\n<html lang=\"{Texts.Language}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{Esc(title)}</title>\n<style>{Css.Replace("%F%", $"'{styles.Family.Replace("'", "")}'")}</style>\n</head>\n<body>\n{body}</body>\n</html>\n");
     }
 
     private static string Body(IReadOnlyList<FlowItem> items, FlowStyles styles, Func<FlowImage, string> source)
@@ -84,7 +84,7 @@ public static class WebWriter
             int level = item is FlowText t ? styles.Level(t) : 0;
             if (chapters.Count == 0 || level == 1 && chapters[^1].Items.Any(i => i is not FlowText x || styles.Level(x) == 0) || size > 40_000 && level > 0 || size > 120_000)
             {
-                chapters.Add((level > 0 ? ((FlowText)item).Text : chapters.Count == 0 ? title : $"Parte {chapters.Count + 1}", []));
+                chapters.Add((level > 0 ? ((FlowText)item).Text : chapters.Count == 0 ? title : T($"Parte {chapters.Count + 1}"), []));
                 size = 0;
             }
             chapters[^1].Items.Add(item);
@@ -97,7 +97,7 @@ public static class WebWriter
         var manifest = new StringBuilder();
         int images = 0;
         // Sin un capítulo no hay libro: ningún lector abriría el fichero.
-        if (chapters.Count == 0) throw new CalioPdf.Core.Tools.ToolError("este PDF no tiene texto ni imágenes que pasar a un libro.");
+        if (chapters.Count == 0) throw new CalioPdf.Core.Tools.ToolError(T("este PDF no tiene texto ni imágenes que pasar a un libro."));
         for (int n = 0; n < chapters.Count; n++)
         {
             string body = Body(chapters[n].Items, styles, i =>
@@ -111,13 +111,13 @@ public static class WebWriter
             manifest.Append($"<item id=\"c{n + 1}\" href=\"c{n + 1}.xhtml\" media-type=\"application/xhtml+xml\"/>");
         }
         string index = string.Concat(chapters.Select((c, n) => $"<li><a href=\"c{n + 1}.xhtml\">{Esc(c.Title)}</a></li>"));
-        zip.Add("OEBPS/indice.xhtml", Page("Índice", $"<nav epub:type=\"toc\"><h1>Índice</h1><ol>{index}</ol></nav>"));
+        zip.Add("OEBPS/indice.xhtml", Page(T("Índice"), $"<nav epub:type=\"toc\"><h1>{T("Índice")}</h1><ol>{index}</ol></nav>"));
         zip.Add("OEBPS/estilo.css", "body{margin:5%}img{max-width:100%}table{border-collapse:collapse}td{border:1px solid #999;padding:.3em}table.columnas td{border:0}.d{text-align:right}.c{text-align:center}");
-        zip.Add("OEBPS/libro.opf", Xml + "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"id\" xml:lang=\"es\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
-            + $"<dc:identifier id=\"id\">urn:uuid:{Guid.NewGuid()}</dc:identifier><dc:title>{Esc(title)}</dc:title><dc:language>es</dc:language>{(author.Length > 0 ? $"<dc:creator>{Esc(author)}</dc:creator>" : "")}<meta property=\"dcterms:modified\">{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}</meta></metadata>"
+        zip.Add("OEBPS/libro.opf", Xml + $"<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"id\" xml:lang=\"{Texts.Language}\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
+            + $"<dc:identifier id=\"id\">urn:uuid:{Guid.NewGuid()}</dc:identifier><dc:title>{Esc(title)}</dc:title><dc:language>{Texts.Language}</dc:language>{(author.Length > 0 ? $"<dc:creator>{Esc(author)}</dc:creator>" : "")}<meta property=\"dcterms:modified\">{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}</meta></metadata>"
             + $"<manifest><item id=\"nav\" href=\"indice.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/><item id=\"css\" href=\"estilo.css\" media-type=\"text/css\"/>{manifest}</manifest><spine>{string.Concat(chapters.Select((_, n) => $"<itemref idref=\"c{n + 1}\"/>"))}</spine></package>");
         return zip.Close();
-        static string Page(string title, string body) => Xml + $"<!DOCTYPE html><html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" xml:lang=\"es\" lang=\"es\"><head><title>{Esc(title)}</title><link rel=\"stylesheet\" type=\"text/css\" href=\"estilo.css\"/></head><body>{body}</body></html>";
+        static string Page(string title, string body) => Xml + $"<!DOCTYPE html><html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" xml:lang=\"{Texts.Language}\" lang=\"{Texts.Language}\"><head><title>{Esc(title)}</title><link rel=\"stylesheet\" type=\"text/css\" href=\"estilo.css\"/></head><body>{body}</body></html>";
     }
 
     // ───────────────────────── Markdown y texto ─────────────────────────

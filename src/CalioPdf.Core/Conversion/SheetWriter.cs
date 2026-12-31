@@ -176,7 +176,7 @@ public static partial class SheetWriter
         for (int n = 0; n < sheets.Count; n++)
         {
             string name = InvalidName().Replace(sheets[n].Name, " ").Trim();
-            name = name.Length == 0 ? $"Hoja {n + 1}" : name.Length > 31 ? name[..31] : name;
+            name = name.Length == 0 ? T($"Hoja {n + 1}") : name.Length > 31 ? name[..31] : name;
             for (int k = 2; names.Contains(name, StringComparer.OrdinalIgnoreCase); k++) name = $"{(name.Length > 26 ? name[..26] : name)} ({k})";
             names.Add(name);
             var rows = new StringBuilder();

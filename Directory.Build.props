@@ -9,12 +9,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>1.2.1</Version>
+    <Version>1.3.0</Version>
     <Authors>yonaesp</Authors>
     <Company>$(AppName)</Company>
     <Product>$(AppName)</Product>
     <Copyright>© 2026 yonaesp. GPL-3.0</Copyright>
-    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- En Linux no se fija: a código máquina ganaría a la variable con la que el AppImage arranca donde falta ICU (packaging/linux/AppRun). -->
+    <InvariantGlobalization Condition="'$(RuntimeIdentifier)' != 'linux-x64'">false</InvariantGlobalization>
     <SatelliteResourceLanguages>es;en</SatelliteResourceLanguages>
   </PropertyGroup>
 </Project>

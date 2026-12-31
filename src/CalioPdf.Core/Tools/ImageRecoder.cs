@@ -26,7 +26,7 @@ public static class ImageRecoder
         foreach ((int number, PdfStream image) in Find(document))
         {
             cancel.ThrowIfCancellationRequested();
-            if (++seen % 20 == 0) progress?.Invoke($"Imagen {seen}");
+            if (++seen % 20 == 0) progress?.Invoke(T($"Imagen {seen}"));
             PdfStream? smaller;
             try { smaller = Recode(document, image, options, dpi); }
             catch (Exception e) when (e is PdfFilterException or FormatException or NotSupportedException or InvalidOperationException or OverflowException or ArgumentException) { continue; }
@@ -161,10 +161,10 @@ public static class ImageRecoder
         return bitmap;
     }
 
-    private static PdfObject? Inline(PdfDocument document, PdfObject? value, int depth = 0) => depth > 2 ? throw new FormatException("La forma de guardar la imagen está mal escrita.") : value switch
+    private static PdfObject? Inline(PdfDocument document, PdfObject? value, int depth = 0) => depth > 2 ? throw new FormatException(T("La forma de guardar la imagen está mal escrita.")) : value switch
     {
         PdfDictionary dictionary => new PdfDictionary(dictionary.Select(p => new KeyValuePair<PdfName, PdfObject>(p.Key, Resolve(document, p.Value)))),
-        PdfArray { Count: > 64 } => throw new FormatException("La forma de guardar la imagen está mal escrita."),
+        PdfArray { Count: > 64 } => throw new FormatException(T("La forma de guardar la imagen está mal escrita.")),
         PdfArray array => new PdfArray(array.Select(v => Inline(document, Resolve(document, v), depth + 1) ?? PdfNull.Instance)),
         _ => value
     };

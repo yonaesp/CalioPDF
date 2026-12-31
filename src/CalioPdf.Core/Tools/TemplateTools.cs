@@ -17,50 +17,50 @@ namespace CalioPdf.Core.Tools;
 /// <summary>Documentos ya maquetados: se rellenan los datos y sale el PDF.</summary>
 public static class TemplateTools
 {
-    private const string Group = "Crear";
+    private static string Group => T("Crear");
     private static readonly string[] Pictures = ["png", "jpg", "jpeg", "webp", "bmp"];
-    private static string Today => DateTime.Today.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+    private static string Today => Texts.Day(DateTime.Today);
 
     public static IEnumerable<DocumentTool> All() =>
     [
-        new("presupuesto", Group, "Presupuesto, albarán o recibo", "Receipt", "Se rellenan los datos y sale maquetado, con sus totales. No hace facturas: para eso hace falta un programa adaptado a Veri*factu", Business)
+        new("presupuesto", Group, T("Presupuesto, albarán o recibo"), "Receipt", T("Se rellenan los datos y sale maquetado, con sus totales. No hace facturas: para eso hace falta un programa adaptado a Veri*factu"), Business)
         {
-            Creates = true, Preview = true, Accept = "Crear", Words = "presupuesto proforma recibo albarán oferta iva irpf cobrar", Start = StartBusiness,
-            Fields = BusinessFields([("presupuesto", "Presupuesto"), ("proforma", "Factura proforma"), ("albarán", "Albarán"), ("recibo", "Recibo")], [], [])
+            Creates = true, Preview = true, Accept = T("Crear"), Words = T("presupuesto proforma recibo albarán oferta iva irpf cobrar"), Start = StartBusiness,
+            Fields = BusinessFields([("presupuesto", T("Presupuesto")), ("proforma", T("Factura proforma")), ("albarán", T("Albarán")), ("recibo", T("Recibo"))], [], [])
         },
-        new("currículum", Group, "Currículum", "User", "Con foto, experiencia, estudios e idiomas, en una o dos páginas", Resume)
+        new("currículum", Group, T("Currículum"), "User", T("Con foto, experiencia, estudios e idiomas, en una o dos páginas"), Resume)
         {
-            Creates = true, Preview = true, Accept = "Crear", Words = "cv curriculum vitae trabajo empleo hoja de vida",
+            Creates = true, Preview = true, Accept = T("Crear"), Words = T("cv curriculum vitae trabajo empleo hoja de vida"),
             Fields =
             [
-                new("nombre", "Nombre y apellidos", FieldKind.Text), new("puesto", "Profesión o puesto", FieldKind.Text), new("contacto", "Contacto, un dato por línea", FieldKind.Lines) { Keep = true, Hint = "Teléfono, correo, ciudad, web…" },
-                new("foto", "Foto (opcional)", FieldKind.File) { Extensions = Pictures, Keep = true }, new("perfil", "Sobre mí", FieldKind.Lines) { Keep = true },
-                new("experiencia", "", FieldKind.Table) { Section = "Experiencia", Keep = true, Columns = [("Fechas", 1.2), ("Puesto", 1.8), ("Empresa y lugar", 1.8), ("Qué hacías", 2.6)] },
-                new("estudios", "", FieldKind.Table) { Section = "Estudios", Keep = true, Columns = [("Fechas", 1.2), ("Título", 2.2), ("Centro", 2.2)] },
-                new("idiomas", "", FieldKind.Table) { Section = "Idiomas", Keep = true, Columns = [("Idioma", 1), ("Nivel", 1)] },
-                new("saber", "Conocimientos, uno por línea", FieldKind.Lines) { Keep = true }, new("otros", "Otros datos", FieldKind.Lines) { Keep = true, Hint = "Carné de conducir, disponibilidad…" },
-                new("color", "Color", FieldKind.Color, "#1F4E79")
+                new("nombre", T("Nombre y apellidos"), FieldKind.Text), new("puesto", T("Profesión o puesto"), FieldKind.Text), new("contacto", T("Contacto, un dato por línea"), FieldKind.Lines) { Keep = true, Hint = T("Teléfono, correo, ciudad, web…") },
+                new("foto", T("Foto (opcional)"), FieldKind.File) { Extensions = Pictures, Keep = true }, new("perfil", T("Sobre mí"), FieldKind.Lines) { Keep = true },
+                new("experiencia", "", FieldKind.Table) { Section = T("Experiencia"), Keep = true, Columns = [(T("Fechas"), 1.2), (T("Puesto"), 1.8), (T("Empresa y lugar"), 1.8), (T("Qué hacías"), 2.6)] },
+                new("estudios", "", FieldKind.Table) { Section = T("Estudios"), Keep = true, Columns = [(T("Fechas"), 1.2), (T("Título", "estudios"), 2.2), (T("Centro", "estudios"), 2.2)] },
+                new("idiomas", "", FieldKind.Table) { Section = T("Idiomas"), Keep = true, Columns = [(T("Idioma"), 1), (T("Nivel"), 1)] },
+                new("saber", T("Conocimientos, uno por línea"), FieldKind.Lines) { Keep = true }, new("otros", T("Otros datos"), FieldKind.Lines) { Keep = true, Hint = T("Carné de conducir, disponibilidad…") },
+                new("color", T("Color"), FieldKind.Color, "#1F4E79")
             ]
         },
-        new("carta", Group, "Carta", "Letter", "Con remitente, destinatario, fecha y asunto en su sitio", Letter)
+        new("carta", Group, T("Carta", "escrito"), "Letter", T("Con remitente, destinatario, fecha y asunto en su sitio"), Letter)
         {
-            Creates = true, Preview = true, Accept = "Crear", Words = "escrito solicitud reclamación instancia baja", Start = last => new(last) { ["fecha"] = Today },
+            Creates = true, Preview = true, Accept = T("Crear"), Words = T("escrito solicitud reclamación instancia baja"), Start = last => new(last) { ["fecha"] = Today },
             Fields =
             [
-                new("de", "Quien la escribe", FieldKind.Lines) { Keep = true, Hint = "Nombre, dirección, teléfono…" }, new("para", "A quién va", FieldKind.Lines) { Hint = "Nombre, empresa, dirección…" },
-                new("lugar", "Lugar", FieldKind.Text), new("fecha", "Fecha", FieldKind.Text) { Hint = "dd/mm/aaaa" }, new("asunto", "Asunto", FieldKind.Text),
-                new("texto", "Texto", FieldKind.Lines) { Hint = "Se admite **negrita** y listas con guiones" }, new("firma", "Firma", FieldKind.Text) { Hint = "El nombre que va debajo de la firma" }
+                new("de", T("Quien la escribe"), FieldKind.Lines) { Keep = true, Hint = T("Nombre, dirección, teléfono…") }, new("para", T("A quién va"), FieldKind.Lines) { Hint = T("Nombre, empresa, dirección…") },
+                new("lugar", T("Lugar"), FieldKind.Text), new("fecha", T("Fecha"), FieldKind.Text) { Hint = DayHint }, new("asunto", T("Asunto"), FieldKind.Text),
+                new("texto", T("Texto"), FieldKind.Lines) { Hint = T("Se admite **negrita** y listas con guiones") }, new("firma", T("Firma"), FieldKind.Text) { Hint = T("El nombre que va debajo de la firma") }
             ]
         },
-        new("tarjetas", Group, "Tarjetas de visita", "Card", "Diez por hoja, de 85 × 55 mm, con marcas para cortarlas", Cards)
+        new("tarjetas", Group, T("Tarjetas de visita"), "Card", T("Diez por hoja, de 85 × 55 mm, con marcas para cortarlas"), Cards)
         {
-            Creates = true, Preview = true, Accept = "Crear", Words = "tarjeta visita presentación contacto qr",
+            Creates = true, Preview = true, Accept = T("Crear"), Words = T("tarjeta visita presentación contacto qr"),
             Fields =
             [
-                new("nombre", "Nombre", FieldKind.Text), new("puesto", "Puesto", FieldKind.Text), new("empresa", "Empresa", FieldKind.Text), new("teléfono", "Teléfono", FieldKind.Text), new("correo", "Correo", FieldKind.Text),
-                new("web", "Web", FieldKind.Text), new("dirección", "Dirección", FieldKind.Text), new("logo", "Logotipo (opcional)", FieldKind.File) { Extensions = Pictures, Keep = true },
-                new("qr", "Con un código QR para guardar el contacto", FieldKind.Check, "sí"), new("color", "Color", FieldKind.Color, "#1F4E79"),
-                new("hoja", "Papel", FieldKind.Choice, "a4") { Choices = [("a4", "Hoja A4 con 10 tarjetas"), ("una", "Una por página, para la imprenta")] }
+                new("nombre", T("Nombre"), FieldKind.Text), new("puesto", T("Puesto"), FieldKind.Text), new("empresa", T("Empresa"), FieldKind.Text), new("teléfono", T("Teléfono"), FieldKind.Text), new("correo", T("Correo"), FieldKind.Text),
+                new("web", T("Web"), FieldKind.Text), new("dirección", T("Dirección"), FieldKind.Text), new("logo", T("Logotipo (opcional)"), FieldKind.File) { Extensions = Pictures, Keep = true },
+                new("qr", T("Con un código QR para guardar el contacto"), FieldKind.Check, "sí"), new("color", T("Color"), FieldKind.Color, "#1F4E79"),
+                new("hoja", T("Papel"), FieldKind.Choice, "a4") { Choices = [("a4", T("Hoja A4 con 10 tarjetas")), ("una", T("Una por página, para la imprenta"))] }
             ]
         }
     ];
@@ -70,16 +70,16 @@ public static class TemplateTools
     /// <summary>Lo que se pregunta en todos los documentos con conceptos y totales; <paramref name="first"/> va tras las fechas y <paramref name="last"/>, al final.</summary>
     internal static ToolField[] BusinessFields((string, string)[] kinds, ToolField[] first, ToolField[] last) =>
     [
-        new("tipo", "Documento", FieldKind.Choice, kinds[0].Item1) { Choices = kinds },
-        new("número", "Número", FieldKind.Text) { Hint = "2026-001" }, new("fecha", "Fecha", FieldKind.Text) { Hint = "dd/mm/aaaa" }, new("vence", "Vence o válido hasta (opcional)", FieldKind.Text) { Hint = "dd/mm/aaaa" },
+        new("tipo", T("Documento"), FieldKind.Choice, kinds[0].Item1) { Choices = kinds },
+        new("número", T("Número"), FieldKind.Text) { Hint = "2026-001" }, new("fecha", T("Fecha"), FieldKind.Text) { Hint = DayHint }, new("vence", T("Vence o válido hasta (opcional)"), FieldKind.Text) { Hint = DayHint },
         .. first,
-        new("mi-nombre", "Nombre o empresa", FieldKind.Text) { Section = "Quién lo hace" }, new("mi-nif", "NIF", FieldKind.Text), new("mi-calle", "Dirección", FieldKind.Text), new("mi-ciudad", "Código postal y población", FieldKind.Text) { Hint = "28013 Madrid" },
-        new("mi-contacto", "Teléfono, correo…", FieldKind.Lines) { Keep = true }, new("logo", "Logotipo (opcional)", FieldKind.File) { Extensions = Pictures, Keep = true },
-        new("cliente", "Nombre o empresa", FieldKind.Text) { Section = "Cliente" }, new("su-nif", "NIF", FieldKind.Text), new("su-calle", "Dirección", FieldKind.Text), new("su-ciudad", "Código postal y población", FieldKind.Text),
-        new("líneas", "", FieldKind.Table) { Section = "Conceptos", Columns = [("Concepto", 3.4), ("Cantidad", 1), ("Precio", 1.2), ("IVA %", 0.8)], Hint = "1||21" },
-        new("con-iva", "Los precios ya llevan el IVA", FieldKind.Check, "no"), new("irpf", "Retención de IRPF (%)", FieldKind.Number, "0") { Max = 50 },
-        new("pago", "Forma de pago", FieldKind.Text) { Section = "Al final", Hint = "Transferencia a 30 días" }, new("iban", "IBAN", FieldKind.Text), new("notas", "Notas", FieldKind.Lines),
-        new("color", "Color", FieldKind.Color, "#1F4E79"),
+        new("mi-nombre", T("Nombre o empresa"), FieldKind.Text) { Section = T("Quién lo hace") }, new("mi-nif", T("NIF"), FieldKind.Text), new("mi-calle", T("Dirección"), FieldKind.Text), new("mi-ciudad", T("Código postal y población"), FieldKind.Text) { Hint = T("28013 Madrid") },
+        new("mi-contacto", T("Teléfono, correo…"), FieldKind.Lines) { Keep = true }, new("logo", T("Logotipo (opcional)"), FieldKind.File) { Extensions = Pictures, Keep = true },
+        new("cliente", T("Nombre o empresa"), FieldKind.Text) { Section = T("Cliente") }, new("su-nif", T("NIF"), FieldKind.Text), new("su-calle", T("Dirección"), FieldKind.Text), new("su-ciudad", T("Código postal y población"), FieldKind.Text),
+        new("líneas", "", FieldKind.Table) { Section = T("Conceptos"), Columns = [(T("Concepto"), 3.4), (T("Cantidad"), 1), (T("Precio"), 1.2), (T("IVA %"), 0.8)], Hint = $"1||{Money.UsualTax}" },
+        new("con-iva", T("Los precios ya llevan el IVA"), FieldKind.Check, "no"), new("irpf", T("Retención de IRPF (%)"), FieldKind.Number, "0") { Max = 50 },
+        new("pago", T("Forma de pago"), FieldKind.Text) { Section = T("Al final"), Hint = T("Transferencia a 30 días") }, new("iban", T("IBAN"), FieldKind.Text), new("notas", T("Notas"), FieldKind.Lines),
+        new("color", T("Color"), FieldKind.Color, "#1F4E79"),
         .. last
     ];
 
@@ -101,15 +101,17 @@ public static class TemplateTools
     {
         string text = i.Text(key).Trim();
         if (text.Length == 0) return null;
+        // Donde se escribe 12/31/2026, primero así.
+        if (Language != "es" && DateTime.TryParse(text, Culture, DateTimeStyles.None, out DateTime local)) return local;
         if (DateTime.TryParseExact(text, ["d/M/yyyy", "d-M-yyyy", "d.M.yyyy", "d/M/yy", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime day)) return day;
-        throw new ToolError($"no entiendo {what} «{text}». Escríbela como {Today}.");
+        throw new ToolError(T($"no entiendo {what} «{text}». Escríbela como {Today}."));
     }
 
     private static (PdfImage, int, int)? Photo(ToolInput i, string key)
     {
         string path = i.Text(key);
         if (path.Length == 0) return null;
-        if (!File.Exists(path)) return i.Preview is null ? throw new ToolError($"ya no está la imagen {Path.GetFileName(path)}. Elígela otra vez.") : null;
+        if (!File.Exists(path)) return i.Preview is null ? throw new ToolError(T($"ya no está la imagen {Path.GetFileName(path)}. Elígela otra vez.")) : null;
         PageImage image = PictureReader.Read(File.ReadAllBytes(path))[0];
         return (image.Image, image.Width, image.Height);
     }
@@ -117,32 +119,32 @@ public static class TemplateTools
     private static ToolResult Business(ToolInput i)
     {
         BusinessDocument document = ReadBusiness(i, new BusinessDocument());
-        string end = document.Kind == "proforma" ? "creada" : "creado";
-        return new ToolResult(document.Build(i.Fonts, i.Cancel), $"{document.Title} {end}: {Money.Text(document.Payable)}.") { Title = $"{document.Title} {document.Number} {document.Buyer.Name}".Trim() };
+        string total = Money.Text(document.Payable);
+        return new ToolResult(document.Build(i.Fonts, i.Cancel), document.Kind == "proforma" ? T($"{document.Title} creada: {total}.") : T($"{document.Title} creado: {total}.")) { Title = $"{document.Title} {document.Number} {document.Buyer.Name}".Trim() };
     }
 
     /// <summary>Los datos del formulario, sobre <paramref name="empty"/>, que dice de qué clase es el documento.</summary>
-    internal static T ReadBusiness<T>(ToolInput i, T empty) where T : BusinessDocument
+    internal static TPaper ReadBusiness<TPaper>(ToolInput i, TPaper empty) where TPaper : BusinessDocument
     {
         string kind = i.Text("tipo");
         var lines = new List<DocumentLine>();
         foreach (string[] row in Table(i, "líneas", 4))
         {
-            decimal Read(int at, decimal otherwise) => row[at].Length == 0 ? otherwise : Money.Read(row[at]) ?? throw new ToolError($"no entiendo «{row[at]}» en la línea «{row[0]}».");
+            decimal Read(int at, decimal otherwise) => row[at].Length == 0 ? otherwise : Money.Read(row[at]) ?? throw new ToolError(T($"no entiendo «{row[at]}» en la línea «{row[0]}»."));
             decimal tax = Read(3, 0), price = Read(2, 0);
             if (row[0].Length == 0 && price == 0) continue;
             if (i.On("con-iva")) price = Money.Round(price / (1 + tax / 100), 4);
             lines.Add(new DocumentLine(row[0], Read(1, 1), price, kind == "recibo" ? 0 : tax));
         }
-        if (lines.Count == 0 && i.Preview is null) throw new ToolError("escribe al menos un concepto con su precio.");
-        var document = (T)(empty with
+        if (lines.Count == 0 && i.Preview is null) throw new ToolError(T("escribe al menos un concepto con su precio."));
+        var document = (TPaper)(empty with
         {
-            Kind = kind, Number = i.Text("número").Trim(), Date = Day(i, "fecha", "la fecha") ?? DateTime.Today, Due = Day(i, "vence", "la fecha"),
+            Kind = kind, Number = i.Text("número").Trim(), Date = Day(i, "fecha", T("la fecha")) ?? DateTime.Today, Due = Day(i, "vence", T("la fecha")),
             Seller = new(i.Text("mi-nombre").Trim(), i.Text("mi-nif").Trim(), i.Text("mi-calle").Trim(), i.Text("mi-ciudad").Trim(), i.Text("mi-contacto")),
             Buyer = new(i.Text("cliente").Trim(), i.Text("su-nif").Trim(), i.Text("su-calle").Trim(), i.Text("su-ciudad").Trim()),
             Lines = lines, Withholding = (decimal)i.Number("irpf"), Payment = i.Text("pago").Trim(), Iban = i.Text("iban").Trim(), Notes = i.Text("notas"), Color = i.Text("color"), Logo = Photo(i, "logo")
         });
-        if (i.Preview is null && document.Seller.Name.Length == 0) throw new ToolError("falta tu nombre o el de tu empresa.");
+        if (i.Preview is null && document.Seller.Name.Length == 0) throw new ToolError(T("falta tu nombre o el de tu empresa."));
         return document;
     }
 
@@ -151,34 +153,34 @@ public static class TemplateTools
     private static ToolResult Resume(ToolInput i)
     {
         string name = i.Text("nombre").Trim(), color = i.Text("color");
-        if (name.Length == 0) { if (i.Preview is null) throw new ToolError("falta el nombre."); name = "Nombre y apellidos"; }
-        var sheet = new Sheet { Title = $"Currículum de {name}", Author = name, Left = 50, Right = 50, Top = 44, Bottom = 44, Size = 10.5 };
+        if (name.Length == 0) { if (i.Preview is null) throw new ToolError(T("falta el nombre.")); name = T("Nombre y apellidos"); }
+        var sheet = new Sheet { Title = T($"Currículum de {name}"), Author = name, Left = 50, Right = 50, Top = 44, Bottom = 44, Size = 10.5 };
         var blocks = new List<Block>();
         string[] contact = [.. Lines(i, "contacto")];
         var who = new List<Block> { new Words(name) { Size = 24, Bold = true, Color = color, Heading = 1, After = 1 } };
         if (i.Text("puesto").Trim() is { Length: > 0 } role) who.Add(new Words(role) { Size = 13, Color = "#4B5563", After = 5 });
         if (contact.Length > 0) who.Add(new Words(string.Join("   ·   ", contact)) { Size = 9.5, Color = "#374151", After = 0 });
-        if (Photo(i, "foto") is { } photo) blocks.Add(new Grid([new GridRow([new GridCell(who), new GridCell([BusinessDocument.Fitted(photo, 82, 96) with { Align = TextAlign.Right, Alt = "Foto" }])])]) { Widths = [4.4, 1], Lines = null, Pad = 0, After = 8 });
+        if (Photo(i, "foto") is { } photo) blocks.Add(new Grid([new GridRow([new GridCell(who), new GridCell([BusinessDocument.Fitted(photo, 82, 96) with { Align = TextAlign.Right, Alt = T("Foto") }])])]) { Widths = [4.4, 1], Lines = null, Pad = 0, After = 8 });
         else blocks.AddRange(who);
         blocks.Add(new Line(color, 1.4) { Before = 4, After = 8 });
         void Section(string title, IEnumerable<Block> inside)
         {
             Block[] all = [.. inside];
             if (all.Length == 0) return;
-            blocks.Add(new Words(title.ToUpper(Money.Spanish)) { Size = 10.5, Bold = true, Color = color, Heading = 2, Before = 7, After = 4, Keep = true });
+            blocks.Add(new Words(title.ToUpper(Culture)) { Size = 10.5, Bold = true, Color = color, Heading = 2, Before = 7, After = 4, Keep = true });
             blocks.AddRange(all);
         }
-        Section("Sobre mí", Lines(i, "perfil").Select(t => new Words(t) { After = 3 }));
+        Section(T("Sobre mí"), Lines(i, "perfil").Select(t => new Words(t) { After = 3 }));
         // Fechas a la izquierda y lo demás a la derecha, como se lee de un vistazo.
         Block Entry(string dates, string title, string place, string text) => new Grid([new GridRow([new GridCell(dates, color: "#6B7280"), new GridCell(
             [new Words(place.Length > 0 && title.Length > 0 ? [new Run(title) { Bold = true }, new Run("  ·  " + place) { Color = "#4B5563" }] : [new Run(title + place) { Bold = true }]) { After = text.Length > 0 ? 1.5 : 0 }, .. text.Length > 0 ? new Block[] { new Words(text) { After = 0 } } : []])])])
         { Widths = [1.25, 5], Lines = null, Pad = 0, After = 6 };
-        Section("Experiencia", Table(i, "experiencia", 4).Select(r => Entry(r[0], r[1], r[2], r[3])));
-        Section("Estudios", Table(i, "estudios", 3).Select(r => Entry(r[0], r[1], r[2], "")));
-        Section("Idiomas", Table(i, "idiomas", 2).Select(r => new Words(r[1].Length > 0 ? [new Run(r[0]) { Bold = true }, new Run(": " + r[1])] : [new Run(r[0]) { Bold = true }]) { After = 2 }));
-        Section("Conocimientos", Lines(i, "saber").Select(t => new Words(t) { Mark = "•", Indent = 12, After = 2 }));
-        Section("Otros datos", Lines(i, "otros").Select(t => new Words(t) { After = 2 }));
-        return new ToolResult(new Composer(i.Fonts, sheet).Build(blocks, i.Cancel), "Currículum creado.") { Title = $"Currículum {name}" };
+        Section(T("Experiencia"), Table(i, "experiencia", 4).Select(r => Entry(r[0], r[1], r[2], r[3])));
+        Section(T("Estudios"), Table(i, "estudios", 3).Select(r => Entry(r[0], r[1], r[2], "")));
+        Section(T("Idiomas"), Table(i, "idiomas", 2).Select(r => new Words(r[1].Length > 0 ? [new Run(r[0]) { Bold = true }, new Run(": " + r[1])] : [new Run(r[0]) { Bold = true }]) { After = 2 }));
+        Section(T("Conocimientos"), Lines(i, "saber").Select(t => new Words(t) { Mark = "•", Indent = 12, After = 2 }));
+        Section(T("Otros datos"), Lines(i, "otros").Select(t => new Words(t) { After = 2 }));
+        return new ToolResult(new Composer(i.Fonts, sheet).Build(blocks, i.Cancel), T("Currículum creado.")) { Title = T($"Currículum {name}") };
     }
 
     private static IEnumerable<string> Lines(ToolInput i, string key) => i.Text(key).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);
@@ -188,19 +190,19 @@ public static class TemplateTools
     private static ToolResult Letter(ToolInput i)
     {
         string text = i.Text("texto"), subject = i.Text("asunto").Trim();
-        if (text.Trim().Length == 0 && i.Preview is null) throw new ToolError("escribe el texto de la carta.");
+        if (text.Trim().Length == 0 && i.Preview is null) throw new ToolError(T("escribe el texto de la carta."));
         string[] from = [.. Lines(i, "de")], to = [.. Lines(i, "para")];
-        var sheet = new Sheet { Title = subject.Length > 0 ? subject : "Carta", Author = from.FirstOrDefault(), Left = 71, Right = 71, Top = 62, Bottom = 62 };
+        var sheet = new Sheet { Title = subject.Length > 0 ? subject : T("Carta", "escrito"), Author = from.FirstOrDefault(), Left = 71, Right = 71, Top = 62, Bottom = 62 };
         var blocks = new List<Block>();
         for (int n = 0; n < from.Length; n++) blocks.Add(new Words(from[n]) { Bold = n == 0, After = 1 });
         for (int n = 0; n < to.Length; n++) blocks.Add(new Words(to[n]) { Before = n == 0 ? 26 : 0, Bold = n == 0, Indent = 250, After = 1 });
-        DateTime day = Day(i, "fecha", "la fecha") ?? DateTime.Today;
+        DateTime day = Day(i, "fecha", T("la fecha")) ?? DateTime.Today;
         string place = i.Text("lugar").Trim();
-        blocks.Add(new Words($"{(place.Length > 0 ? place + ", " : "")}{day.ToString("d 'de' MMMM 'de' yyyy", Money.Spanish)}") { Before = 26, After = 20, Align = TextAlign.Right });
-        if (subject.Length > 0) blocks.Add(new Words([new Run("Asunto: ") { Bold = true }, new Run(subject) { Bold = true }]) { After = 16 });
+        blocks.Add(new Words($"{(place.Length > 0 ? place + ", " : "")}{LongDay(day)}") { Before = 26, After = 20, Align = TextAlign.Right });
+        if (subject.Length > 0) blocks.Add(new Words([new Run(T("Asunto: ")) { Bold = true }, new Run(subject) { Bold = true }]) { After = 16 });
         blocks.AddRange(TextReaders.Markdown(Regex.Replace(text.Replace("\r", ""), @"(?<!\n)\n(?!\n)", "  \n"), null, sheet.Width - sheet.Left - sheet.Right).Select(b => b with { After = Math.Max(b.After, 8) }));
-        if (i.Text("firma").Trim() is { Length: > 0 } name) blocks.Add(new Words("Fdo.: " + name) { Before = 58, After = 0 });
-        return new ToolResult(new Composer(i.Fonts, sheet).Build(blocks, i.Cancel), "Carta creada.") { Title = subject.Length > 0 ? subject : "Carta" };
+        if (i.Text("firma").Trim() is { Length: > 0 } name) blocks.Add(new Words(T("Fdo.: ") + name) { Before = 58, After = 0 });
+        return new ToolResult(new Composer(i.Fonts, sheet).Build(blocks, i.Cancel), T("Carta creada.")) { Title = subject.Length > 0 ? subject : T("Carta", "escrito") };
     }
 
     // ───────────────────────── Tarjetas ─────────────────────────
@@ -210,7 +212,7 @@ public static class TemplateTools
         const double Mm = 72 / 25.4, W = 85 * Mm, H = 55 * Mm;
         string Get(string key) => i.Text(key).Trim();
         string name = Get("nombre"), color = Get("color");
-        if (name.Length == 0) { if (i.Preview is null) throw new ToolError("falta el nombre."); name = "Nombre y apellidos"; }
+        if (name.Length == 0) { if (i.Preview is null) throw new ToolError(T("falta el nombre.")); name = T("Nombre y apellidos"); }
         bool sheetful = Get("hoja") != "una", code = i.On("qr");
         var text = new List<Block> { new Words(name) { Size = 13.5, Bold = true, Color = color, After = 0.5 } };
         if (Get("puesto").Length > 0) text.Add(new Words(Get("puesto")) { Size = 8.5, Color = "#4B5563", After = 1 });
@@ -219,11 +221,11 @@ public static class TemplateTools
         foreach (string line in new[] { Get("teléfono"), Get("correo"), Get("web"), Get("dirección") }.Where(l => l.Length > 0)) { text.Add(new Words(line) { Size = 8, Before = first ? 7 : 0, After = 0.8, Leading = 1.15 }); first = false; }
         var side = new List<Block>();
         if (Photo(i, "logo") is { } logo) side.Add(BusinessDocument.Fitted(logo, 60, 44) with { Align = TextAlign.Right, After = 6 });
-        if (code) side.Add(Codes.Block(Codes.Card(name, Get("puesto"), Get("empresa"), Get("teléfono"), Get("correo"), Get("web"), Get("dirección")), 58) with { Align = TextAlign.Right, Alt = "Código QR con el contacto" });
+        if (code) side.Add(Codes.Block(Codes.Card(name, Get("puesto"), Get("empresa"), Get("teléfono"), Get("correo"), Get("web"), Get("dirección")), 58) with { Align = TextAlign.Right, Alt = T("Código QR con el contacto") });
         // Una tarjeta suelta, con su franja de color; la hoja la repite diez veces.
-        var sheet = new Sheet { Width = W, Height = H, Left = 15, Right = 13, Top = 16, Bottom = 6, Title = $"Tarjeta de {name}", Author = name };
+        var sheet = new Sheet { Width = W, Height = H, Left = 15, Right = 13, Top = 16, Bottom = 6, Title = T($"Tarjeta de {name}"), Author = name };
         byte[] one = new Composer(i.Fonts, sheet).Build(side.Count > 0 ? [new Grid([new GridRow([new GridCell(text), new GridCell(side)])]) { Widths = [2.35, 1], Lines = null, Pad = 0, After = 0 }] : text, i.Cancel);
-        return new ToolResult(Sheetful(one, color, W, H, sheetful), sheetful ? "Hoja con 10 tarjetas. Imprímela al 100 %, sin ajustar al papel." : "Tarjeta creada.") { Title = $"Tarjetas {name}" };
+        return new ToolResult(Sheetful(one, color, W, H, sheetful), sheetful ? T("Hoja con 10 tarjetas. Imprímela al 100 %, sin ajustar al papel.") : T("Tarjeta creada.")) { Title = T($"Tarjetas {name}") };
     }
 
     /// <summary>Repite la tarjeta en la hoja, con sus marcas de corte. Va todo en la propia página: el texto se puede editar después.</summary>

@@ -8,7 +8,7 @@ DATOS="${HOME:?}/Library/Application Support/${APPID:?}"
 mkdir -p "$S/varios"; find "$P" -type f ! -name '*.txt' -exec cp {} "$S/" \; -exec cp {} "$S/varios/" \;
 # Una foto como las de un iPhone.
 sips -s format heic "$P/cuadrantes.png" --out "$S/foto.heic" > /dev/null || echo "FALLO: no se ha podido hacer la foto HEIC"
-mkdir -p "$S/guia" "$S/firma/pki"; export CALIOPDF_FUENTES=$PWD
+mkdir -p "$S/guia" "$S/firma/pki"; export CALIOPDF_FUENTES=$PWD CALIOPDF_IDIOMA=es
 # Un certificado de mentira para firmar, hecho aquí mismo. Con el openssl del propio Mac: lo que hace el de Homebrew no lo lee su llavero.
 /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=Persona de Prueba" -keyout "$S/firma/k.pem" -out "$S/firma/c.pem" 2> /dev/null
 /usr/bin/openssl pkcs12 -export -inkey "$S/firma/k.pem" -in "$S/firma/c.pem" -out "$S/firma/pki/firma.p12" -passout pass:prueba || { echo "FALLO: no se ha podido hacer el certificado de prueba"; exit 1; }

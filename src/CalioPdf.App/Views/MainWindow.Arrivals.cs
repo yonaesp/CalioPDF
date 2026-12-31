@@ -42,7 +42,7 @@ public sealed partial class MainWindow
         await _opening.WaitAsync();
         try
         {
-            if (Busy) SetStatus(files.Count == 1 ? $"«{Path.GetFileName(files[0])}» se abrirá al terminar esto." : $"{files.Count} ficheros se abrirán al terminar esto.");
+            if (Busy) SetStatus(files.Count == 1 ? T($"«{Path.GetFileName(files[0])}» se abrirá al terminar esto.") : T($"{files.Count} ficheros se abrirán al terminar esto."));
             while (Busy) await Task.Delay(200);
             bool front = false;
             foreach (string file in files) front = await OpenFileAsync(file);

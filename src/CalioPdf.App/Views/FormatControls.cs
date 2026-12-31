@@ -72,7 +72,7 @@ public static class FormatControls
     public static Button ColorButton(string? current, bool allowNone, string tip, Action<string?> changed)
     {
         var swatch = new Border { Width = 34, Height = 16, BorderBrush = Paleta.TextMuted, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(2) };
-        var none = new Label { Text = "sin", FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Paleta.TextMuted };
+        var none = new Label { Text = T("sin"), FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Paleta.TextMuted };
         void Show(string? hex)
         {
             swatch.Background = hex is null ? Brushes.White : new SolidColorBrush(Color.Parse(hex));
@@ -96,19 +96,19 @@ public static class FormatControls
             cell.Click += (_, _) => Pick(hex);
             grid.Children.Add(cell);
         }
-        var code = new TextBox { Text = current ?? "", PlaceholderText = "#RRGGBB", Width = 110, FontSize = 13 };
+        var code = new TextBox { Text = current ?? "", PlaceholderText = T("#RRGGBB"), Width = 110, FontSize = 13 };
         void PickCode()
         {
             string typed = "#" + (code.Text ?? "").Trim().TrimStart('#').ToUpperInvariant();
             if (typed.Length == 7 && Color.TryParse(typed, out _)) Pick(typed);
         }
         code.KeyDown += (_, e) => { if (e.Key == Key.Enter) { PickCode(); e.Handled = true; } };
-        var use = new Button { Content = "Usar", Padding = new Thickness(10, 5) };
+        var use = new Button { Content = T("Usar"), Padding = new Thickness(10, 5) };
         use.Click += (_, _) => PickCode();
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { code, use } };
         if (allowNone)
         {
-            var clear = new Button { Content = "Sin color", Padding = new Thickness(10, 5) };
+            var clear = new Button { Content = T("Sin color"), Padding = new Thickness(10, 5) };
             clear.Click += (_, _) => Pick(null);
             row.Children.Insert(0, clear);
         }

@@ -41,7 +41,7 @@ public static class Tagger
         PdfDocument document = TextEditService.OpenDocument(source);
         using PdfiumDocument render = PdfiumDocument.Open(source);
         IReadOnlyList<PageNode> pages = Pages(document);
-        progress?.Invoke("Entendiendo las páginas");
+        progress?.Invoke(T("Entendiendo las páginas"));
         var flow = new FlowPage[pages.Count];
         for (int p = 0; p < pages.Count; p++) { cancel.ThrowIfCancellationRequested(); flow[p] = PageLayout.Read(document, render, p, cancel); }
         var styles = new FlowStyles(flow);
@@ -55,7 +55,7 @@ public static class Tagger
         for (int p = 0; p < pages.Count; p++)
         {
             cancel.ThrowIfCancellationRequested();
-            progress?.Invoke($"Etiquetando: página {p + 1} de {pages.Count}");
+            progress?.Invoke(T($"Etiquetando: página {p + 1} de {pages.Count}"));
             var leaves = new List<Leaf>();
             var tops = new List<(Node Node, PdfContentBounds Box)>();
             Node? list = null;
@@ -123,7 +123,7 @@ public static class Tagger
             changed[pages[p].Reference.ObjectNumber] = page;
         }
 
-        progress?.Invoke("Escribiendo las etiquetas");
+        progress?.Invoke(T("Escribiendo las etiquetas"));
         PdfIndirectReference tree = update.ReserveObject();
         int[] counts = new int[7];
         Save(root, tree);
@@ -443,7 +443,7 @@ public static class Tagger
         ? new PdfContentBounds(Math.Min(a, c) - g.CropLeft, Math.Min(b, d) - g.CropBottom, Math.Max(a, c) - g.CropLeft, Math.Max(b, d) - g.CropBottom) : null;
 
     private static string Target(PdfDocument document, PdfDictionary link) =>
-        Get(document, link, "A") is PdfDictionary action && Get(document, action, "URI") is PdfString uri ? $"Enlace a {ReadText(uri)}" : "Enlace a otra parte del documento";
+        Get(document, link, "A") is PdfDictionary action && Get(document, action, "URI") is PdfString uri ? T($"Enlace a {ReadText(uri)}") : T("Enlace a otra parte del documento");
 
     /// <summary>Un campo sin descripción toma su nombre, que es lo que leerá en voz alta el lector de pantalla.</summary>
     private static void Describe(PdfDocument document, PdfIndirectReference reference, ref PdfDictionary widget, Dictionary<int, PdfDictionary> changed)

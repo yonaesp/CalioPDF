@@ -13,12 +13,12 @@ internal sealed record Printed(byte[]? Data, string Document, Action Finish);
 /// conserva lo impreso, y los que se hayan pisado se vuelven a imprimir de uno en uno.</summary>
 internal static class VirtualPrinter
 {
-    public const string Name = Brand.Name;
+    public static string Name => Brand.Name;
     private static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Brand.Id);
     public static string Tray => Environment.GetEnvironmentVariable("CALIOPDF_BANDEJA") is { Length: > 0 } test ? test : Path.Combine(Folder, "impreso.pdf");
 
     /// <summary>La de la Store no la ofrece: ponerla pide ser administrador, y al desinstalar se quedaría puesta.</summary>
-    public static bool Available => !Store.Packaged && !OperatingSystem.IsMacOS();
+    public static bool Available => !Store.Packaged && !OperatingSystem.IsMacOS() && !Brand.Linux;
 
     public static bool Installed
     {
@@ -88,15 +88,15 @@ internal static class VirtualPrinter
         try
         {
             // El permiso lo pide esta misma app, con su nombre: un PowerShell oculto y codificado que pide ser administrador es lo que un antivirus para.
-            if (!OperatingSystem.IsWindows()) return "Solo se puede en Windows.";
+            if (!OperatingSystem.IsWindows()) return T("Solo se puede en Windows.");
             using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
             using Process? run = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, install ? $"--poner-impresora {me.User}" : "--quitar-impresora") { UseShellExecute = true, Verb = "runas" });
-            if (run is null) return "Windows no ha dejado ponerla.";
+            if (run is null) return T("Windows no ha dejado ponerla.");
             await run.WaitForExitAsync();
-            if (Installed != install) CrashLog.Write(new InvalidOperationException($"Impresora «{Name}»: código {run.ExitCode}"));
-            return Installed == install ? null : install ? "Windows no ha podido crear la impresora. Mira que «Microsoft Print to PDF» esté en tus impresoras." : "Windows no ha podido quitarla. Quítala desde Configuración, Impresoras.";
+            if (Installed != install) CrashLog.Write(new InvalidOperationException(T($"Impresora «{Name}»: código {run.ExitCode}")));
+            return Installed == install ? null : install ? T("Windows no ha podido crear la impresora. Mira que «Microsoft Print to PDF» esté en tus impresoras.") : T("Windows no ha podido quitarla. Quítala desde Configuración, Impresoras.");
         }
-        catch (Win32Exception) { return "Hace falta permiso de administrador, y no se ha dado."; }
+        catch (Win32Exception) { return T("Hace falta permiso de administrador, y no se ha dado."); }
     }
 
     /// <summary>La parte que ya va como administrador: <c>--poner-impresora</c> o <c>--quitar-impresora</c>. El código de un fallo lo apunta quien la lanza.</summary>
@@ -151,7 +151,7 @@ internal static class VirtualPrinter
         {
             if ((Tries[job.Key] = Tries.GetValueOrDefault(job.Key) + 1) < 3) return null;
             Left.Add(job.Key);
-            CrashLog.Write(new InvalidOperationException($"Impresora: un trabajo no se deja recoger (estado {job.Status:X})"));
+            CrashLog.Write(new InvalidOperationException(T($"Impresora: un trabajo no se deja recoger (estado {job.Status:X})")));
             return new(null, job.Document, () => { });
         }
         // Si entretanto se ha impreso otro, lo recogido podría ser suyo. Los dos siguen en la cola: a la siguiente.

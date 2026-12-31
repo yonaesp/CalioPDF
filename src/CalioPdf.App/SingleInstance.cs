@@ -10,6 +10,7 @@ internal static class SingleInstance
     // La de la Store y la descargada pueden estar las dos: cada una, con su ventana.
     private static string Name => $"{Brand.Id}{(Store.Packaged ? "-tienda" : "")}-{Environment.UserName}-{(OperatingSystem.IsWindows() ? System.Diagnostics.Process.GetCurrentProcess().SessionId : 0)}";
     private static Mutex? _owner;
+    private static FileStream? _held;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int process);
 
@@ -18,7 +19,15 @@ internal static class SingleInstance
     {
         // En Mac no hay más que una, y los ficheros le llegan por un aviso del sistema (App.cs).
         if (OperatingSystem.IsMacOS()) return false;
-        _owner = new Mutex(true, "Local\\" + Name, out bool first);
+        bool first;
+        // En Linux, compilada a código máquina, el cierre con nombre de .NET solo vale dentro del mismo proceso: se usa un fichero cogido.
+        if (Brand.Linux)
+        {
+            try { _held = new FileStream(Path.Combine(Directory.CreateDirectory(Brand.DataFolder).FullName, "abierta"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); first = true; }
+            catch (IOException) { first = false; }
+            catch (UnauthorizedAccessException) { first = true; }
+        }
+        else _owner = new Mutex(true, "Local\\" + Name, out first);
         if (first) return false;
         try
         {

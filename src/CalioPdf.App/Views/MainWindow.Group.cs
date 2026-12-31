@@ -67,7 +67,7 @@ public sealed partial class MainWindow
         page.Picks = [.. list.Select(p => PieceRect(page, p))];
         page.Redraw();
         UpdatePanel();
-        SetStatus(_groupStatus = list.Count == 1 ? "1 texto elegido: arrástralo, o Supr para borrarlo." : $"{list.Count} elegidos: arrástralos juntos, o Supr para borrarlos.");
+        SetStatus(_groupStatus = list.Count == 1 ? T("1 texto elegido: arrástralo, o Supr para borrarlo.") : T($"{list.Count} elegidos: arrástralos juntos, o Supr para borrarlos."));
     }
 
     /// <summary>Lo que hay elegido en una página, sea uno o varios.</summary>
@@ -123,8 +123,8 @@ public sealed partial class MainWindow
         page.Picks = [.. drag.Before.Concat(drag.Framed).Select(p => PieceRect(page, p))];
         page.Redraw();
         SetStatus(byWay && !back ? T($"Todo lo que queda entero dentro: {drag.Framed.Count}. Hacia la izquierda, basta con tocarlo.")
-            : all ? $"Todo lo que toca el marco: {drag.Framed.Count}"
-            : $"Textos: {drag.Framed.Count}. Con Ctrl, también recuadros, líneas e imágenes.");
+            : all ? T($"Todo lo que toca el marco: {drag.Framed.Count}")
+            : T($"Textos: {drag.Framed.Count}. Con Ctrl, también recuadros, líneas e imágenes."));
     }
 
     /// <summary>Ctrl se puede pulsar o soltar a mitad del marco.</summary>
@@ -168,12 +168,19 @@ public sealed partial class MainWindow
         // Se ve al elegirlo; si se cancela, vuelve el de antes.
         theme.SelectionChanged += (_, _) => Paleta.Set(Application.Current!, themes[Math.Max(0, theme.SelectedIndex)]);
         form.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 12), Children = { Docked(theme, Dock.Right), new TextBlock { Text = T("Aspecto de la ventana"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center } } });
-        CheckBox way = Box("Elegir con el marco como en AutoCAD", T("Coge textos, recuadros, líneas e imágenes, también lo de detrás. Hacia la derecha, lo que queda entero dentro. Hacia la izquierda, todo lo que toca. Sin marcar: solo textos, y con Ctrl todo."), _prefs.FrameByDirection, form);
-        CheckBox keys = Box("Elegir herramientas con una sola tecla", "V seleccionar, H mano, T editar, U resaltar, S nota, K sello… La lista entera, en Ayuda › Atajos de teclado.", _prefs.SingleKeys, form);
-        CheckBox outlines = Box("Mostrar los recuadros al editar", "Sin ellos se marca solo lo que hay bajo el ratón.", _prefs.ShowOutlines, form);
+        string[] codes = ["", .. Texts.Languages.Select(l => l.Code)];
+        var language = new ComboBox { ItemsSource = (string[])[T("El del equipo"), .. Texts.Languages.Select(l => l.Name)], SelectedIndex = Math.Max(0, Array.IndexOf(codes, _prefs.Language)), MinWidth = 150 };
+        Avalonia.Automation.AutomationProperties.SetName(language, T("Idioma"));
+        form.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 12), Children = { Docked(language, Dock.Right), new TextBlock { Text = T("Idioma"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center } } });
+        CheckBox way = Box(T("Elegir con el marco como en AutoCAD"), T("Coge textos, recuadros, líneas e imágenes, también lo de detrás. Hacia la derecha, lo que queda entero dentro. Hacia la izquierda, todo lo que toca. Sin marcar: solo textos, y con Ctrl todo."), _prefs.FrameByDirection, form);
+        CheckBox keys = Box(T("Elegir herramientas con una sola tecla"), T("V seleccionar, H mano, T editar, U resaltar, S nota, K sello… La lista entera, en Ayuda › Atajos de teclado."), _prefs.SingleKeys, form);
+        CheckBox outlines = Box(T("Mostrar los recuadros al editar"), T("Sin ellos se marca solo lo que hay bajo el ratón."), _prefs.ShowOutlines, form);
         CheckBox again = Box(T("Volver a abrir lo de la última vez"), T("Al abrir el programa, los mismos documentos, por la página donde estabas. Solo se apunta dónde están, nunca lo que dicen."), _prefs.Reopen, form);
-        if (!await Dialogs.FormAsync(this, "Preferencias", 460, form, "Guardar")) { Paleta.Set(Application.Current!, _prefs.Theme); return; }
+        if (!await Dialogs.FormAsync(this, T("Preferencias"), 460, form, T("Guardar"))) { Paleta.Set(Application.Current!, _prefs.Theme); return; }
         _prefs.Theme = themes[Math.Max(0, theme.SelectedIndex)];
+        string spoken = codes[Math.Max(0, language.SelectedIndex)];
+        bool other = spoken != _prefs.Language;
+        _prefs.Language = spoken;
         _prefs.FrameByDirection = way.IsChecked == true;
         _prefs.SingleKeys = keys.IsChecked == true;
         _prefs.Reopen = again.IsChecked == true;
@@ -182,6 +189,7 @@ public sealed partial class MainWindow
         _prefs.Save();
         ShowOutlines(outlines.IsChecked == true);
         UpdatePanel();
+        if (other) SetStatus(T("El idioma cambia al volver a abrir el programa."), Paleta.Good);
     }
 
     // ───────────────────────── Cambios ─────────────────────────
@@ -262,7 +270,7 @@ public sealed partial class MainWindow
     }
 
     private Task MoveGroupAsync(PageView page, Vector by) =>
-        ReshapeGroupAsync(page, [.. _group.Select(p => (p, PieceRect(page, p).Translate(by)))], _group.Count == 1 ? "Movido." : $"{_group.Count} movidos.");
+        ReshapeGroupAsync(page, [.. _group.Select(p => (p, PieceRect(page, p).Translate(by)))], _group.Count == 1 ? T("Movido.") : T($"{_group.Count} movidos."));
 
     private async Task DeleteGroupAsync()
     {
@@ -278,7 +286,7 @@ public sealed partial class MainWindow
         {
             if (inPage.Count > 0) bytes = PageSurgeon.DeleteAll(bytes, index, inPage);
             return added.Count > 0 ? OverlayService.Delete(bytes, added) : bytes;
-        }, count == 1 ? "Borrado." : $"{count} borrados.") && _pages.Contains(page) && _groupPage is null && _picked is null) SetGroup(page, pieces);
+        }, count == 1 ? T("Borrado.") : T($"{count} borrados.")) && _pages.Contains(page) && _groupPage is null && _picked is null) SetGroup(page, pieces);
     }
 
     /// <summary>El texto de lo elegido, de arriba abajo y de izquierda a derecha.</summary>
@@ -346,7 +354,7 @@ public sealed partial class MainWindow
         if (how is Arrange.SpreadAcross or Arrange.SpreadDown)
         {
             bool across = how == Arrange.SpreadAcross;
-            if (all.Count < 3) { SetStatus("Para repartir hacen falta tres o más."); return; }
+            if (all.Count < 3) { SetStatus(T("Para repartir hacen falta tres o más.")); return; }
             all = [.. all.OrderBy(p => across ? p.Rect.Center.X : p.Rect.Center.Y)];
             // El mismo hueco entre uno y otro; los de los extremos no se mueven.
             double gap = across ? (whole.Width - all.Sum(p => p.Rect.Width)) / (all.Count - 1) : (whole.Height - all.Sum(p => p.Rect.Height)) / (all.Count - 1), at = across ? whole.X : whole.Y;
@@ -361,7 +369,7 @@ public sealed partial class MainWindow
         {
             // Un texto de la página no se estira. La medida es la del primero que se eligió.
             var can = all.Where(p => p.Piece.Text is null && p.Piece.Overlay?.Spec is not { Kind: OverlayKind.Text }).ToList();
-            if (can.Count < 2) { SetStatus("Los textos no se estiran: elige al menos dos imágenes, recuadros o añadidos."); return; }
+            if (can.Count < 2) { SetStatus(T("Los textos no se estiran: elige al menos dos imágenes, recuadros o añadidos.")); return; }
             Size like = can[0].Rect.Size;
             next = [.. can.Select(p => (p.Piece, how == Arrange.SameWidth ? p.Rect.WithWidth(like.Width) : p.Rect.WithHeight(like.Height)))];
         }
@@ -371,9 +379,9 @@ public sealed partial class MainWindow
             Arrange.Top => p.Rect.WithY(whole.Y), Arrange.Bottom => p.Rect.WithY(whole.Bottom - p.Rect.Height), _ => p.Rect.WithY(whole.Center.Y - p.Rect.Height / 2)
         }))];
         next = [.. next.Where(n => PieceRect(page, n.Piece) is var r && (Math.Abs(r.X - n.To.X) + Math.Abs(r.Y - n.To.Y) + Math.Abs(r.Width - n.To.Width) + Math.Abs(r.Height - n.To.Height)) > 0.05)];
-        if (next.Count == 0) { SetStatus("Ya estaban así."); return; }
+        if (next.Count == 0) { SetStatus(T("Ya estaban así.")); return; }
         List<Piece> group = [.. _group];
-        await ReshapeGroupAsync(page, next, "Colocados.");
+        await ReshapeGroupAsync(page, next, T("Colocados."));
         // Los que no se han movido también siguen elegidos.
         if (_groupPage == page || _picked?.Page == page) SetGroup(page, PiecesOf(page).Concat(group.Where(g => !next.Any(n => Same(n.Piece, g)))));
     }
@@ -381,8 +389,8 @@ public sealed partial class MainWindow
     private void BuildGroupPanel(StackPanel panel)
     {
         int texts = _group.Count(p => p.Text is not null);
-        panel.Children.Add(Heading(_group.Count == 1 ? "Texto elegido" : $"{_group.Count} elegidos"));
-        panel.Children.Add(Muted("Arrástralos juntos o muévelos con las flechas. Mayúsculas + clic añade o quita uno."));
+        panel.Children.Add(Heading(_group.Count == 1 ? T("Texto elegido") : T($"{_group.Count} elegidos")));
+        panel.Children.Add(Muted(T("Arrástralos juntos o muévelos con las flechas. Mayúsculas + clic añade o quita uno.")));
         if (_group.Count > 1)
         {
             var row = new WrapPanel();
@@ -394,18 +402,18 @@ public sealed partial class MainWindow
                 b.Click += (_, _) => _ = ArrangeAsync(how);
                 row.Children.Add(b);
             }
-            Add(Icons.EdgeLeft, "Alinear por la izquierda", Arrange.Left);
-            Add(Icons.EdgeCenter, "Centrar en vertical", Arrange.Center);
-            Add(Icons.EdgeRight, "Alinear por la derecha", Arrange.Right);
-            Add(Icons.EdgeTop, "Alinear por arriba", Arrange.Top);
-            Add(Icons.EdgeMiddle, "Alinear por el medio", Arrange.Middle);
-            Add(Icons.EdgeBottom, "Alinear por abajo", Arrange.Bottom);
-            if (_group.Count > 2) { Add(Icons.SpreadAcross, "Repartir a lo ancho", Arrange.SpreadAcross); Add(Icons.SpreadDown, "Repartir a lo alto", Arrange.SpreadDown); }
-            if (_group.Count - texts > 1) { Add(Icons.SameWidth, "El mismo ancho que el primero", Arrange.SameWidth); Add(Icons.SameHeight, "El mismo alto que el primero", Arrange.SameHeight); }
+            Add(Icons.EdgeLeft, T("Alinear por la izquierda"), Arrange.Left);
+            Add(Icons.EdgeCenter, T("Centrar en vertical"), Arrange.Center);
+            Add(Icons.EdgeRight, T("Alinear por la derecha"), Arrange.Right);
+            Add(Icons.EdgeTop, T("Alinear por arriba"), Arrange.Top);
+            Add(Icons.EdgeMiddle, T("Alinear por el medio"), Arrange.Middle);
+            Add(Icons.EdgeBottom, T("Alinear por abajo"), Arrange.Bottom);
+            if (_group.Count > 2) { Add(Icons.SpreadAcross, T("Repartir a lo ancho"), Arrange.SpreadAcross); Add(Icons.SpreadDown, T("Repartir a lo alto"), Arrange.SpreadDown); }
+            if (_group.Count - texts > 1) { Add(Icons.SameWidth, T("El mismo ancho que el primero"), Arrange.SameWidth); Add(Icons.SameHeight, T("El mismo alto que el primero"), Arrange.SameHeight); }
             panel.Children.Add(row);
         }
-        if (GroupText().Length > 0) panel.Children.Add(WideButton(Icons.Copy, "Copiar el texto", () => _ = CopyToClipboardAsync(GroupText())));
-        panel.Children.Add(WideButton(Icons.Trash, _group.Count == 1 ? "Eliminar" : $"Eliminar los {_group.Count}", () => _ = DeleteGroupAsync()));
+        if (GroupText().Length > 0) panel.Children.Add(WideButton(Icons.Copy, T("Copiar el texto"), () => _ = CopyToClipboardAsync(GroupText())));
+        panel.Children.Add(WideButton(Icons.Trash, _group.Count == 1 ? T("Eliminar") : T($"Eliminar los {_group.Count}"), () => _ = DeleteGroupAsync()));
     }
 
     // ───────────────────────── Un recuadro de fondo ─────────────────────────
@@ -414,12 +422,12 @@ public sealed partial class MainWindow
     {
         PathLook look = path.Look ?? new PathLook(null, null, 1);
         bool line = Math.Min(path.Bounds.Width, path.Bounds.Height) < 4;
-        panel.Children.Add(Heading(line ? "Línea de la página" : "Recuadro de fondo"));
-        panel.Children.Add(Muted("Ya elegido, arrástralo para moverlo o usa los tiradores para cambiar su tamaño."));
-        panel.Children.Add(FormatControls.Row("Fondo", FormatControls.ColorButton(look.Fill, true, "Color de fondo", c => _ = PaintPathAsync(path, l => l with { Fill = c }))));
-        panel.Children.Add(FormatControls.Row("Borde", FormatControls.ColorButton(look.Stroke, true, "Color del borde", c => _ = PaintPathAsync(path, l => l with { Stroke = c }))));
+        panel.Children.Add(Heading(line ? T("Línea de la página") : T("Recuadro de fondo")));
+        panel.Children.Add(Muted(T("Ya elegido, arrástralo para moverlo o usa los tiradores para cambiar su tamaño.")));
+        panel.Children.Add(FormatControls.Row(T("Fondo"), FormatControls.ColorButton(look.Fill, true, T("Color de fondo"), c => _ = PaintPathAsync(path, l => l with { Fill = c }))));
+        panel.Children.Add(FormatControls.Row(T("Borde"), FormatControls.ColorButton(look.Stroke, true, T("Color del borde"), c => _ = PaintPathAsync(path, l => l with { Stroke = c }))));
         if (look.Stroke is not null)
-            panel.Children.Add(FormatControls.Row("Grosor", FormatControls.Number(Math.Round(look.Width, 2), 0.25, 40, 0.5, "0.##", "En puntos", v => _ = PaintPathAsync(path, l => l with { Width = v }))));
+            panel.Children.Add(FormatControls.Row(T("Grosor"), FormatControls.Number(Math.Round(look.Width, 2), 0.25, 40, 0.5, "0.##", T("En puntos"), v => _ = PaintPathAsync(path, l => l with { Width = v }))));
     }
 
     private async Task PaintPathAsync(PageObject path, Func<PathLook, PathLook> change)
@@ -430,7 +438,7 @@ public sealed partial class MainWindow
         PathLook old = now.Look ?? new PathLook(null, null, 1), look = change(old);
         if (look == old) return;
         if (look.Stroke is not null && look.Width < 0.25) look = look with { Width = 1 };
-        if (look is { Fill: null, Stroke: null }) { SetStatus("Sin fondo ni borde no se vería: bórralo con Supr si no lo quieres."); return; }
-        if (await RunEditAsync(b => PageSurgeon.PaintPath(b, now, look), "Color cambiado.")) await RepickImageAsync(page, now);
+        if (look is { Fill: null, Stroke: null }) { SetStatus(T("Sin fondo ni borde no se vería: bórralo con Supr si no lo quieres.")); return; }
+        if (await RunEditAsync(b => PageSurgeon.PaintPath(b, now, look), T("Color cambiado."))) await RepickImageAsync(page, now);
     }
 }

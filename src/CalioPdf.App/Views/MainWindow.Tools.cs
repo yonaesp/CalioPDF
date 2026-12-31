@@ -28,52 +28,52 @@ public sealed partial class MainWindow
     /// <summary>Lo que se hace con el ratón y lo que se hace con el documento entero, en la misma lista.</summary>
     private IReadOnlyList<ToolEntry> ToolEntries()
     {
-        void Need(Action action) { if (_session is null) SetStatus("Abre antes un PDF."); else action(); }
+        void Need(Action action) { if (_session is null) SetStatus(T("Abre antes un PDF.")); else action(); }
         ToolEntry Mine(string group, string name, string icon, string description, Action run, string words = "") => new(group, name, icon, description, () => Need(run), words);
         List<ToolEntry> own =
         [
-            Mine("Editar", "Editar texto e imágenes", Icons.EditText, "Cambia el texto de la página conservando su letra", () => SetTool(Tool.EditText), "modificar corregir"),
-            Mine("Editar", "Buscar y reemplazar", Icons.Replace, "Cambia una palabra en todo el documento", () => ShowReplace(true), "sustituir"),
-            Mine("Editar", "Añadir texto", Icons.Text, "Escribe donde quieras", () => _ = PlaceAsync(OverlayKind.Text), "escribir rellenar"),
-            Mine("Editar", "Añadir una imagen", Icons.Image, "Una foto, un logotipo o una captura", () => _ = AddImageAsync(), "foto logotipo insertar"),
-            Mine("Editar", "Sello", Icons.Stamp, "PAGADO, REVISADO… o el tuyo", () => _ = AddStampAsync(), "tampón aprobado pagado"),
-            Mine("Comentar", "Resaltar", Icons.Highlight, "Marca el texto con color", () => _ = PlaceAsync(OverlayKind.Highlight), "subrayador fluorescente"),
-            Mine("Comentar", "Nota", Icons.Note, "Un comentario pegado a la página", () => _ = PlaceAsync(OverlayKind.Note), "comentario anotar"),
-            Mine("Comentar", "Subrayado ondulado", Icons.Squiggle, "Para lo que haya que revisar", () => _ = PlaceAsync(OverlayKind.Squiggly)),
-            Mine("Comentar", "Llamada", Icons.Callout, "Un texto con una flecha que señala", () => _ = PlaceAsync(OverlayKind.Callout), "globo bocadillo"),
-            Mine("Comentar", "Nube", Icons.Cloud, "Rodea una zona, como en los planos", () => _ = PlaceAsync(OverlayKind.Cloud), "revisión"),
-            Mine("Comentar", "Polígono", Icons.Polygon, "Una forma cerrada de varios puntos", () => _ = PlaceAsync(OverlayKind.Polygon), "forma"),
-            Mine("Comentar", "Línea quebrada", Icons.PolyLine, "Una línea de varios puntos", () => _ = PlaceAsync(OverlayKind.PolyLine), "polilínea"),
-            Mine("Comentar", "Adjuntar un fichero en la página", Icons.Attach, "Un clip que lo guarda dentro del PDF", () => _ = AttachHereAsync(), "clip"),
-            Mine("Comentar", "Goma", Icons.Eraser, "Borra trozos de un dibujo a mano", () => _ = StartErasingAsync(), "borrador"),
-            Mine("Comentar", "Añadir comentarios de otra copia", Icons.Import, "De un XFDF o de otro PDF comentado", () => _ = ImportCommentsAsync(), "importar xfdf"),
-            Mine("Comentar", "Resumen de los comentarios", Icons.Note, "Un PDF con la lista de todos, para leerla o imprimirla", () => _ = SummarizeCommentsAsync(), "imprimir listado informe"),
-            Mine("Comentar", "Exportar los comentarios", Icons.Download, "En XFDF, para añadirlos a otra copia", () => _ = ExportCommentsAsync(), "xfdf"),
-            Mine("Medir", "Distancia", Icons.Ruler, "Con la escala del plano", () => _ = PlaceAsync(OverlayKind.Distance), "medir cota"),
-            Mine("Medir", "Perímetro", Icons.PolyLine, "La suma de varios tramos", () => _ = PlaceAsync(OverlayKind.Perimeter), "medir longitud"),
-            Mine("Medir", "Área", Icons.Polygon, "La superficie de una zona", () => _ = PlaceAsync(OverlayKind.Area), "medir superficie"),
-            Mine("Medir", T("Ángulo"), Icons.Angle, T("Los grados entre dos lados"), () => _ = PlaceAsync(OverlayKind.Angle), "medir grados"),
-            Mine("Medir", "Escala", Icons.Tools, "Cuánto es en realidad 1 cm del papel", () => _ = AskScaleAsync(), "plano 1:100"),
-            Mine("Comentar", "Dibujar a mano", Icons.Ink, "Traza con el ratón o el lápiz", () => _ = PlaceAsync(OverlayKind.Ink), "lápiz garabato"),
-            Mine("Documento", "Marcador nuevo", Icons.Bookmark, "Para volver a esta parte desde el panel izquierdo", () => _ = AddBookmarkAsync(), "índice favorito"),
-            Mine("Documento", "Enlace nuevo", Icons.Link, "Una zona que lleva a una web o a otra página", () => _ = AddLinkAsync(), "url hipervínculo"),
-            Mine("Formularios", "Preparar formulario", Icons.Form, "Poner, mover y cambiar casillas", () => _ = PrepareFormAsync(), "crear casillas campos botones desplegable"),
-            Mine("Firmar", "Firma manuscrita", Icons.Signature, "Dibujada, escrita o desde una foto", () => _ = NewSignatureAsync(), "firmar rúbrica"),
-            Mine("Firmar", "Firmar con certificado", Icons.Certificate, "FNMT, DNIe u otro: con valor legal", () => _ = SignWithCertificateAsync(), "digital electrónica fnmt dnie pades"),
-            Mine("Firmar", "Comprobar las firmas", Icons.Info, "Quién firmó y si se ha cambiado algo después", () => _ = CheckSignaturesAsync(), "validar verificar"),
-            Mine("Páginas", "Organizar páginas", Icons.Pages, "Mover, girar, borrar, insertar y extraer", () => SetTool(Tool.Organize), "ordenar rotar eliminar"),
-            Mine("Proteger", "Tachar zonas", Icons.Redact, "Marca lo que sobra y se borra de verdad", () => _ = RedactZonesAsync(), "censurar ocultar redactar negro dni"),
-            Mine("Páginas", "Recortar a mano", Icons.Crop, "Marca con el ratón la parte que se queda", () => _ = CropByHandAsync(), "cortar márgenes"),
-            Mine("Documento", "Buscar en varios PDF", Icons.Search, "Un texto en todos los PDF de una carpeta", () => _ = SearchFolderAsync(), "carpeta"),
-            new("Convertir", "Varias acciones seguidas", Icons.Magic, "Unas cuantas herramientas sobre muchos ficheros de una vez", () => _ = RunBatchAsync(), "lote masivo automático acción asistente carpeta"),
-            new("Convertir", T("Carpeta vigilada"), Icons.Open, T("Lo que dejes en una carpeta se convierte, se reconoce o se comprime solo"), () => _ = WatchFormAsync(), "automático vigilar entrada solo hot folder"),
-            new("Crear", "Escanear", Icons.Scan, "Desde el escáner, con el texto ya reconocido", () => _ = ScanAsync(), "escáner digitalizar alimentador wia papel"),
-            Mine("Documento", "Enviar por correo", Icons.Letter, "Un mensaje nuevo con el PDF adjunto", () => _ = SendByMailAsync(), "email mandar outlook adjuntar"),
-            .. (CalioPdf.App.Windows.VirtualPrinter.Available ? new ToolEntry[] { new("Crear", $"Impresora «{Brand.Name}»", Icons.Print, "Para abrir aquí lo que imprimas desde cualquier programa", () => _ = SetPrinterAsync(), "virtual imprimir a pdf controlador") } : []),
-            new("Crear", "Crear desde lo copiado", Icons.Paste, "El texto o la imagen del portapapeles, en un PDF", () => _ = NewFromClipboardAsync(), "pegar captura portapapeles nuevo"),
-            Mine("Documento", "Leer en voz alta", Icons.Voice, OperatingSystem.IsMacOS() ? "Con la voz del Mac, desde esta página" : "Con la voz de Windows, desde esta página", () => _ = ReadAloudAsync(), "voz audio escuchar"),
+            Mine(T("Editar"), T("Editar texto e imágenes"), Icons.EditText, T("Cambia el texto de la página conservando su letra"), () => SetTool(Tool.EditText), T("modificar corregir")),
+            Mine(T("Editar"), T("Buscar y reemplazar"), Icons.Replace, T("Cambia una palabra en todo el documento"), () => ShowReplace(true), T("sustituir")),
+            Mine(T("Editar"), T("Añadir texto"), Icons.Text, T("Escribe donde quieras"), () => _ = PlaceAsync(OverlayKind.Text), T("escribir rellenar")),
+            Mine(T("Editar"), T("Añadir una imagen"), Icons.Image, T("Una foto, un logotipo o una captura"), () => _ = AddImageAsync(), T("foto logotipo insertar")),
+            Mine(T("Editar"), T("Sello"), Icons.Stamp, T("PAGADO, REVISADO… o el tuyo"), () => _ = AddStampAsync(), T("tampón aprobado pagado")),
+            Mine(T("Comentar"), T("Resaltar"), Icons.Highlight, T("Marca el texto con color"), () => _ = PlaceAsync(OverlayKind.Highlight), T("subrayador fluorescente")),
+            Mine(T("Comentar"), T("Nota"), Icons.Note, T("Un comentario pegado a la página"), () => _ = PlaceAsync(OverlayKind.Note), T("comentario anotar")),
+            Mine(T("Comentar"), T("Subrayado ondulado"), Icons.Squiggle, T("Para lo que haya que revisar"), () => _ = PlaceAsync(OverlayKind.Squiggly)),
+            Mine(T("Comentar"), T("Llamada"), Icons.Callout, T("Un texto con una flecha que señala"), () => _ = PlaceAsync(OverlayKind.Callout), T("globo bocadillo")),
+            Mine(T("Comentar"), T("Nube"), Icons.Cloud, T("Rodea una zona, como en los planos"), () => _ = PlaceAsync(OverlayKind.Cloud), T("revisión")),
+            Mine(T("Comentar"), T("Polígono"), Icons.Polygon, T("Una forma cerrada de varios puntos"), () => _ = PlaceAsync(OverlayKind.Polygon), T("forma")),
+            Mine(T("Comentar"), T("Línea quebrada"), Icons.PolyLine, T("Una línea de varios puntos"), () => _ = PlaceAsync(OverlayKind.PolyLine), T("polilínea")),
+            Mine(T("Comentar"), T("Adjuntar un fichero en la página"), Icons.Attach, T("Un clip que lo guarda dentro del PDF"), () => _ = AttachHereAsync(), T("clip")),
+            Mine(T("Comentar"), T("Goma"), Icons.Eraser, T("Borra trozos de un dibujo a mano"), () => _ = StartErasingAsync(), T("borrador")),
+            Mine(T("Comentar"), T("Añadir comentarios de otra copia"), Icons.Import, T("De un XFDF o de otro PDF comentado"), () => _ = ImportCommentsAsync(), T("importar xfdf")),
+            Mine(T("Comentar"), T("Resumen de los comentarios"), Icons.Note, T("Un PDF con la lista de todos, para leerla o imprimirla"), () => _ = SummarizeCommentsAsync(), T("imprimir listado informe")),
+            Mine(T("Comentar"), T("Exportar los comentarios"), Icons.Download, T("En XFDF, para añadirlos a otra copia"), () => _ = ExportCommentsAsync(), T("xfdf")),
+            Mine(T("Medir"), T("Distancia"), Icons.Ruler, T("Con la escala del plano"), () => _ = PlaceAsync(OverlayKind.Distance), T("medir cota")),
+            Mine(T("Medir"), T("Perímetro"), Icons.PolyLine, T("La suma de varios tramos"), () => _ = PlaceAsync(OverlayKind.Perimeter), T("medir longitud")),
+            Mine(T("Medir"), T("Área"), Icons.Polygon, T("La superficie de una zona"), () => _ = PlaceAsync(OverlayKind.Area), T("medir superficie")),
+            Mine(T("Medir"), T("Ángulo"), Icons.Angle, T("Los grados entre dos lados"), () => _ = PlaceAsync(OverlayKind.Angle), T("medir grados")),
+            Mine(T("Medir"), T("Escala"), Icons.Tools, T("Cuánto es en realidad 1 cm del papel"), () => _ = AskScaleAsync(), T("plano 1:100")),
+            Mine(T("Comentar"), T("Dibujar a mano"), Icons.Ink, T("Traza con el ratón o el lápiz"), () => _ = PlaceAsync(OverlayKind.Ink), T("lápiz garabato")),
+            Mine(T("Documento"), T("Marcador nuevo"), Icons.Bookmark, T("Para volver a esta parte desde el panel izquierdo"), () => _ = AddBookmarkAsync(), T("índice favorito")),
+            Mine(T("Documento"), T("Enlace nuevo"), Icons.Link, T("Una zona que lleva a una web o a otra página"), () => _ = AddLinkAsync(), T("url hipervínculo")),
+            Mine(T("Formularios"), T("Preparar formulario"), Icons.Form, T("Poner, mover y cambiar casillas"), () => _ = PrepareFormAsync(), T("crear casillas campos botones desplegable")),
+            Mine(T("Firmar"), T("Firma manuscrita"), Icons.Signature, T("Dibujada, escrita o desde una foto"), () => _ = NewSignatureAsync(), T("firmar rúbrica")),
+            Mine(T("Firmar"), T("Firmar con certificado"), Icons.Certificate, T("FNMT, DNIe u otro: con valor legal"), () => _ = SignWithCertificateAsync(), T("digital electrónica fnmt dnie pades")),
+            Mine(T("Firmar"), T("Comprobar las firmas"), Icons.Info, T("Quién firmó y si se ha cambiado algo después"), () => _ = CheckSignaturesAsync(), T("validar verificar")),
+            Mine(T("Páginas"), T("Organizar páginas"), Icons.Pages, T("Mover, girar, borrar, insertar y extraer"), () => SetTool(Tool.Organize), T("ordenar rotar eliminar")),
+            Mine(T("Proteger"), T("Tachar zonas"), Icons.Redact, T("Marca lo que sobra y se borra de verdad"), () => _ = RedactZonesAsync(), T("censurar ocultar redactar negro dni")),
+            Mine(T("Páginas"), T("Recortar a mano"), Icons.Crop, T("Marca con el ratón la parte que se queda"), () => _ = CropByHandAsync(), T("cortar márgenes")),
+            Mine(T("Documento"), T("Buscar en varios PDF"), Icons.Search, T("Un texto en todos los PDF de una carpeta"), () => _ = SearchFolderAsync(), T("carpeta")),
+            new(T("Convertir"), T("Varias acciones seguidas"), Icons.Magic, T("Unas cuantas herramientas sobre muchos ficheros de una vez"), () => _ = RunBatchAsync(), T("lote masivo automático acción asistente carpeta")),
+            new(T("Convertir"), T("Carpeta vigilada"), Icons.Open, T("Lo que dejes en una carpeta se convierte, se reconoce o se comprime solo"), () => _ = WatchFormAsync(), T("automático vigilar entrada solo hot folder")),
+            new(T("Crear"), T("Escanear"), Icons.Scan, T("Desde el escáner, con el texto ya reconocido"), () => _ = ScanAsync(), T("escáner digitalizar alimentador wia papel")),
+            Mine(T("Documento"), T("Enviar por correo"), Icons.Letter, T("Un mensaje nuevo con el PDF adjunto"), () => _ = SendByMailAsync(), T("email mandar outlook adjuntar")),
+            .. (CalioPdf.App.Windows.VirtualPrinter.Available ? new ToolEntry[] { new(T("Crear"), T($"Impresora «{Brand.Name}»"), Icons.Print, T("Para abrir aquí lo que imprimas desde cualquier programa"), () => _ = SetPrinterAsync(), T("virtual imprimir a pdf controlador")) } : []),
+            new(T("Crear"), T("Crear desde lo copiado"), Icons.Paste, T("El texto o la imagen del portapapeles, en un PDF"), () => _ = NewFromClipboardAsync(), T("pegar captura portapapeles nuevo")),
+            Mine(T("Documento"), T("Leer en voz alta"), Icons.Voice, OperatingSystem.IsMacOS() ? T("Con la voz del Mac, desde esta página") : Brand.Linux ? T("Con la voz del sistema, desde esta página") : T("Con la voz de Windows, desde esta página"), () => _ = ReadAloudAsync(), T("voz audio escuchar")),
         ];
-        string[] order = ["Editar", "Comentar", "Firmar", "Páginas", "Marcas y numeración", "Proteger", "Optimizar", "Documento", "Formularios", "Escaneos y OCR", "Convertir", "Crear", "Comprobar"];
+        string[] order = [T("Editar"), T("Comentar"), T("Firmar"), T("Páginas"), T("Marcas y numeración"), T("Proteger"), T("Optimizar"), T("Documento"), T("Formularios"), T("Escaneos y OCR"), T("Convertir"), T("Crear"), T("Comprobar")];
         var tools = ToolCatalog.All.Select(t => new ToolEntry(t.Group, t.Name, Icons.Find(t.Icon), t.Description, () => { if (t.Creates) _ = OpenToolAsync(t); else Need(() => _ = OpenToolAsync(t)); }, t.Words));
         return [.. own.Concat(tools).OrderBy(e => { int at = Array.IndexOf(order, e.Group); return at < 0 ? order.Length : at; })];
     }
@@ -86,8 +86,8 @@ public sealed partial class MainWindow
         FontResolver fonts = (await _editorReady).Fonts;
         if (tool.Fields.Count == 0 && !tool.Preview)
         {
-            SetStatus("Trabajando…");
-            if (await RunToolAsync(tool, new Dictionary<string, string>(), text => Avalonia.Threading.Dispatcher.UIThread.Post(() => SetStatus(text)), CancellationToken.None, session) is { } problem) SetStatus($"No se pudo: {problem}", Paleta.Bad);
+            SetStatus(T("Trabajando…"));
+            if (await RunToolAsync(tool, new Dictionary<string, string>(), text => Avalonia.Threading.Dispatcher.UIThread.Post(() => SetStatus(text)), CancellationToken.None, session) is { } problem) SetStatus(T($"No se pudo: {problem}"), Paleta.Bad);
             if (_afterTool is { } then) { _afterTool = null; await then(); }
             return;
         }
@@ -132,13 +132,13 @@ public sealed partial class MainWindow
         DocumentSession? session = _session, fresh = null;
         if (!tool.Creates)
         {
-            if (asked is not null && asked != session) return "El documento ha cambiado mientras tanto.";
-            if (session is null) return "Abre antes un PDF.";
+            if (asked is not null && asked != session) return T("El documento ha cambiado mientras tanto.");
+            if (session is null) return T("Abre antes un PDF.");
             // Convertir no cambia el documento: lo que hace falta es poder copiar.
-            bool converts = tool.Group == "Convertir";
-            if (converts && !session.CanCopy) return "El autor de este PDF no permite copiar ni exportar su contenido.";
+            bool converts = tool.Group == T("Convertir");
+            if (converts && !session.CanCopy) return T("El autor de este PDF no permite copiar ni exportar su contenido.");
             if (!converts && !session.CanModify && tool.Id != "desproteger") return LockedMessage;
-            if (!converts && !await SignedChangeAcceptedAsync()) return "Sin cambios: el documento está firmado.";
+            if (!converts && !await SignedChangeAcceptedAsync()) return T("Sin cambios: el documento está firmado.");
         }
         var clean = new Dictionary<string, string>(values);
         await _editGate.WaitAsync(cancel);
@@ -149,7 +149,7 @@ public sealed partial class MainWindow
             if (tool.Id == "proteger")
             {
                 session!.Protect(ProtectTools.Options(new ToolInput([], "", clean, fonts)));
-                SetStatus("Listo: la contraseña se pone al guardar el documento.", Paleta.Good);
+                SetStatus(T("Listo: la contraseña se pone al guardar el documento."), Paleta.Good);
                 return null;
             }
             // Con lo que deja hacer el autor no basta: quitar sus límites pide su contraseña.
@@ -158,18 +158,18 @@ public sealed partial class MainWindow
             {
                 session.Protect(null);
                 _unprotectAccepted = true;
-                SetStatus("Al guardarlo quedará sin contraseña ni límites.", Paleta.Good);
+                SetStatus(T("Al guardarlo quedará sin contraseña ni límites."), Paleta.Good);
                 return null;
             }
             byte[] source = limited && session!.FilePath is { } original && File.Exists(original) ? await File.ReadAllBytesAsync(original, cancel) : session?.Bytes ?? [];
             string name = session?.DisplayName ?? "";
             ToolInput Input(byte[] bytes, CancellationToken token, Action<string>? progress) => new(bytes, name, clean, fonts) { Cancel = token, Progress = progress };
             ToolResult result = await Task.Run(() => ToolCatalog.Run(tool, Input(source, cancel, say)), cancel);
-            if (session != _session) return "El documento ha cambiado mientras tanto.";
+            if (session != _session) return T("El documento ha cambiado mientras tanto.");
             if (tool.Id == "desproteger" && result.Document is { } open)
             {
                 fresh = DocumentSession.Unsaved(open, name);
-                SetStatus("Abierta una copia sin contraseña. Guárdala con Ctrl+S.", Paleta.Good);
+                SetStatus(T("Abierta una copia sin contraseña. Guárdala con Ctrl+S."), Paleta.Good);
                 return null;
             }
             if (result.Document is { } made && (result.OpensNew || tool.Creates))
@@ -184,7 +184,7 @@ public sealed partial class MainWindow
             if (result.Files.Count == 0 && result.Report.Count > 0) _afterTool = () => ShowRowsAsync(tool.Name, result.Report);
             return null;
         }
-        catch (OperationCanceledException) { SetStatus("Cancelado."); return "Cancelado."; }
+        catch (OperationCanceledException) { SetStatus(T("Cancelado.")); return T("Cancelado."); }
         catch (ToolError e) { return Reason.Sentence(e); }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is IOException or UnauthorizedAccessException or InvalidDataException) { return Reason.Sentence(e); }
         finally
@@ -205,7 +205,7 @@ public sealed partial class MainWindow
         static bool IsPdf(string name) => Path.GetExtension(name).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
         if (session is not null && files.Any(f => IsPdf(f.Name)))
         {
-            if (!await UnprotectedOutAsync(session, files.Count == 1 ? "lo que se guarda" : "cada parte")) { SetStatus("Sin guardar."); return; }
+            if (!await UnprotectedOutAsync(session, files.Count == 1 ? T("lo que se guarda") : T("cada parte"))) { SetStatus(T("Sin guardar.")); return; }
             files = await Task.Run(() => files.Select(f => IsPdf(f.Name) ? (f.Name, session.Locked(f.Data)) : f).ToList());
         }
         await SaveFilesAsync(files, message);
@@ -220,27 +220,27 @@ public sealed partial class MainWindow
             if (files.Count == 1 && folder is null)
             {
                 string extension = Path.GetExtension(files[0].Name).TrimStart('.');
-                var target = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Guardar", SuggestedFileName = files[0].Name, DefaultExtension = extension, ShowOverwritePrompt = true });
-                if (target?.TryGetLocalPath() is not { } path) { SetStatus("Sin guardar."); return false; }
+                var target = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = T("Guardar"), SuggestedFileName = files[0].Name, DefaultExtension = extension, ShowOverwritePrompt = true });
+                if (target?.TryGetLocalPath() is not { } path) { SetStatus(T("Sin guardar.")); return false; }
                 await File.WriteAllBytesAsync(path, files[0].Data);
                 if (foreign) ForeignFile.Mark(path);
-                SetStatus($"{message} Guardado en {Path.GetFileName(path)}.", Paleta.Good);
+                SetStatus(T($"{message} Guardado en {Path.GetFileName(path)}."), Paleta.Good);
                 return true;
             }
             if (folder is null)
             {
-                var chosen = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = $"Carpeta para los {files.Count} ficheros" });
-                if (chosen.Count == 0 || (folder = chosen[0].TryGetLocalPath()) is null) { SetStatus("Sin guardar."); return false; }
+                var chosen = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T($"Carpeta para los {files.Count} ficheros") });
+                if (chosen.Count == 0 || (folder = chosen[0].TryGetLocalPath()) is null) { SetStatus(T("Sin guardar.")); return false; }
             }
             await Task.Run(() =>
             {
                 Directory.CreateDirectory(folder);
                 foreach (var (name, data) in files) File.WriteAllBytes(Free(Path.Combine(folder, name)), data);
             });
-            SetStatus($"{message} Guardados en «{Path.GetFileName(folder)}».", Paleta.Good);
+            SetStatus(T($"{message} Guardados en «{Path.GetFileName(folder)}»."), Paleta.Good);
             return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus($"No se pudo guardar: {Reason.Of(e)}", Paleta.Bad); return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus(T($"No se pudo guardar: {Reason.Of(e)}"), Paleta.Bad); return false; }
     }
 
     private string? _filesFolder;
@@ -354,7 +354,7 @@ public sealed partial class MainWindow
             {
                 // files <carpeta>|<lo que tiene que haber: «a.pdf 3, b.pdf 1», con sus páginas>. Lo espera hasta 30 s: en un Mac, el correo tarda 5.
                 string[] w = arg.Split('|');
-                string There() => !Directory.Exists(w[0]) ? "no está" : string.Join(", ", Directory.GetFiles(w[0]).Order(StringComparer.Ordinal).Select(f =>
+                string There() => !Directory.Exists(w[0]) ? T("no está") : string.Join(", ", Directory.GetFiles(w[0]).Order(StringComparer.Ordinal).Select(f =>
                 {
                     try { using var d = CalioPdf.Core.Rendering.PdfiumDocument.Open(File.ReadAllBytes(f)); return $"{Path.GetFileName(f)} {d.PageCount}"; }
                     catch (Exception) { return Path.GetFileName(f); }
