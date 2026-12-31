@@ -128,7 +128,7 @@ Ce que vous voyez dans l’aperçu est ce qui sort de l’imprimante.
 @slug plans
 Ils s’ouvrent, se mesurent et s’impriment à l’échelle, ceux d’AutoCAD aussi.
 1. **Fichier › Ouvrir** convertit en PDF un plan DWG ou DXF : chaque présentation sur sa feuille, avec ses calques.
-2. **Commenter › Mesurer une distance**. Si le plan contient son échelle, elle est utilisée automatiquement ; sinon, choisissez-la dans **Commenter › Échelle de mesure**.
+2. **Commenter › Mesurer une distance**. Si le plan contient son échelle, elle est utilisée automatiquement, et s’il en a plusieurs, chaque zone est mesurée avec la sienne. Sinon, choisissez-la dans **Commenter › Échelle de mesure**, pour tout le document ou pour une seule page.
 3. Faites glisser d’un point à l’autre. L’aimant attire le pointeur vers les extrémités et les croisements des lignes ; [[Alt]] le relâche.
 > Cela mesure aussi les périmètres, les surfaces et les angles. **Commenter › Exporter les mesures vers Excel** les met dans une liste, avec les totaux.
 > Les calques s’affichent et se masquent dans le volet de gauche ([[F4]]), et l’impression suit ce que vous voyez.

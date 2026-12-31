@@ -156,5 +156,14 @@ internal static partial class SafetyTest
             foreach (var part in PageOperations.SplitEvery(five, 2)) { many++; if (part.Bytes.Length == 0) return "sale vacía"; }
             return Yes(many == 3, $"salen {many} partes de 3");
         });
+        yield return ("cada-zona-del-plano-con-su-escala", () =>
+        {
+            // La planta a 1:100, un detalle a 1:20 encima y una zona de mapa, que no es una escala.
+            static string Zone(string box, string perPoint, string kind = "RL") => $"<</Type/Viewport/BBox[{box}]/Measure<</Type/Measure/Subtype/{kind}/X[<</Type/NumberFormat/U(m)/C {perPoint}>>]/D[<</Type/NumberFormat/U(m)/C 1>>]/A[<</Type/NumberFormat/U(m2)/C 1>>]>>>>";
+            byte[] sheet = Page("", page: "/VP[" + Zone("0 0 300 400", "0.0352778") + Zone("200 200 50 50", "0.00705556") + Zone("300 0 400 400", "1", "GEO") + "]");
+            var own = CalioPdf.Core.Overlay.PlanScale.Read(TextEditService.OpenDocument(sheet));
+            return Yes(own.Different.Count == 2, $"lee {own.Different.Count} escalas de 2") ?? Yes(own.At(0, 20, 20)?.PerPoint is > 0.035 and < 0.036, "la planta no va con la suya")
+                ?? Yes(own.At(0, 100, 100)?.PerPoint is > 0.0070 and < 0.0071, "el detalle no va con la suya") ?? Yes(own.At(0, 350, 100) is null, "da una escala donde no la hay") ?? Yes(own.At(1, 20, 20) is null, "se la da a otra página");
+        });
     }
 }

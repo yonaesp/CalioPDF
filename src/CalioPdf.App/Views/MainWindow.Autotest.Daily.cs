@@ -245,6 +245,14 @@ public sealed partial class MainWindow
                     $"elegido: {_picked?.Overlay?.Spec?.Kind} {_picked?.Overlay?.Bounds} «{_picked?.Overlay?.Spec?.Text}» en la página {_picked?.Page.PageIndex + 1}");
                 return true;
             }
+            case "measureis":
+            {
+                // measureis <puesto> <texto>: lo que dice esa medida.
+                string[] v = arg.Split(' ', 2);
+                string? said = _items.ElementAtOrDefault(int.Parse(v[0], CultureInfo.InvariantCulture))?.Spec?.Text;
+                Say(said == v[1], $"la medida {v[0]} dice «{said}»");
+                return true;
+            }
             case "scaleis": Say($"{(ScaleNow.PerPoint * 72 / 2.54).ToString("0.###", CultureInfo.InvariantCulture)} {ScaleNow.Unit}" == arg, $"escala: 1 cm = {ScaleNow.PerPoint * 72 / 2.54:0.###} {ScaleNow.Unit} · {_status.Text}"); return true;
             default: return false;
         }

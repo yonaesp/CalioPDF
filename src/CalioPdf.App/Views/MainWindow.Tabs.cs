@@ -27,8 +27,16 @@ public sealed partial class MainWindow
         public double? StartAt { get; set; }
         /// <summary>El zoom viene de la última vez que se abrió este documento, o lo pide el propio PDF.</summary>
         public bool Placed { get; set; }
-        /// <summary>La escala con la que se mide en este documento; null, si aún no se ha dicho.</summary>
+        /// <summary>La escala puesta a mano para todo el documento, y las de una sola página, por el número fijo de la página. Mandan sobre las que traiga el plano.</summary>
         public Core.Overlay.MeasureScale? Scale { get; set; }
+        public Dictionary<int, Core.Overlay.MeasureScale> PageScales { get; } = [];
+        /// <summary>Viene de la 1.4.1 o anterior: puede ser la primera que traía el plano, y no una puesta a mano.</summary>
+        public bool OldScale { get; set; }
+        /// <summary>Las escalas que trae el propio plano, y de qué versión del documento se han leído.</summary>
+        public Core.Overlay.PlanScale? Own { get; set; }
+        public int OwnVersion { get; set; } = -1;
+        /// <summary>Ya se ha dicho con qué escala se mide.</summary>
+        public bool ToldScale { get; set; }
         /// <summary>Ya se ha dicho que el fichero cambió fuera.</summary>
         public bool Told { get; set; }
         public bool Thumbs { get; set; } = session.PageCount > 1;

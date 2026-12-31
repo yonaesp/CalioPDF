@@ -119,7 +119,8 @@ public sealed class Preferences
 
     public OverlaySpec Default(OverlayKind kind)
     {
-        if (Defaults.TryGetValue(kind, out OverlaySpec? known)) return known with { Kind = kind };
+        // La escala es del plano que se midió. Hasta la 1.4.1 se guardaba aquí con el aspecto, y las medidas siguientes salían con ella en cualquier otro.
+        if (Defaults.TryGetValue(kind, out OverlaySpec? known)) return known with { Kind = kind, Scale = null };
         var spec = new OverlaySpec { Kind = kind };
         return kind switch
         {
@@ -144,7 +145,7 @@ public sealed class Preferences
     {
         if (spec.Kind is OverlayKind.Image or OverlayKind.Signature or OverlayKind.Seal) return;
         // El fondo de un texto no se hereda: casi siempre es para ese texto.
-        OverlaySpec style = spec with { Text = "", Strokes = null, Path = null, Quads = null, Fill = spec.Kind == OverlayKind.Text ? null : spec.Fill };
+        OverlaySpec style = spec with { Text = "", Strokes = null, Path = null, Quads = null, Scale = null, Fill = spec.Kind == OverlayKind.Text ? null : spec.Fill };
         if (Defaults.TryGetValue(spec.Kind, out OverlaySpec? known) && known == style) return;
         Defaults[spec.Kind] = style;
         Save();
@@ -182,4 +183,14 @@ public sealed record PrintChoices
 }
 
 /// <summary>Por dónde se iba en un documento: la página (con decimales, a media página), cómo se veía y con qué escala se medía. De lo que dice, nada.</summary>
-public sealed record DocPlace(string Path, double At, double Zoom, bool FitWidth, bool FitPage, MeasureScale? Scale);
+/// <param name="Scale">La que se ha puesto a mano para todo el documento.</param>
+/// <param name="Pages">Las puestas a mano para una sola página. Hasta la 1.4.1 no estaba, y <paramref name="Scale"/> podía ser la primera que traía el plano.</param>
+public sealed record DocPlace(string Path, double At, double Zoom, bool FitWidth, bool FitPage, MeasureScale? Scale, PageScale[]? Pages = null)
+{
+    // El de fábrica compara la lista por su dirección, y siempre diría que ha cambiado.
+    public bool Equals(DocPlace? other) => other is not null && (Path, At, Zoom, FitWidth, FitPage, Scale) == (other.Path, other.At, other.Zoom, other.FitWidth, other.FitPage, other.Scale)
+        && (Pages is null ? other.Pages is null : other.Pages is not null && Pages.SequenceEqual(other.Pages));
+    public override int GetHashCode() => HashCode.Combine(Path, At, Zoom);
+}
+
+public sealed record PageScale(int Page, MeasureScale Scale);

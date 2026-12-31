@@ -80,20 +80,22 @@ public sealed partial class MainWindow
 
     private async Task FinishVerticesAsync()
     {
+        if (_vertices is null) return;
+        await ReadScalesAsync();
         if (_vertices is not { } drawn || _placingSpec is not { } spec) return;
         int least = spec.Kind is OverlayKind.PolyLine or OverlayKind.Perimeter ? 2 : 3;
         if (drawn.Points.Count < least) { SetStatus(T($"Hacen falta al menos {least} puntos.")); return; }
         _vertices = null;
         (Rect box, OverlaySpec made) = ShapeBox(drawn.Page, spec, drawn.Points);
         StopPlacing();
-        await PutOverlayAsync(drawn.Page, box, made, null, null, made.IsMeasure ? $"{spec.Kind switch { OverlayKind.Area => T("Área"), OverlayKind.Angle => T("Ángulo"), _ => T("Perímetro") }}: {made.Text}" : T("Añadido. Arrástralo para moverlo; Supr lo borra."));
+        await PutOverlayAsync(drawn.Page, box, made, null, null, made.IsMeasure ? $"{spec.Kind switch { OverlayKind.Area => T("Área"), OverlayKind.Angle => T("Ángulo"), _ => T("Perímetro") }}: {made.Text}{(made.Kind == OverlayKind.Angle ? "" : ScaleNote(drawn.Page, drawn.Points))}" : T("Añadido. Arrástralo para moverlo; Supr lo borra."));
     }
 
     /// <summary>La caja y los puntos de una forma. El margen deja sitio al trazo, a las ondas y al rótulo de la medida.</summary>
     private (Rect Box, OverlaySpec Spec) ShapeBox(PageView page, OverlaySpec spec, IReadOnlyList<Point> points)
     {
         double s = page.Scale;
-        if (spec.IsMeasure) spec = spec with { Text = LabelOf(page, spec, points), Scale = spec.Scale ?? ScaleNow };
+        if (spec.IsMeasure) spec = spec with { Text = LabelOf(page, spec, points), Scale = spec.Scale ?? ScaleAt(page, points[0]).Scale };
         double pad = (spec.Kind == OverlayKind.Cloud ? OverlayService.CloudStep(spec) * 0.55 + spec.Stroke : spec.Kind == OverlayKind.Distance ? Math.Max(3, spec.Stroke * 2.5) + spec.Stroke : spec.Stroke) * s + 1;
         var box = Around(points).Inflate(pad);
         if (spec.IsMeasure)
@@ -120,74 +122,7 @@ public sealed partial class MainWindow
     // ───────────────────────── Medir ─────────────────────────
 
     private string LabelOf(PageView page, OverlaySpec spec, IReadOnlyList<Point> points) =>
-        OverlayService.MeasureLabel(spec.Kind, [.. points.Select(p => (p.X / page.Scale, p.Y / page.Scale))], spec.Scale ?? ScaleNow);
-
-    /// <summary>La escala del plano: a mano («1 cm son 1 m») o a partir de una distancia ya medida.</summary>
-    private async Task AskScaleAsync(OverlayItem? known = null, PageView? page = null)
-    {
-        MeasureScale now = ScaleNow;
-        double paperMm = 0;
-        if (known?.Spec is { Kind: OverlayKind.Distance, Strokes: [{ Length: >= 4 } s, ..] })
-        {
-            Rect r = page!.FromUser(known.Bounds);
-            paperMm = Math.Sqrt(Math.Pow((s[2] - s[0]) * r.Width, 2) + Math.Pow((s[3] - s[1]) * r.Height, 2)) / page.Scale * 25.4 / 72;
-        }
-        string[] units = ["mm", "cm", "m", "km", "in", "ft"];
-        string unit = Array.IndexOf(units, now.Unit) >= 0 ? now.Unit : "m";
-        var paper = new NumericUpDown { Value = 1, Minimum = 0.001m, Maximum = 100000, Increment = 1, FormatString = "0.###", Width = 120, MinHeight = 30 };
-        var real = new NumericUpDown { Value = (decimal)Math.Round(paperMm > 0 ? paperMm * now.PerPoint * 72 / 25.4 : now.PerPoint * 72 / 2.54, 4), Minimum = 0.0001m, Maximum = 10000000, Increment = 1, FormatString = "0.####", Width = 140, MinHeight = 30 };
-        var choice = new ComboBox { ItemsSource = units, SelectedItem = unit, MinHeight = 30 };
-        var decimals = new NumericUpDown { Value = now.Decimals, Minimum = 0, Maximum = 4, Increment = 1, FormatString = "0", Width = 120, MinHeight = 30 };
-        Label Say(string text) => new() { Text = text, VerticalAlignment = VerticalAlignment.Center };
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        if (paperMm > 0) line.Children.AddRange([Say(T("Esta distancia es, en realidad,")), real, choice]);
-        else line.Children.AddRange([paper, Say(T("cm en el papel son")), real, choice]);
-        // Las de siempre, de un clic. Al cambiar los números a mano, «Otra».
-        int[] usual = [1, 5, 10, 20, 25, 50, 75, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 25000, 50000];
-        var named = new ComboBox { ItemsSource = (string[])[T("Otra"), .. usual.Select(n => $"1:{n}")], MinHeight = 30, MinWidth = 120 };
-        double Ratio() => (double)(real.Value ?? 0) * ((string?)choice.SelectedItem switch { "mm" => 1, "cm" => 10, "m" => 1000, "km" => 1e6, "in" => 25.4, _ => 304.8 }) / ((double)(paper.Value ?? 1) * 10);
-        bool setting = false;
-        void Name() { if (setting) return; setting = true; named.SelectedIndex = Array.FindIndex(usual, n => Math.Abs(Ratio() / n - 1) < 1e-4) + 1; setting = false; }
-        named.SelectionChanged += (_, _) =>
-        {
-            if (setting || named.SelectedIndex < 1) return;
-            setting = true;
-            int n = usual[named.SelectedIndex - 1];
-            string measure = n < 20 ? "cm" : "m";
-            (paper.Value, choice.SelectedItem, real.Value) = (1, measure, n < 20 ? n : n / 100m);
-            setting = false;
-        };
-        paper.ValueChanged += (_, _) => Name();
-        real.ValueChanged += (_, _) => Name();
-        choice.SelectionChanged += (_, _) => Name();
-        Name();
-        var body = new StackPanel { Spacing = 12, Children = { line, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Say(T("Decimales")), decimals } } } };
-        if (paperMm == 0) body.Children.Insert(0, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Say(T("Escala del plano")), named } });
-        if (paperMm == 0) body.Children.Add(Muted(T("En un plano a 1:100, 1 cm son 1 m. Si no sabes la escala, mide algo que conozcas y pulsa «Ajustar la escala» en su panel.")));
-        if (!await Dialogs.FormAsync(this, T("Escala para medir"), 560, body, T("Aceptar"))) return;
-        double onPaper = paperMm > 0 ? paperMm : (double)(paper.Value ?? 1) * 10;
-        var chosen = new MeasureScale((double)(real.Value ?? 1) / (onPaper * 72 / 25.4), (string)choice.SelectedItem!, (int)(decimals.Value ?? 2));
-        // Es de este documento, y la que se propone en el siguiente.
-        _prefs.Scale = chosen;
-        if (_tab is { } tab) { tab.Scale = chosen; RememberPlace(tab, save: false); }
-        _prefs.Save();
-        if (known is not null) await RestyleAsync(page!, known, known.Spec! with { Scale = chosen });
-        SetStatus(T($"Escala: 1 cm son {(chosen.PerPoint * 72 / 2.54).ToString("0.####", Culture)} {chosen.Unit}."), Paleta.Good);
-    }
-
-    /// <summary>Al coger una herramienta de medir: la escala que trae el propio plano, si la trae; y si no se sabe, se dice con cuál se va a medir.</summary>
-    private async Task KnowScaleAsync()
-    {
-        if (_tab is not { Scale: null } tab) return;
-        DocumentSession session = tab.Session;
-        MeasureScale? own = null;
-        try { own = await Task.Run(() => PlanScale.Read(session.Engine)); }
-        catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); }
-        if (tab != _tab || tab.Scale is not null) return;
-        string Said(MeasureScale s) => $"1 cm = {(s.PerPoint * 72 / 2.54).ToString("0.####", Culture)} {s.Unit}";
-        if (own is not null) { tab.Scale = own; SetStatus(T($"El plano trae su escala: {Said(own)}. Se mide con ella.") + " " + _status.Text, Paleta.Good); }
-        else if (_prefs.Scale != MeasureScale.Paper) SetStatus(T($"Se mide con la escala del último plano: {Said(_prefs.Scale)}. Si la de este es otra, cámbiala en «Escala»."), Paleta.Warn);
-    }
+        OverlayService.MeasureLabel(spec.Kind, [.. points.Select(p => (p.X / page.Scale, p.Y / page.Scale))], spec.Scale ?? ScaleAt(page, points[0]).Scale);
 
     // ───────────────────────── Llamada ─────────────────────────
 

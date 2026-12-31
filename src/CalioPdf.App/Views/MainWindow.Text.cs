@@ -179,6 +179,19 @@ public sealed partial class MainWindow
     private int _hit = -1;
     private CancellationTokenSource? _searchCancel;
     private string _searchedFor = "";
+    /// <summary>La última búsqueda llegó al final. La que sale sola al escribir corta la que esté en marcha, y sin esto se tomaba por buena, con cero resultados.</summary>
+    private bool _searchDone;
+    private Task _searching = Task.CompletedTask;
+
+    private bool SearchedThis => _searchedFor == (_searchBox.Text ?? "") && _searchedVersion == _session?.Version;
+
+    /// <summary>Espera a que esté buscado lo que hay escrito. Si ya se está buscando, no empieza de nuevo.</summary>
+    private async Task SearchedAsync()
+    {
+        for (int i = 0; i < 10 && !(_searchDone && SearchedThis); i++) await (SearchedThis && !_searching.IsCompleted ? _searching : SearchAsync());
+    }
+
+    private Task SearchAsync(bool keep = false) => _searching = SearchNowAsync(keep);
     private int _searchedVersion = -1;
 
     private Border BuildSearchBar()
@@ -194,7 +207,7 @@ public sealed partial class MainWindow
             {
                 e.Handled = true;
                 timer.Stop();
-                if (_searchedFor != (_searchBox.Text ?? "") || _searchedVersion != _session?.Version) await SearchAsync();
+                if (!(_searchDone && SearchedThis)) await SearchedAsync();
                 else StepHit((e.Held() & KeyModifiers.Shift) != 0 ? -1 : 1);
             }
         };
@@ -252,7 +265,7 @@ public sealed partial class MainWindow
     }
 
     /// <param name="keep">El documento ha cambiado con el buscador abierto: sigue en el mismo resultado, sin mover la vista.</param>
-    private async Task SearchAsync(bool keep = false)
+    private async Task SearchNowAsync(bool keep)
     {
         int previous = _hit;
         _searchCancel?.Cancel();
@@ -262,6 +275,7 @@ public sealed partial class MainWindow
         int version = session.Version, first = CurrentPage();
         _searchedFor = query;
         _searchedVersion = version;
+        _searchDone = query.Trim().Length == 0;
         _hits = [];
         _hit = -1;
         if (query.Trim().Length == 0) { _searchCount.Text = ""; ShowHits(); FillSearchList([], []); return; }
@@ -293,6 +307,7 @@ public sealed partial class MainWindow
                 if (p % 50 == 49) _searchCount.Text = T($"pág. {p + 1}…");
             }
         }
+        _searchDone = true;
         _hits = hits;
         List<Found> aside = FoundAside(session, query, word, exact);
         FillSearchList(around, aside);

@@ -202,7 +202,8 @@ public static class Drawings
             Paper(place);
         });
         foreach (Viewport v in windows.OrderByDescending(v => v.Width * v.Height))
-            if (ScaleOf(drawing.Header.InsUnits, v.Height / v.ViewHeight * k) is { } measure)
+            // Una vista inclinada (una perspectiva) no se puede medir: ahí el plano no dice nada.
+            if (Math.Abs(v.ViewDirection.X) + Math.Abs(v.ViewDirection.Y) < 1e-6 * Math.Abs(v.ViewDirection.Z) && ScaleOf(drawing.Header.InsUnits, v.Height / v.ViewHeight * k) is { } measure)
             {
                 P3 a = place.At(Painter.V(v.Center) + new P3(-v.Width / 2, -v.Height / 2)), z = place.At(Painter.V(v.Center) + new P3(v.Width / 2, v.Height / 2));
                 page.Views.Add((a.X, a.Y, z.X, z.Y, measure));

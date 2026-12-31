@@ -128,7 +128,7 @@ What you see in the preview is what comes out of the printer.
 @slug drawings
 Open them, measure them and print them to scale, AutoCAD ones too.
 1. **File › Open** turns a DWG or DXF drawing into a PDF: each layout on its own sheet, with its layers.
-2. **Comment › Measure a distance**. If the drawing carries its scale, it is used automatically; if not, choose it in **Comment › Measuring scale**.
+2. **Comment › Measure a distance**. If the drawing carries its scale, it is used automatically, and if it has several, each area is measured with its own. If not, choose it in **Comment › Measuring scale**, for the whole document or just one page.
 3. Drag from one point to another. The pointer snaps to line ends and crossings; hold [[Alt]] to release it.
 > It also measures perimeters, areas and angles. **Comment › Export the measurements to Excel** puts them in a list, with totals.
 > Turn layers on and off in the panel on the left ([[F4]]); what you see is what gets printed.
