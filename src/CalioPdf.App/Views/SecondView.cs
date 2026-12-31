@@ -70,6 +70,7 @@ internal sealed class SecondView : DockPanel
         _panel.Children.Clear();
         _pages.Clear();
         _anchor = _focus = null;
+        Session.MeasurePages();
         for (int i = 0; i < Session.PageCount; i++)
         {
             var page = new PageView(i, Session.Render.GetGeometry(i), _zoom * PointsToDip, _density) { HorizontalAlignment = HorizontalAlignment.Center, Cursor = new Cursor(StandardCursorType.Ibeam) };

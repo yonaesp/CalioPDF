@@ -18,7 +18,8 @@ public sealed partial class MainWindow
     private void RememberOpen()
     {
         if (_reopening) return;
-        bool moved = false;
+        bool moved = _prefs.Reopening;
+        _prefs.Reopening = false;
         foreach (DocTab tab in _tabs) moved |= RememberPlace(tab, save: false);
         List<LeftOpen> now = OpenNow();
         if (!moved && now.SequenceEqual(_prefs.LeftOpen)) return;
@@ -31,6 +32,16 @@ public sealed partial class MainWindow
     {
         List<LeftOpen> last = [.. _prefs.LeftOpen.Take(MostReopened)];
         if (!_prefs.Reopen || last.Count == 0) return;
+        if (_prefs.Reopening)
+        {
+            // Abrirlo otra vez volvería a cerrarlo, y no se podría usar el programa.
+            _prefs.Reopening = false;
+            _prefs.Save();
+            SetStatus(T("La última vez el programa se cerró nada más abrir lo de antes, así que no se ha vuelto a abrir. Está en «Recientes»."), Paleta.Warn);
+            return;
+        }
+        _prefs.Reopening = true;
+        _prefs.Save();
         _reopening = true;
         await _opening.WaitAsync();
         try

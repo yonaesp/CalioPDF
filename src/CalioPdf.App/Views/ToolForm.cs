@@ -224,11 +224,21 @@ public sealed class ToolForm : Window
         public string Entry => Pages.Trim().Length > 0 ? $"{Path}\t{Pages.Trim()}" : Path;
     }
 
+    /// <summary>Por qué un fichero no puede ir en una lista; null, si puede. La lista se guarda en un texto, separada por saltos de línea o «*», y en Linux y en Mac un nombre puede llevarlos: se leería como otro fichero.</summary>
+    internal static string? OddName(string path) => path.IndexOfAny(['\n', '\r', '\t', '*']) < 0 ? null
+        : T($"«{ForeignFile.SafeName(Path.GetFileName(path))}» no se puede usar: su nombre o su carpeta lleva un «*», un tabulador o un salto de línea. Cámbiaselo antes.");
+
     /// <summary>Varios ficheros: se añaden, se quitan y se cambian de orden. Se ve la primera página de cada uno.</summary>
     /// <param name="pages">Se puede decir qué páginas de cada uno.</param>
     internal static Control FileList(Window owner, string title, IReadOnlyList<string> extensions, IEnumerable<string> start, Action<IReadOnlyList<string>> changed, bool pages = false)
     {
         var paths = new System.Collections.ObjectModel.ObservableCollection<Piece>(start.Select(s => new Piece(s)));
+        var odd = new Label { FontSize = 12, Foreground = Paleta.Bad, TextWrapping = TextWrapping.Wrap, IsVisible = false };
+        void Put(string path)
+        {
+            if (OddName(path) is null) { paths.Add(new Piece(path)); return; }
+            (odd.Text, odd.IsVisible) = (OddName(path), true);
+        }
         var list = new ListBox { Height = pages ? 210 : 150, FontSize = 12.5, ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<Piece>((p, scope) =>
         {
             if (p is null) return null;
@@ -267,19 +277,19 @@ public sealed class ToolForm : Window
         add.Click += async (_, _) =>
         {
             var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = true, FileTypeFilter = [new FilePickerFileType(T("Ficheros que se pueden usar")) { Patterns = [.. extensions.Select(e => "*." + e)] }] });
-            foreach (var f in files) if (f.TryGetLocalPath() is { } path) paths.Add(new Piece(path));
+            foreach (var f in files) if (f.TryGetLocalPath() is { } path) Put(path);
             Changed();
         };
         DragDrop.SetAllowDrop(list, true);
         list.AddHandler(DragDrop.DropEvent, (_, e) =>
         {
             foreach (string path in (e.DataTransfer.TryGetFiles() ?? []).Select(f => f.TryGetLocalPath()).OfType<string>())
-                if (extensions.Contains(Path.GetExtension(path).TrimStart('.').ToLowerInvariant())) paths.Add(new Piece(path));
+                if (extensions.Contains(Path.GetExtension(path).TrimStart('.').ToLowerInvariant())) Put(path);
             Changed();
         });
         var side = new StackPanel { Orientation = Orientation.Horizontal, Children = { Act(Icons.Up, T("Subir"), () => Shift(-1)), Act(Icons.Down, T("Bajar"), () => Shift(1)), Act(Icons.Trash, T("Quitar"), () => { if (list.SelectedIndex >= 0) { paths.RemoveAt(list.SelectedIndex); Changed(); } }), add } };
         side.HorizontalAlignment = HorizontalAlignment.Right;
-        return new StackPanel { Spacing = 6, Children = { list, side } };
+        return new StackPanel { Spacing = 6, Children = { list, odd, side } };
     }
 
     private Control Preview()
@@ -377,7 +387,12 @@ public sealed class ToolForm : Window
             });
             if (first is not null) { picture.Source = PageView.ToBitmap(first); count.Text = pages == 1 ? T("1 página") : T($"{pages} páginas"); return; }
             if (Core.Creation.PictureReader.Extensions.Contains(Path.GetExtension(path).ToLowerInvariant()))
-                picture.Source = await Task.Run(() => { using var file = File.OpenRead(path); return Avalonia.Media.Imaging.Bitmap.DecodeToWidth(file, 90); });
+                picture.Source = await Task.Run(() =>
+                {
+                    using (var codec = SkiaSharp.SKCodec.Create(path)) if (codec is null || (long)codec.Info.Width * codec.Info.Height > Limits.Pixels * 2) return null;
+                    using var file = File.OpenRead(path);
+                    return Avalonia.Media.Imaging.Bitmap.DecodeToWidth(file, 90);
+                });
             count.Text = Path.GetExtension(path).TrimStart('.').ToUpperInvariant();
         }
         // Con contraseña, dañado o de un formato que aquí no se dibuja: se queda con su nombre, y al combinar dirá qué pasa.

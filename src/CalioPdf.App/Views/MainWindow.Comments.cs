@@ -338,7 +338,7 @@ public sealed partial class MainWindow
 
     private void AddReplies(StackPanel panel, Picked picked, OverlayItem item)
     {
-        foreach (CommentReply reply in item.Replies.Where(r => r.State is null || r.Text.Length > 0 && r.State != ReviewState.None))
+        foreach (CommentReply reply in item.Replies.Where(r => r.State is null || r.Text.Length > 0 && r.State != ReviewState.None).Take(200))
             panel.Children.Add(new Border
             {
                 Background = Paleta.ChromeAlt, CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 6), Margin = new Thickness(12, 0, 0, 0),
@@ -347,7 +347,7 @@ public sealed partial class MainWindow
                     Children =
                     {
                         new Label { Text = string.Join(" · ", new[] { reply.Author, reply.Modified is { } at ? DayAndTime(at) : "" }.Where(x => x.Length > 0)), FontSize = 11, Foreground = Paleta.TextMuted },
-                        new Label { Text = reply.Text, TextWrapping = TextWrapping.Wrap, FontSize = 12.5 }
+                        new Label { Text = reply.Text.Length > 20_000 ? reply.Text[..20_000] + "…" : reply.Text, TextWrapping = TextWrapping.Wrap, FontSize = 12.5 }
                     }
                 }
             });

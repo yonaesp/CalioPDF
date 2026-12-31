@@ -196,7 +196,8 @@ public static class FormTools
         var values = new Dictionary<string, IReadOnlyList<string>>();
         foreach (var (column, value) in row)
         {
-            FormField[] widgets = [.. fields[Key(column)].Where(f => f.Fillable)];
+            FormField[] widgets = [.. fields[Key(column)].Where(f => f.Fillable && f.Visible)];
+            // Una casilla que no se ve se llevaría datos de la hoja sin que nadie lo supiera.
             if (widgets.Length == 0 || value is null) continue;
             FormField f = widgets[0];
             string text = value.Trim();

@@ -17,7 +17,11 @@ public sealed record Change(ChangeKind Kind, string Before, string After)
 /// <summary>Las páginas que se enseñan juntas: la antigua y la nueva; null si en esa versión no está.</summary>
 public sealed record PagePair(int? Old, int? New);
 
-public sealed record Comparison(IReadOnlyList<PagePair> Pages, IReadOnlyList<Change> Changes, bool OldHasText, bool NewHasText);
+public sealed record Comparison(IReadOnlyList<PagePair> Pages, IReadOnlyList<Change> Changes, bool OldHasText, bool NewHasText)
+{
+    /// <summary>Páginas de la versión nueva que han cambiado tanto de medidas que su aspecto no se ha podido comparar.</summary>
+    public IReadOnlyList<int> NotLooked { get; init; } = [];
+}
 
 /// <summary>Compara dos PDF: el texto, palabra a palabra y de corrido (lo que pasa a la página siguiente no cuenta como cambio), y el aspecto de lo que no es texto.</summary>
 public static class DocumentComparer
@@ -27,20 +31,47 @@ public static class DocumentComparer
     public static Comparison Compare(PdfiumDocument old, PdfiumDocument now, bool ignoreCase, bool look, CancellationToken cancel, Action<string>? progress = null)
     {
         progress?.Invoke(T("Leyendo los dos documentos"));
-        List<Token> a = Tokens(old, ignoreCase), b = Tokens(now, ignoreCase);
+        List<Token> a = Tokens(old, ignoreCase, cancel), b = Tokens(now, ignoreCase, cancel);
         progress?.Invoke(T("Comparando el texto"));
         int[] match = Match(a, b, cancel);
-        List<PagePair> pairs = Pair(a, b, match, old, now);
+        List<PagePair> pairs = Pair(a, b, match, old, now, cancel);
         List<Change> changes = Changes(a, b, match);
+        var skipped = new List<int>();
         if (look)
+        {
+            // Dónde está el texto que ha cambiado: ahí el aspecto no añade nada.
+            ILookup<int, PdfContentBounds> gone = changes.SelectMany(c => c.Old).ToLookup(o => o.Page, o => o.Box), fresh = changes.SelectMany(c => c.New).ToLookup(n => n.Page, n => n.Box);
+            changes.AddRange(Swapped(a, b, match));
             for (int i = 0; i < pairs.Count; i++)
             {
                 cancel.ThrowIfCancellationRequested();
                 if (pairs[i] is not { Old: { } p, New: { } q }) continue;
                 progress?.Invoke(T($"Mirando el aspecto: {i + 1} de {pairs.Count}"));
-                changes.AddRange(Look(old, p, now, q));
+                changes.AddRange(Look(old, p, now, q, [.. gone[p]], [.. fresh[q]], cancel, out bool looked));
+                if (!looked) skipped.Add(q);
             }
-        return new Comparison(pairs, [.. changes.OrderBy(c => Order(c, pairs))], a.Count > 0, b.Count > 0);
+        }
+        return new Comparison(pairs, [.. changes.OrderBy(c => Order(c, pairs))], a.Count > 0, b.Count > 0) { NotLooked = skipped };
+    }
+
+    /// <summary>Palabras que siguen en la página pero se han cambiado el sitio entre ellas: la que estaba debajo está ahora encima, o la de la izquierda a la derecha. El texto leído de corrido es el
+    /// mismo (un PDF lo guarda en el orden que quiere), y así dos importes cambiados de renglón pasaban por iguales. Lo que baja o pasa de línea porque se ha añadido algo antes conserva su orden.</summary>
+    private static IEnumerable<Change> Swapped(List<Token> a, List<Token> b, int[] match)
+    {
+        int last = -1, found = 0;
+        for (int i = 0; i < a.Count && found < 200; i++)
+        {
+            if (match[i] < 0) continue;
+            int before = last;
+            last = i;
+            if (before < 0 || a[before].Page != a[i].Page || b[match[before]].Page != b[match[i]].Page) continue;
+            PdfContentBounds u = a[before].Box, v = a[i].Box, x = b[match[before]].Box, y = b[match[i]].Box;
+            bool Over(PdfContentBounds p, PdfContentBounds q) => p.Bottom >= q.Top - 0.3 * q.Height && p.Left < q.Right && q.Left < p.Right;
+            bool Beside(PdfContentBounds p, PdfContentBounds q) => p.Right <= q.Left + 0.5 && Math.Abs(p.Bottom - q.Bottom) < 0.5 * Math.Max(p.Height, q.Height);
+            if (!(Over(u, v) && Over(y, x) || Over(v, u) && Over(x, y) || Beside(u, v) && Beside(y, x) || Beside(v, u) && Beside(x, y))) continue;
+            found++;
+            yield return new Change(ChangeKind.Look, "", "") { Old = [(a[before].Page, u), (a[i].Page, v)], New = [(b[match[before]].Page, x), (b[match[i]].Page, y)] };
+        }
     }
 
     private static double Order(Change c, List<PagePair> pairs)
@@ -50,16 +81,17 @@ public static class DocumentComparer
         return at * 100_000.0 - box.Top;
     }
 
-    private static List<Token> Tokens(PdfiumDocument document, bool ignoreCase)
+    private static List<Token> Tokens(PdfiumDocument document, bool ignoreCase, CancellationToken cancel)
     {
         var tokens = new List<Token>();
         for (int page = 0; page < document.PageCount; page++)
         {
+            cancel.ThrowIfCancellationRequested();
             var word = new List<PageLetter>();
             void Flush()
             {
                 if (word.Count == 0) return;
-                string text = string.Concat(word.Select(l => l.Text)).Normalize(System.Text.NormalizationForm.FormKC);
+                string text = Plain(string.Concat(word.Select(l => l.Text)));
                 tokens.Add(new Token(text, ignoreCase ? text.ToLowerInvariant() : text, page, new PdfContentBounds(word.Min(l => l.Left), word.Min(l => l.Bottom), word.Max(l => l.Right), word.Max(l => l.Top))));
                 word.Clear();
             }
@@ -74,6 +106,10 @@ public static class DocumentComparer
         }
         return tokens;
     }
+
+    /// <summary>«ﬁ» es «fi», pero «10²» no es «102» ni «½» es «1⁄2».</summary>
+    private static string Plain(string text) => !text.Any(c => char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.OtherNumber) ? text.Normalize(System.Text.NormalizationForm.FormKC)
+        : string.Concat(text.Select(c => char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.OtherNumber || char.IsSurrogate(c) ? c.ToString() : c.ToString().Normalize(System.Text.NormalizationForm.FormKC)));
 
     /// <summary>Con qué palabra de <paramref name="b"/> se corresponde cada una de <paramref name="a"/>, o -1. Primero se buscan los tramos que solo salen una vez en cada lado
     /// (así aguanta documentos largos y páginas cambiadas de sitio) y, entre ellos, la coincidencia más larga.</summary>
@@ -118,7 +154,7 @@ public static class DocumentComparer
                 return seen;
             }
             var right = Once(y, b0, b1);
-            var pairs = Once(x, a0, a1).Where(p => p.Value >= 0 && right.TryGetValue(p.Key, out int j) && j >= 0).Select(p => (A: p.Value, B: right[p.Key])).OrderBy(p => p.A).ToList();
+            var pairs = Once(x, a0, a1).Where(p => p.Value >= 0 && right.TryGetValue(p.Key, out int j) && j >= 0 && x.AsSpan(p.Value, size).SequenceEqual(y.AsSpan(j, size))).Select(p => (A: p.Value, B: right[p.Key])).OrderBy(p => p.A).ToList();
             // La sucesión creciente más larga: lo que se ha cambiado de sitio queda fuera.
             var tails = new List<int>();
             var before = new int[pairs.Count];
@@ -190,7 +226,7 @@ public static class DocumentComparer
         }
     }
 
-    private static List<PagePair> Pair(List<Token> a, List<Token> b, int[] match, PdfiumDocument old, PdfiumDocument now)
+    private static List<PagePair> Pair(List<Token> a, List<Token> b, int[] match, PdfiumDocument old, PdfiumDocument now, CancellationToken cancel)
     {
         int oldPages = old.PageCount, newPages = now.PageCount;
         if ((long)oldPages * newPages > 9_000_000) throw new NotSupportedException(T("son demasiadas páginas para compararlas todas a la vez. Divide antes los documentos en partes."));
@@ -199,8 +235,10 @@ public static class DocumentComparer
         // Sin texto que las relacione (escaneos, planos), por lo que se parecen a la vista.
         var oldWords = new int[oldPages]; foreach (Token t in a) oldWords[t.Page]++;
         var newWords = new int[newPages]; foreach (Token t in b) newWords[t.Page]++;
-        byte[]?[] oldLooks = [.. oldWords.Select((n, p) => n < 5 ? Small(old, p) : null)], newLooks = [.. newWords.Select((n, q) => n < 5 ? Small(now, q) : null)];
-        for (int p = 0; p < oldPages; p++)
+        byte[]?[] oldLooks = [.. oldWords.Select((n, p) => n < 5 ? Seen(old, p) : null)], newLooks = [.. newWords.Select((n, q) => n < 5 ? Seen(now, q) : null)];
+        byte[] Seen(PdfiumDocument document, int page) { cancel.ThrowIfCancellationRequested(); return Small(document, page); }
+        if ((long)oldLooks.Count(l => l is not null) * newLooks.Count(l => l is not null) > 1_000_000) throw new NotSupportedException(T("son demasiadas páginas para compararlas todas a la vez. Divide antes los documentos en partes."));
+        for (int p = 0; p < oldPages; cancel.ThrowIfCancellationRequested(), p++)
             for (int q = 0; q < newPages; q++)
                 if (oldLooks[p] is { } u && newLooks[q] is { } v) shared[p, q] = Alike(u, v) is > 0.8 and var s ? 5 * s - Math.Abs(p - q) * 0.001 : 0;
                 else if (shared[p, q] < 0.15 * Math.Min(oldWords[p], newWords[q])) shared[p, q] = 0;
@@ -257,31 +295,62 @@ public static class DocumentComparer
     }
 
     /// <summary>Lo que se ve distinto y no es texto: fotos, dibujos, sellos, rayas.</summary>
-    private static IEnumerable<Change> Look(PdfiumDocument old, int p, PdfiumDocument now, int q)
+    /// <param name="gone">Dónde está, en cada una, el texto que ya se cuenta como cambiado.</param>
+    /// <param name="looked">Falso si la página ha cambiado tanto de medidas que no se puede poner una encima de la otra.</param>
+    private static List<Change> Look(PdfiumDocument old, int p, PdfiumDocument now, int q, PdfContentBounds[] gone, PdfContentBounds[] fresh, CancellationToken cancel, out bool looked)
     {
         PageGeometry g = old.GetGeometry(p), h = now.GetGeometry(q);
         var (w, t) = g.Displayed;
+        var found = new List<Change>();
+        // Cuánto baja cada una para que coincidan sus esquinas de abajo, que es desde donde mide un PDF.
+        double downG = 0, downH = 0;
+        looked = true;
         if (Math.Abs(w - h.Displayed.Width) > 2 || Math.Abs(t - h.Displayed.Height) > 2)
-            return [new Change(ChangeKind.Look, $"{w / 72 * 2.54:0.0} × {t / 72 * 2.54:0.0} cm", $"{h.Displayed.Width / 72 * 2.54:0.0} × {h.Displayed.Height / 72 * 2.54:0.0} cm")
-                { Old = [(p, new(g.CropLeft, g.CropTop - 12, g.CropLeft + 12, g.CropTop))], New = [(q, new(h.CropLeft, h.CropTop - 12, h.CropLeft + 12, h.CropTop))] }];
-        double scale = Math.Min(1.4, 1600 / Math.Max(w, t));
-        PageBitmap x = old.Render(p, scale), y = now.Render(q, scale);
+        {
+            found.Add(new Change(ChangeKind.Look, $"{w / 72 * 2.54:0.0} × {t / 72 * 2.54:0.0} cm", $"{h.Displayed.Width / 72 * 2.54:0.0} × {h.Displayed.Height / 72 * 2.54:0.0} cm")
+                { Old = [(p, new(g.CropLeft, g.CropTop - 12, g.CropLeft + 12, g.CropTop))], New = [(q, new(h.CropLeft, h.CropTop - 12, h.CropLeft + 12, h.CropTop))] });
+            looked = g.Rotation == 0 && h.Rotation == 0 && Math.Abs(g.CropLeft - h.CropLeft) < 0.5 && Math.Abs(g.CropBottom - h.CropBottom) < 0.5 && Math.Max(w, h.Displayed.Width) < 1.25 * Math.Min(w, h.Displayed.Width) && Math.Max(t, h.Displayed.Height) < 1.25 * Math.Min(t, h.Displayed.Height);
+            if (!looked) return found;
+            double tall = Math.Max(t, h.Displayed.Height);
+            (downG, downH) = (tall - t, tall - h.Displayed.Height);
+            (w, t) = (Math.Max(w, h.Displayed.Width), tall);
+        }
+        double scale = Math.Min(1.4, 3200 / Math.Max(w, t));
+        PageBitmap x = Framed(old.Render(p, scale), downG), y = Framed(now.Render(q, scale), downH);
+        PageBitmap Framed(PageBitmap m, double down)
+        {
+            if (found.Count == 0) return m;
+            var frame = new PageBitmap((int)Math.Ceiling(w * scale), (int)Math.Ceiling(t * scale), new byte[(int)Math.Ceiling(w * scale) * (int)Math.Ceiling(t * scale) * 4]);
+            Array.Fill(frame.Bgra, (byte)255);
+            int skip = (int)Math.Round(down * scale);
+            for (int row = 0; row < m.Height && row + skip < frame.Height; row++) m.Bgra.AsSpan(row * m.Stride, Math.Min(m.Stride, frame.Stride)).CopyTo(frame.Bgra.AsSpan((row + skip) * frame.Stride));
+            return frame;
+        }
         int width = Math.Min(x.Width, y.Width), height = Math.Min(x.Height, y.Height);
         const int Cell = 8;
         int cols = (width + Cell - 1) / Cell, rows = (height + Cell - 1) / Cell;
         // Una letra que sigue ahí, movida menos de punto y medio (pasa al volver a hacer el PDF), no es un cambio: se admite que se vea corrida. Pero si no se ve igual,
         // el texto no lo dice y hay que avisar. Las demás letras ya las cuenta el texto.
         PageLetter[] mine = [.. old.GetText(p).Letters.Where(l => l.HasBox && !string.IsNullOrWhiteSpace(l.Text))], theirs = [.. now.GetText(q).Letters.Where(l => l.HasBox && !string.IsNullOrWhiteSpace(l.Text))];
-        double[] mineNear = Nearest(mine, g, theirs, h), theirsNear = Nearest(theirs, h, mine, g);
+        double[] mineNear = Nearest(mine, g, theirs, h, downG - downH), theirsNear = Nearest(theirs, h, mine, g, downH - downG);
+        // En una página escaneada, el texto es una capa que no se ve: que se haya corrido no explica nada de lo que cambie en la foto.
+        bool scan = Photo(old, p, g) || Photo(now, q, h);
+        static bool Photo(PdfiumDocument d, int page, PageGeometry of) => d.GetObjects(page).Any(i => i.Type == 3 && (i.Right - i.Left) * (i.Top - i.Bottom) > 0.6 * of.Width * of.Height);
+        long marked = 0;
         var slack = new byte[cols * rows];
         var under = new bool[cols * rows];
-        foreach (var (letters, near, geometry) in new[] { (mine, mineNear, g), (theirs, theirsNear, h) })
+        foreach (var (letters, near, geometry, down, told) in new[] { (mine, mineNear, g, downG, gone), (theirs, theirsNear, h, downH, fresh) })
             for (int n = 0; n < letters.Length; n++)
             {
+                if (n % 1000 == 0) cancel.ThrowIfCancellationRequested();
                 PageLetter l = letters[n];
                 var (ax, ay) = Shown(geometry, l.Left, l.Bottom);
                 var (bx, by) = Shown(geometry, l.Right, l.Top);
+                (ay, by) = (ay + down, by + down);
                 bool same = near[n] <= 1.5;
+                if (!same && scan && !told.Any(b => (l.Left + l.Right) / 2 is var mx && (l.Bottom + l.Top) / 2 is var my && mx >= b.Left && mx <= b.Right && my >= b.Bottom && my <= b.Top)) continue;
+                // Con un millón de letras del tamaño de la página no acabaría.
+                if ((marked += (long)((Math.Abs(bx - ax) * scale / Cell + 2) * (Math.Abs(by - ay) * scale / Cell + 2))) > 20_000_000) break;
                 byte loose = near[n] * scale < 0.05 ? (byte)0 : (byte)Math.Clamp(Math.Ceiling(near[n] * scale), 1, 3);
                 for (int cy = Math.Max(0, (int)((Math.Min(ay, by) - 1) * scale / Cell)); cy <= Math.Min(rows - 1, (int)((Math.Max(ay, by) + 1) * scale / Cell)); cy++)
                     for (int cx = Math.Max(0, (int)((Math.Min(ax, bx) - 1) * scale / Cell)); cx <= Math.Min(cols - 1, (int)((Math.Max(ax, bx) + 1) * scale / Cell)); cx++)
@@ -290,7 +359,7 @@ public static class DocumentComparer
         bool Far(PageBitmap m, int at, PageBitmap n, int i, int j) =>
             Math.Abs(m.Bgra[at] - n.Bgra[j * n.Stride + i * 4]) + Math.Abs(m.Bgra[at + 1] - n.Bgra[j * n.Stride + i * 4 + 1]) + Math.Abs(m.Bgra[at + 2] - n.Bgra[j * n.Stride + i * 4 + 2]) > 90;
         // Ese punto no está en la otra ni cerca. Al correrse una letra, su borde pasa por todos los grises que hay entre los de alrededor: por eso se mira que quede entre ellos.
-        bool Lost(PageBitmap m, PageBitmap n, int i, int j, int around)
+        bool Lost(PageBitmap m, PageBitmap n, int i, int j, int around, int by = 30)
         {
             for (int c = 0; c < 3; c++)
             {
@@ -301,12 +370,12 @@ public static class DocumentComparer
                         int there = n.Bgra[b * n.Stride + a * 4 + c];
                         (low, high) = (Math.Min(low, there), Math.Max(high, there));
                     }
-                if (here < low - 30 || here > high + 30) return true;
+                if (here < low - by || here > high + by) return true;
             }
             return false;
         }
         var different = new bool[cols * rows];
-        for (int cy = 0; cy < rows; cy++)
+        for (int cy = 0; cy < rows; cancel.ThrowIfCancellationRequested(), cy++)
             for (int cx = 0; cx < cols; cx++)
             {
                 int strong = 0;
@@ -321,34 +390,49 @@ public static class DocumentComparer
             }
         // Donde hay letras que han cambiado ya lo dice el texto; pero un dibujo que pasa por debajo sigue siendo el mismo dibujo.
         for (int at = 0; at < under.Length; at++) under[at] &= different[at];
-        var found = new List<Change>();
+        int before = found.Count;
         var seen = new bool[cols * rows];
         for (int start = 0; start < different.Length; start++)
         {
             if (!different[start] || under[start] || seen[start]) continue;
             var queue = new Queue<int>([start]);
             seen[start] = true;
-            int l = cols, r = -1, u = rows, d = -1, n = 0;
+            int l = cols, r = -1, u = rows, d = -1, n = 0, sure = 0;
             while (queue.Count > 0)
             {
                 int at = queue.Dequeue(), cx = at % cols, cy = at / cols;
                 (l, r, u, d) = (Math.Min(l, cx), Math.Max(r, cx), Math.Min(u, cy), Math.Max(d, cy));
-                if (!under[at]) n++;
+                if (!under[at]) { n++; if (n < 3) sure += Sure(cx, cy); }
                 // Con un hueco de hasta dos cuadros sigue siendo el mismo dibujo.
                 for (int j = Math.Max(0, cy - 3); j <= Math.Min(rows - 1, cy + 3); j++)
                     for (int i = Math.Max(0, cx - 3); i <= Math.Min(cols - 1, cx + 3); i++)
                         if (different[j * cols + i] && !seen[j * cols + i] && (!under[at] && !under[j * cols + i] || Math.Abs(i - cx) <= 1 && Math.Abs(j - cy) <= 1)) { seen[j * cols + i] = true; queue.Enqueue(j * cols + i); }
             }
-            if (n < 3) continue;
+            // Uno o dos cuadros sueltos pueden ser el borde de una raya que se pinta un pelo más allá; pero si hay puntos que en la otra no están ni al lado, es una coma, un signo o una cifra.
+            if (n < 3 && sure < 4) continue;
             double x0 = l * Cell / scale, x1 = (r + 1) * Cell / scale, y0 = u * Cell / scale, y1 = (d + 1) * Cell / scale;
-            found.Add(new Change(ChangeKind.Look, "", "") { Old = [(p, User(g, x0, y0, x1, y1))], New = [(q, User(h, x0, y0, x1, y1))] });
+            found.Add(new Change(ChangeKind.Look, "", "") { Old = [(p, User(g, x0, y0 - downG, x1, y1 - downG))], New = [(q, User(h, x0, y0 - downH, x1, y1 - downH))] });
         }
         // Demasiados trozos: ha cambiado el fondo entero.
-        return found.Count <= 25 ? found : [new Change(ChangeKind.Look, "", "") { Old = [(p, new(g.CropLeft, g.CropBottom, g.CropRight, g.CropTop))], New = [(q, new(h.CropLeft, h.CropBottom, h.CropRight, h.CropTop))] }];
+        if (found.Count - before <= 25) return found;
+        found.RemoveRange(before, found.Count - before);
+        found.Add(new Change(ChangeKind.Look, "", "") { Old = [(p, new(g.CropLeft, g.CropBottom, g.CropRight, g.CropTop))], New = [(q, new(h.CropLeft, h.CropBottom, h.CropRight, h.CropTop))] });
+        return found;
+
+        int Sure(int cx, int cy)
+        {
+            int many = 0;
+            // Un palo fino corrido un quinto de punto se reparte entre dos columnas y se queda en la mitad de negro: donde hay letras corridas, solo cuenta lo que en la otra no está ni a medias.
+            int by = slack[cy * cols + cx] > 0 ? 140 : 30;
+            for (int j = cy * Cell; j < Math.Min(height, (cy + 1) * Cell); j++)
+                for (int i = cx * Cell; i < Math.Min(width, (cx + 1) * Cell); i++)
+                    if (Far(x, j * x.Stride + i * 4, y, i, j) && (Lost(x, y, i, j, 1, by) || Lost(y, x, i, j, 1, by))) many++;
+            return many;
+        }
     }
 
     /// <summary>De cada letra, a cuántos puntos está la misma en la otra página; muy lejos, si no está.</summary>
-    private static double[] Nearest(PageLetter[] letters, PageGeometry of, PageLetter[] others, PageGeometry at)
+    private static double[] Nearest(PageLetter[] letters, PageGeometry of, PageLetter[] others, PageGeometry at, double down)
     {
         const double Step = 2;
         static (string, int, int) Key(string text, double x, double y) => (text, (int)Math.Floor(x / Step), (int)Math.Floor(y / Step));
@@ -356,6 +440,7 @@ public static class DocumentComparer
         return [.. letters.Select(l =>
         {
             var (x, y) = Shown(of, l.Left, l.Bottom);
+            y += down;
             var (text, kx, ky) = Key(l.Text, x, y);
             double best = 99;
             for (int i = kx - 1; i <= kx + 1; i++)

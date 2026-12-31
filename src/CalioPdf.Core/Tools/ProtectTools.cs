@@ -5,6 +5,7 @@ using CalioPdf.Core.Pdf;
 using CalioPdf.Core.Rendering;
 using KillerPdf.Engine.Documents;
 using KillerPdf.Engine.Editing;
+using KillerPdf.Engine.Objects;
 using KillerPdf.Engine.Security;
 using KillerPdf.Engine.Writing;
 
@@ -32,8 +33,8 @@ public static partial class ProtectTools
         new("desproteger", Group, T("Quitar la contraseña"), "Unlock", T("Deja el PDF sin contraseña ni límites. Hay que saber la contraseña"), i =>
         {
             using PdfiumDocument render = PdfiumDocument.Open(i.Bytes, i.Text("clave") is { Length: > 0 } key ? key : null);
-            // Imprimir, modificar y copiar: con la contraseña de permisos están los tres.
-            if ((render.Permissions & 28) != 28) throw new ToolError(T("su autor le puso límites, y para quitarlos hace falta la contraseña de permisos, que no es la de abrirlo."));
+            // Con la contraseña de permisos están todos; con la de abrir, solo los que dejó el autor.
+            if (!render.AllAllowed) throw new ToolError(T("su autor le puso límites, y para quitarlos hace falta la contraseña de permisos, que no es la de abrirlo."));
             return ToolResult.Of(render.SaveCopy(removeSecurity: true), T("Sin contraseña."));
         }) { Words = T("desbloquear descifrar permisos"), Fields = [new("clave", T("Contraseña del PDF"), FieldKind.Password)], Accept = T("Quitar") },
         new("tachar-datos", Group, T("Buscar y tachar datos"), "Redact", T("Borra de verdad un texto o los datos personales: no queda nada debajo de la caja negra"), RedactFound)
@@ -92,10 +93,13 @@ public static partial class ProtectTools
         return ToolResult.Of(PdfDocumentEncryptionWriter.EncryptWithPasswords(TextEditService.OpenDocument(i.Bytes), options), T("Protegido con contraseña (AES de 256 bits)."));
     }
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:\d{8}[ \-]?[A-HJ-NP-TV-Z]|[XYZ][ \-]?\d{7}[ \-]?[A-HJ-NP-TV-Z]|\d{2}\.\d{3}\.\d{3}[ \-]?[A-HJ-NP-TV-Z]|[ABCDEFGHJNPQRSUVW][ \-]?\d{7}[ \-]?[0-9A-J])(?![A-Za-z0-9])")]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:\d{8}[ \-]?[A-HJ-NP-TV-Z]|\d{2}[. ]\d{3}[. ]\d{3}[ \-]?[A-HJ-NP-TV-Z]|[XYZ][ .\-]?\d\.?\d{3}\.?\d{3}[ .\-]?[A-HJ-NP-TV-Z]|[ABCDEFGHJNPQRSUVW][ .\-]?\d{2}\.?\d{3}\.?\d{2,3}[ .\-]?[0-9A-J])(?![A-Za-z0-9])")]
     private static partial Regex SpanishId();
     [GeneratedRegex(@"(?<![\d\w])(?:\(?(?:\+|00)34\)?[ .\-]?)?(?:[6789]\d{2}(?:[ .\-]?\d{3}[ .\-]?\d{3}|[ .\-]?\d{2}[ .\-]?\d{2}[ .\-]?\d{2})|(?<!97[89][ .\-])\(?[89]\d\)?[ .\-]\d{3}[ .\-]?\d{2}[ .\-]?\d{2})(?![\d\w])")]
     private static partial Regex SpanishPhone();
+    // Los de fuera, solo con su prefijo escrito: sin él, cualquier número largo lo parecería.
+    [GeneratedRegex(@"(?<![\d\w])(?:\+[1-9]|00[1-9]\d{0,2}[ .\-])(?:[ .\-()]{0,2}\d){7,14}(?![\d\w])")]
+    private static partial Regex ForeignPhone();
 
     // Cuánto mide el IBAN de cada país. El motor lo busca sin saberlo: se lleva por delante la palabra corta de detrás («… 1332 los cinco»), no le cuadra y lo deja sin tachar.
     private static readonly (int Length, string Countries)[] IbanLengths =
@@ -149,11 +153,14 @@ public static partial class ProtectTools
         var all = new List<(PdfRedactionSearchOptions, Func<string, bool>?)>();
         void Add(PdfRedactionSearchOptions options, Func<string, bool>? valid = null) => all.Add((options with { Timeout = TimeSpan.FromSeconds(3) }, valid));
         foreach (string line in i.Text("texto").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            Add(i.On("palabras")
-                ? new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = @"(?<!\w)" + Regex.Replace(Regex.Escape(line), @"(\\ )+", @"\s+") + @"(?!\w)" }
-                : new() { Kind = PdfRedactionSearchKind.ExactText, Query = line });
+        {
+            // Los espacios valen también por un salto de línea: el texto puede estar partido entre dos renglones.
+            string query = Regex.Replace(Regex.Escape(line), @"(\\ )+", @"\s+");
+            Add(new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = i.On("palabras") ? @"(?<!\w)" + query + @"(?!\w)" : query });
+        }
         if (i.On("dni")) Add(new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = SpanishId().ToString() }, IsSpanishId);
         if (i.On("teléfono")) Add(new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = SpanishPhone().ToString() });
+        if (i.On("teléfono")) Add(new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = ForeignPhone().ToString() });
         if (i.On("iban")) { Add(new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = Iban }, IsIban); Add(new() { Kind = PdfRedactionSearchKind.InternationalBankAccountNumber }); }
         if (i.On("tarjeta")) { Add(new() { Kind = PdfRedactionSearchKind.RegularExpression, Query = Card }, IsCard); Add(new() { Kind = PdfRedactionSearchKind.PaymentCardNumber }); }
         if (i.On("correo")) Add(new() { Kind = PdfRedactionSearchKind.EmailAddress });
@@ -201,9 +208,9 @@ public static partial class ProtectTools
     private static ToolResult RedactFound(ToolInput i) => RedactFound(i, null, []);
 
     /// <summary>Lo mismo, después de revisar la lista: se tachan esas zonas, y fuera de la página todo lo buscado menos los textos que se han perdonado.</summary>
-    public static ToolResult RedactChosen(ToolInput i, IReadOnlyList<(int Page, PdfContentBounds Area)> zones, IReadOnlyCollection<string> spared) => RedactFound(i, zones, spared);
+    public static ToolResult RedactChosen(ToolInput i, IReadOnlyList<(int Page, PdfContentBounds Area)> zones, IReadOnlyCollection<string> spared, IReadOnlyList<string>? byHand = null) => RedactFound(i, zones, spared, byHand);
 
-    private static ToolResult RedactFound(ToolInput i, IReadOnlyList<(int Page, PdfContentBounds Area)>? chosen, IReadOnlyCollection<string> spared)
+    private static ToolResult RedactFound(ToolInput i, IReadOnlyList<(int Page, PdfContentBounds Area)>? chosen, IReadOnlyCollection<string> spared, IReadOnlyList<string>? byHand = null)
     {
         if (i.Text("texto").Trim().Length == 0 && !new[] { "dni", "iban", "tarjeta", "teléfono", "correo" }.Any(i.On))
             throw new ToolError(T("escribe un texto o marca qué datos se tachan."));
@@ -212,11 +219,14 @@ public static partial class ProtectTools
         int outside = 0, hard = 0;
         bool whole = i.Pages(PdfAccess.Pages(TextEditService.OpenDocument(source)).Count).Count() == PdfAccess.Pages(TextEditService.OpenDocument(source)).Count;
         // El mismo dato suele estar también en el título, en un marcador o en la descripción de una imagen.
-        if (whole) (source, outside, hard) = HiddenData.RewriteTexts(source, Struck(i, spared), i.Cancel);
+        Func<string, string> asked = Struck(i, spared), same = Same(byHand ?? []);
+        if (whole) (source, outside, hard) = HiddenData.RewriteTexts(source, t => same(asked(t)), i.Cancel);
         string left = unread.Count == 0 ? "" : T($" Ojo: no se ha podido mirar {Named(unread)}, porque {(unread.Count == 1 ? T("es una imagen o casi no tiene") : T("son imágenes o casi no tienen"))} texto: pasa antes «Reconocer texto (OCR)».");
+        if (Pictured(source, i, unread) is > 0 and var pictured) left += T($" En {(pictured == 1 ? T("1 página") : T($"{pictured} páginas"))} hay imágenes: si llevan datos escritos dentro, tápalos tú.");
         if (badNotes.Count > 0) left += T($" Hay anotaciones mal escritas que no se han podido mirar en {Named(badNotes)}.");
         if (hard > 0) left += T(" Hay partes del fichero mal escritas que no se han podido mirar.");
-        if (InfoTools.HasAttachments(TextEditService.OpenDocument(source))) left += T(" Los ficheros adjuntos no se han mirado.");
+        bool attached = InfoTools.HasAttachments(TextEditService.OpenDocument(source));
+        if (attached) left += T(" Los ficheros adjuntos no se han mirado.");
         if (!whole) left += T(" Lo que haya fuera de esas páginas (propiedades, marcadores) sigue igual.");
         int count = chosen?.Count ?? found.Count;
         if (count == 0 && outside == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, T("No se ha encontrado nada que tachar.") + left) { NothingDone = true };
@@ -227,7 +237,14 @@ public static partial class ProtectTools
         string said = count switch { 0 => T("Solo estaba en las propiedades, los marcadores u otros textos que no se ven: se ha tapado"), 1 => T("Tachado 1 dato"), _ => T($"Tachados {count} datos") };
         // Al cambiar solo los textos de fuera, lo de antes sigue en el fichero, detrás de lo nuevo: se rehace entero.
         if (count == 0) done = Rebuilt(done);
-        return ToolResult.Of(done, $"{said}.{note}{left}") with { NothingDone = unread.Count > 0 || badNotes.Count > 0 };
+        return ToolResult.Of(done, $"{said}.{note}{left}") with { NothingDone = unread.Count > 0 || badNotes.Count > 0 || hard > 0 || attached };
+    }
+
+    /// <summary>Cuántas páginas llevan una imagen grande además de su texto: en lo que diga la imagen no se busca.</summary>
+    private static int Pictured(byte[] source, ToolInput i, IReadOnlyList<int> unread)
+    {
+        using PdfiumDocument render = PdfiumDocument.Open(source);
+        return i.Pages(render.PageCount).Count(p => { i.Cancel.ThrowIfCancellationRequested(); return !unread.Contains(p) && Ocr.OcrService.ImageCover(render, p) > 0.15; });
     }
 
     /// <summary>El fichero escrito de nuevo, sin nada de sus versiones anteriores.</summary>
@@ -272,7 +289,36 @@ public static partial class ProtectTools
         PdfContentRedactionResult result = PdfContentRedaction.Apply(document, regions,
             new PdfContentRedactionOptions { ApprovedRasterPages = plan.RasterPages, RasterDpi = 220, ClearDocumentMetadata = false, AllowSignatureInvalidation = true, RemoveEncryption = true }, cancel);
         note = plan.RasterPages.Count == 0 ? "" : T($" {(plan.RasterPages.Count == 1 ? T("1 página ha pasado") : T($"{plan.RasterPages.Count} páginas han pasado"))} a ser una imagen, para que no quede nada debajo.");
-        return result.Document.ToArray();
+        return Behind(result.Document.ToArray());
+    }
+
+    /// <summary>Lo que guarda aparte el programa que hizo el PDF, que puede ser una copia entera de lo escrito. El de cada página lo quita ya el motor, pero no el del documento.</summary>
+    private static byte[] Behind(byte[] source)
+    {
+        PdfDocument document = TextEditService.OpenDocument(source);
+        if (!document.Trailer.TryGetValue(PdfAccess.N("Root"), out PdfObject? at) || at is not PdfIndirectReference root || PdfAccess.Resolve(document, root) is not PdfDictionary catalog || !catalog.ContainsKey(PdfAccess.N("PieceInfo"))) return source;
+        var update = new PdfIncrementalUpdateBuilder(document);
+        update.ReplaceObject(root.ObjectNumber, PdfAccess.With(catalog, ("PieceInfo", null)));
+        return Rebuilt(update.Build());
+    }
+
+    /// <summary>Tacha unas zonas marcadas a mano y tapa lo que decían también donde se repita fuera de las páginas: el título, un marcador, la descripción de una imagen.</summary>
+    public static byte[] RedactZones(byte[] source, IReadOnlyList<(int Page, PdfContentBounds Area)> zones, IReadOnlyList<string> texts, string label, CancellationToken cancel, out string note)
+    {
+        (source, int outside, int hard) = HiddenData.RewriteTexts(source, Same(texts), cancel);
+        byte[] made = Redact(source, zones, label, cancel, out note);
+        if (outside > 0) note += T(" También estaba en las propiedades, los marcadores u otros textos que no se ven, y se ha tapado.");
+        if (hard > 0) note += T(" Hay partes del fichero mal escritas que no se han podido mirar.");
+        if (InfoTools.HasAttachments(TextEditService.OpenDocument(made))) note += T(" Los ficheros adjuntos no se han mirado.");
+        return made;
+    }
+
+    /// <summary>Un texto con esos otros tapados, sin mirar mayúsculas ni cuántos espacios hay. Los de menos de cuatro letras no se buscan: «el» está en todas partes.</summary>
+    private static Func<string, string> Same(IReadOnlyList<string> texts)
+    {
+        string[] wanted = [.. texts.SelectMany(t => t.Split('\n').Append(t)).Select(t => Regex.Replace(t, @"\s+", " ").Trim()).Where(t => t.Count(char.IsLetterOrDigit) >= 4).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(t => t.Length)];
+        Regex[] all = [.. wanted.Select(t => new Regex((char.IsLetterOrDigit(t[0]) ? @"(?<![\p{L}\p{N}])" : "") + Regex.Escape(t).Replace(@"\ ", @"\s+") + (char.IsLetterOrDigit(t[^1]) ? @"(?![\p{L}\p{N}])" : ""), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(3)))];
+        return text => { foreach (Regex one in all) text = one.Replace(text, m => new string('█', m.Length)); return text; };
     }
 
     private static ToolResult Sanitize(ToolInput i)
@@ -284,9 +330,9 @@ public static partial class ProtectTools
         if (i.On("invisible"))
         {
             source = clean;
-            if (unread.Count > 0) left.Add(T($"No se ha podido mirar si hay texto invisible en {Named(unread)}."));
         }
         else if (written > 0) left.Add(T($"Queda texto invisible en {written} {(written == 1 ? T("página") : T("páginas"))}: marca «Texto invisible» si también sobra."));
+        if (unread.Count > 0) left.Add(T($"No se ha podido mirar si hay texto invisible en {Named(unread)}."));
         if (i.On("código"))
         {
             (source, _, int hard) = HiddenData.RemoveActions(source, i.Cancel);
@@ -303,7 +349,7 @@ public static partial class ProtectTools
             RemoveFormFields = i.On("formularios"), RemoveXfaData = i.On("formularios"), PruneUnreachableObjects = true, AllowSignatureInvalidation = true
         };
         PdfOptimizationPlan plan = PdfOptimizer.CreatePlan(document, options);
-        return ToolResult.Of(plan.Apply().Data.ToArray(), T("Quitado. Guarda el documento para que el fichero quede limpio.") + string.Concat(left.Select(l => " " + l)));
+        return ToolResult.Of(plan.Apply().Data.ToArray(), T("Quitado. Guarda el documento para que el fichero quede limpio.") + string.Concat(left.Select(l => " " + l))) with { NothingDone = left.Count > 0 };
     }
 
     /// <summary>Cuántas páginas enseñan menos de lo que tienen.</summary>

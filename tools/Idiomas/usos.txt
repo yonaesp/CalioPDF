@@ -5,6 +5,9 @@
 # La prueba de la guía busca los nombres como se ven.
 q ^MainWindow\.Autotest\.Objects\.cs \| (new HashSet\(collection\)|HashSet\.Add)
 - ^MainWindow\.Autotest
+# 1.4.1: claves del PDF y lo que entra en una huella.
+- ^UnseenParts\.cs \|
+- ^PageBoxes\.cs \|
 # 1.4.0: nombres de letra, de papel y de claves del PDF; y los letreros «Aa» y «ab» del buscador, iguales en todos los idiomas.
 - ^Writing\.cs \| (var Spare|return Family)
 - ^PlanScale\.cs \| ForEachStatement

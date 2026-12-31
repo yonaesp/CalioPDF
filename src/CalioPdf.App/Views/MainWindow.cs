@@ -310,7 +310,7 @@ public sealed partial class MainWindow : Window
         // Un documento se abre para leerlo: el texto se selecciona, y se edita al pulsar «Editar».
         if (_tool is Tool.EditText or Tool.Organize) SetTool(Tool.Select);
         SetStatus(T($"Abierto: {session.DisplayName} · {Plural(session.PageCount, T("página"), T("páginas"))}") + (session.IsSigned ? T(" · lleva firma digital: editarlo la invalida") : "")
-            + (!session.CanModify ? T(" · protegido: su autor no permite modificarlo") : session.WasProtected ? T(" · si lo guardas, quedará sin contraseña") : ""));
+            + (!session.CanModify ? T(" · protegido: su autor no permite modificarlo") : session.Limited ? T(" · su autor le puso límites, y al guardarlo los conserva") : session.WasProtected ? T(" · si lo guardas, quedará sin contraseña") : ""));
     }
 
     private void SetSession(DocumentSession? session, DocTab? tab = null)
@@ -376,6 +376,7 @@ public sealed partial class MainWindow : Window
         _thumbs.Children.Clear();
         _selectedThumb = -1;
         if (session is null) return;
+        session.MeasurePages();
         for (int i = 0; i < session.PageCount; i++)
         {
             PageGeometry geometry = session.Render.GetGeometry(i);
@@ -403,6 +404,13 @@ public sealed partial class MainWindow : Window
     {
         if (!Dispatcher.UIThread.CheckAccess()) { Dispatcher.UIThread.Post(OnSessionChanged); return; }
         if (_session is null) return;
+        if (_zone is not null && !_zonePages.SequenceEqual(_session.PageIds))
+        {
+            StopZone();
+            // Después de lo que diga quien las ha movido («Deshecho.»), que si no lo tapa.
+            Dispatcher.UIThread.Post(() => SetStatus(T("Las páginas han cambiado: vuelve a marcar las zonas."), Paleta.Warn), DispatcherPriority.Background);
+        }
+        _session.MeasurePages();
         if (_session.PageCount != _pages.Count)
         {
             // Se añadieron o quitaron páginas: se rehacen las vistas con el mismo zoom.
@@ -849,7 +857,8 @@ public sealed partial class MainWindow : Window
                 if (_thumbs.Children[i] is not ThumbItem item || item.Version == session.Version) continue;
                 int version = session.Version, look = session.Look;
                 PageGeometry g = session.Render.GetGeometry(i);
-                double scale = 120.0 / Math.Max(1, g.Displayed.Width) * RenderScaling;
+                // También por el alto: 500 páginas de un dedo de ancho y 40 metros de largo no caben en la memoria.
+                double scale = Math.Min(120.0 / Math.Max(1, g.Displayed.Width), 900.0 / Math.Max(1, g.Displayed.Height)) * RenderScaling;
                 PageBitmap bitmap;
                 try { bitmap = await Task.Run(() => session.View.Render(i, scale, annotations: true)); }
                 catch (Exception e) when (e is InvalidDataException or ObjectDisposedException) { continue; }
@@ -987,6 +996,7 @@ public sealed partial class MainWindow : Window
         if (VertexKey(e.Key)) { e.Handled = true; return; }
         if (_erasing && e.Key == Key.Escape) { StopErasing(); SetStatus(""); e.Handled = true; return; }
         if (_loupeItem.IsChecked && e.Key == Key.Escape) { SetLoupe(false); e.Handled = true; return; }
+        if (_job is not null && e.Key == Key.Escape) { _job.Cancel(); SetStatus(T("Parando…")); e.Handled = true; return; }
         if (_speaking is not null && e.Key == Key.Escape) { _speaking.Cancel(); e.Handled = true; return; }
         if (_toolsView.IsVisible && e.Key == Key.Escape) { HideTools(); e.Handled = true; return; }
         // Escribiendo en el panel o en el buscador, las teclas sueltas y Ctrl+C/V/Z son de ese cuadro.

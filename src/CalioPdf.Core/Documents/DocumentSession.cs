@@ -89,6 +89,8 @@ public sealed class DocumentSession : IDisposable
         uint allowed = Render.Permissions;
         (CanPrint, CanModify, CanCopy) = ((allowed & 4) != 0, (allowed & 8) != 0, (allowed & 16) != 0);
         CanFill = CanModify || (allowed & (32 | 256)) != 0;
+        AllAllowed = Render.AllAllowed;
+        (_password, _allowed) = (password ?? "", allowed);
         // El autor no deja modificarlo y no se ha abierto con la contraseña de permisos: solo se ve.
         if (!CanModify) return;
         Bytes = Render.SaveCopy(removeSecurity: true);
@@ -98,19 +100,48 @@ public sealed class DocumentSession : IDisposable
     }
 
     public bool CanPrint { get; } = true;
+    /// <summary>Sin ningún límite: no estaba protegido, o se ha abierto con la contraseña de permisos.</summary>
+    public bool AllAllowed { get; private set; } = true;
+    private string _password = "";
+    private uint _allowed;
     public bool CanModify { get; } = true;
     /// <summary>Su autor deja rellenar las casillas, aunque no deje cambiar lo demás.</summary>
     public bool CanFill { get; } = true;
     public bool CanCopy { get; } = true;
 
     /// <summary>El fichero venía cifrado: al guardarlo queda sin contraseña, y hay que decirlo.</summary>
-    public bool WasProtected { get; }
+    public bool WasProtected { get; private set; }
 
     /// <summary>Lo que salga de aquí irá sin la contraseña que traía.</summary>
     public bool LosesPassword => WasProtected && CanModify && Protection is null;
 
     /// <summary>La contraseña y los permisos que se ponen al guardar; null, sin protección. En memoria se trabaja siempre sin cifrar.</summary>
     public PdfPasswordEncryptionOptions? Protection { get; private set; }
+
+    /// <summary>Su autor deja cambiarlo, pero no todo, y no se ha dado su contraseña: lo que se guarde tiene que llevar los mismos límites.</summary>
+    public bool Limited => LosesPassword && !AllAllowed;
+
+    /// <summary>Le deja puestos los límites y la contraseña que traía. La de permisos no se sabe: va una al azar, y con la de antes ya no se podrán quitar en este fichero.</summary>
+    public void KeepLimits()
+    {
+        if (!Limited) return;
+        bool May(int bit) => (_allowed & 1u << bit - 1) != 0;
+        Protection = new PdfPasswordEncryptionOptions
+        {
+            UserPassword = _password, OwnerPassword = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)), Algorithm = PdfPasswordEncryptionAlgorithm.Aes256Cbc,
+            AllowLowQualityPrinting = May(3), AllowHighQualityPrinting = May(3) && May(12), AllowDocumentModification = May(4), AllowContentCopying = May(5),
+            AllowAnnotationModification = May(6), AllowFormFilling = May(6) || May(9), AllowDocumentAssembly = May(4) || May(11)
+        };
+    }
+
+    /// <summary>Este documento ha salido de otro: con su contraseña y sus límites, o sabiendo que los pierde.</summary>
+    public DocumentSession From(DocumentSession? other)
+    {
+        if (other is null) return this;
+        Protection = other.Protection;
+        if (other.LosesPassword) (WasProtected, AllAllowed, _password, _allowed) = (true, other.AllAllowed, other._password, other._allowed);
+        return this;
+    }
 
     public void Protect(PdfPasswordEncryptionOptions? options)
     {
@@ -154,13 +185,28 @@ public sealed class DocumentSession : IDisposable
     public static DocumentSession FromBytes(byte[] bytes, string? path = null) => new(bytes, path);
 
     /// <summary>Un documento nuevo que aún no está en el disco (p. ej. al combinar): cuenta como cambiado, así que al
-    /// cerrarlo se pregunta, y al guardarlo se propone <paramref name="suggestedName"/>.</summary>
-    public static DocumentSession Unsaved(byte[] bytes, string suggestedName, bool practice = false) =>
-        new(bytes, null) { _suggestedName = suggestedName, _saved = null, Dirty = true, Practice = practice };
+    /// cerrarlo se pregunta, y al guardarlo se propone <paramref name="suggestedName"/>. Puede traer dentro lo que se cambió en
+    /// el documento del que sale, así que al guardarlo se rehace limpio.</summary>
+    /// <param name="asIs">Tiene que quedar byte a byte como está: lo que se firmó, o un adjunto.</param>
+    public static DocumentSession Unsaved(byte[] bytes, string suggestedName, bool practice = false, bool asIs = false) =>
+        new(bytes, null) { _suggestedName = suggestedName, _saved = null, Dirty = true, Practice = practice, _dirtyInside = !asIs };
 
     /// <summary>Lo recuperado tras un cierre inesperado: trae dentro las versiones de antes, así que al guardarlo se limpia aunque no se cambie nada más.</summary>
     public static DocumentSession Rescued(byte[] bytes, string suggestedName) => new(bytes, null) { _suggestedName = suggestedName, _saved = null, Dirty = true, _dirtyInside = true };
     private bool _dirtyInside;
+
+    /// <summary>Con muchas páginas, sus medidas se leen del fichero y no pidiéndole a PDFium que abra cada una.</summary>
+    public void MeasurePages()
+    {
+        if (PageCount < 100 || Render.Measured) return;
+        try
+        {
+            PdfDocument document;
+            lock (EngineLock) document = Engine;
+            Render.Measure(PageBoxes.Read(document));
+        }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is InvalidDataException) { Render.Measure([]); }
+    }
 
     // ───────────────────────── Capas a la vista ─────────────────────────
 
@@ -445,7 +491,8 @@ public sealed class DocumentSession : IDisposable
         get
         {
             try { return Signing.SigningService.Check(Bytes).Any(r => r.Intact); }
-            catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return true; }
+            // Una firma que no se entiende puede valer en otro programa: no se toca.
+            catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is System.Security.Cryptography.CryptographicException) { return true; }
         }
     }
 
@@ -483,6 +530,15 @@ public sealed class DocumentSession : IDisposable
         }
     }
 
+    /// <summary>Unos bytes sueltos, lo que sale de un lote o de una herramienta, sin lo que se borró o se cambió. Si llevan una firma que sigue valiendo, o no se puede, van tal cual y se dice por qué.</summary>
+    public static (byte[] Bytes, string? Why) Cleaned(byte[] bytes)
+    {
+        if (IsProtected(bytes)) return (bytes, null);
+        using DocumentSession one = Unsaved(bytes, "");
+        var (made, clean) = one.BuildSaveBytes();
+        return (made, clean ? null : one.NotCleanBecause);
+    }
+
     /// <summary>La reescritura limpia hecha por PDFium. Solo vale si cada página se ve igual que ahora; si no, null.</summary>
     private byte[]? CleanWithPdfium()
     {
@@ -515,10 +571,11 @@ public sealed class DocumentSession : IDisposable
         try { Push(OverlayService.Flatten(Bytes, signatures), new OtherChange(b => OverlayService.Flatten(b, signatures))); }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e))
         {
-            // Una mal hecha, que venía en el PDF, no puede impedir guardar: se fijan las demás.
-            foreach (OverlayItem one in signatures)
-                try { Push(OverlayService.Flatten(Bytes, [one]), new OtherChange(b => OverlayService.Flatten(b, [one]))); }
-                catch (Exception bad) when (TextEditService.IsEngineRefusal(bad)) { }
+            // Una mal hecha, que venía en el PDF, no puede impedir guardar: se fijan las demás, y de una vez.
+            var good = OverlayService.WithDrawing(Bytes, signatures);
+            if (good.Count == 0) return;
+            try { Push(OverlayService.Flatten(Bytes, good), new OtherChange(b => OverlayService.Flatten(b, good))); }
+            catch (Exception bad) when (TextEditService.IsEngineRefusal(bad)) { }
         }
     }
 
@@ -527,6 +584,17 @@ public sealed class DocumentSession : IDisposable
     {
         FixSignatures();
         return BuildSaveBytes().Bytes;
+    }
+
+    /// <summary>El documento con la firma dibujada ya fija en la página, para sacar páginas de él. Suelta, quien reciba el PDF podría cogerla y ponerla en otro. Aquí no cambia nada.</summary>
+    public byte[] BytesToShare()
+    {
+        byte[] bytes = Bytes;
+        if (!CanModify) return bytes;
+        var signatures = OverlayService.WithDrawing(bytes, [.. Overlays.Where(o => o.Spec is { Kind: OverlayKind.Signature })]);
+        if (signatures.Count == 0) return bytes;
+        try { return OverlayService.Flatten(bytes, signatures); }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return bytes; }
     }
 
     /// <summary>Lo que sale del programa sin pasar por Guardar, como el correo: con su contraseña, si se le ha puesto una.</summary>
@@ -554,7 +622,11 @@ public sealed class DocumentSession : IDisposable
         string temp = $"{path}.{Guid.NewGuid().ToString("N")[..8]}.guardando";
         try
         {
-            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write)) file.Write(bytes);
+            // Con los permisos que tenía el de antes: uno que solo podía leer su dueño no puede acabar a la vista de todos.
+            var how = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows() && File.Exists(path)) how.UnixCreateMode = File.GetUnixFileMode(path) | UnixFileMode.UserWrite;
+            using (var file = new FileStream(temp, how)) file.Write(bytes);
+            if (OperatingSystem.IsWindows()) KeepAccess(path, temp);
             File.Move(temp, path, overwrite: true);
         }
         catch { try { File.Delete(temp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } throw; }
@@ -565,6 +637,23 @@ public sealed class DocumentSession : IDisposable
         Dirty = _protectionChanged || !ReferenceEquals(_current, saving);
         Changed?.Invoke();
         return clean;
+    }
+
+    /// <summary>En Windows, los permisos propios del fichero. Los que solo hereda de su carpeta ya los tiene el nuevo.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void KeepAccess(string from, string to)
+    {
+        try
+        {
+            if (!File.Exists(from)) return;
+            var access = new FileInfo(from).GetAccessControl(System.Security.AccessControl.AccessControlSections.Access);
+            if (!access.AreAccessRulesProtected && access.GetAccessRules(true, false, typeof(System.Security.Principal.SecurityIdentifier)).Count == 0) return;
+            var same = new System.Security.AccessControl.FileSecurity();
+            same.SetSecurityDescriptorSddlForm(access.GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Access), System.Security.AccessControl.AccessControlSections.Access);
+            new FileInfo(to).SetAccessControl(same);
+        }
+        // Un disco sin permisos, como un USB, o una carpeta de red que no los deja leer.
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException or NotSupportedException or PlatformNotSupportedException or InvalidOperationException or ArgumentException or SystemException) { }
     }
 
     private static bool ContainsAscii(byte[] data, string text) =>

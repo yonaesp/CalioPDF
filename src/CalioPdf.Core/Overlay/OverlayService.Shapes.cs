@@ -215,8 +215,8 @@ public sealed partial class OverlayService
     {
         double wave = Math.Max(Math.Max(1.2, height * 0.1), (to - from) / most), y = bottom + height * 0.08;
         c.SetLineWidth(Math.Max(0.5, height * 0.055)).SetLineJoin(PdfLineJoin.Round).MoveTo(from, y);
-        int i = 1;
-        for (double x = from + wave; x < to; x += wave, i++) c.LineTo(x, i % 2 == 0 ? y : y + wave);
+        // Se cuentan las ondas: sumando, con una coordenada enorme el punto no avanza y no se acabaría.
+        for (int i = 1; i <= most && from + i * wave < to; i++) c.LineTo(from + i * wave, i % 2 == 0 ? y : y + wave);
         c.Stroke();
     }
 

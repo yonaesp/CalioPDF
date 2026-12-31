@@ -76,6 +76,9 @@ public static partial class SheetWriter
     {
         // Las líneas con más trozos mandan; un texto suelto y ancho no puede unir dos columnas.
         List<(double Left, double Right)> columns = PageLayout.Columns([.. lines.Where(l => l.Count > 1).SelectMany(l => l).Select(t => t.Box)]);
+        // Más de las que admite una hoja de cálculo no son columnas: cada línea, en una casilla.
+        if (columns.Count > 1000 || (long)columns.Count * lines.Count > 3_000_000)
+            return new([.. lines.Select(l => (IReadOnlyList<SheetCell?>)[new SheetCell(string.Join(" ", l.Select(t => t.Whole)), false, null, false)])], [lines.Max(l => l[0].Box.Width)], false, false);
         if (columns.Count == 0) return new([.. lines.Select(l => (IReadOnlyList<SheetCell?>)[Cell(l[0])])], [lines.Max(l => l[0].Box.Width)], false, false);
         var rows = new List<IReadOnlyList<SheetCell?>>();
         foreach (var line in lines)
@@ -154,12 +157,16 @@ public static partial class SheetWriter
     /// programa podría tomar por un separador: si no, la fórmula empezaría en la celda siguiente.</summary>
     public static string Cell(string text, char separator = ';')
     {
+        // Otro programa puede separar por un signo distinto, y entonces lo que va detrás de una coma empieza celda.
+        if (text.AsSpan().IndexOfAny(";,\t\r\n") >= 0) text = AfterMark().Replace(text, m => m.Groups[1].Value + (Forms.FormService.ParseNumber(m.Groups[2].Value) is null && m.Groups[2].Value.AsSpan(1).IndexOfAny("(|![=@") >= 0 ? "'" : "") + m.Groups[2].Value);
         string start = text.TrimStart(' ', '\u00a0');
-        if (start.Length > 0 && "=+-@\t\r\n".Contains(start[0]) && Forms.FormService.ParseNumber(text) is null
+        if (start.Length > 0 && "=+-@＝＋－＠\t\r\n".Contains(start[0]) && Forms.FormService.ParseNumber(text) is null
             // Un guion suelto o «-15 kg» no hacen nada: una fórmula que llame a algo lleva paréntesis, barra, admiración o corchete.
             && !(start[0] is '+' or '-' && start.IndexOfAny(['(', '|', '!', '[', '=', '@']) < 0)) text = "'" + text;
         return text.IndexOfAny([separator, ';', ',', '\t', '"', '\r', '\n']) < 0 ? text : "\"" + text.Replace("\"", "\"\"") + "\"";
     }
+
+    [GeneratedRegex(@"([;,\t\r\n][ \u00a0""]*)([=+\-@＝＋－＠][^;,\t\r\n]*)")] private static partial Regex AfterMark();
 
     public static byte[] Csv(SheetBlock block, char separator)
     {

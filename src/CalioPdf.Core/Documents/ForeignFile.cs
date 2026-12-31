@@ -3,12 +3,15 @@ namespace CalioPdf.Core.Documents;
 /// <summary>Un fichero que venía dentro de un PDF: su nombre y su contenido los pone quien hizo el PDF.</summary>
 public static class ForeignFile
 {
-    /// <summary>Lo que Windows ejecuta, o abre con algo que ejecuta, al hacer doble clic.</summary>
+    /// <summary>Lo que Windows, Mac o Linux ejecutan, o abren con algo que ejecuta, al hacer doble clic.</summary>
     private static readonly HashSet<string> Programs = new(StringComparer.OrdinalIgnoreCase)
     {
         ".exe", ".com", ".scr", ".pif", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".msi", ".msp", ".msix", ".msixbundle", ".appx", ".appinstaller", ".application",
         ".lnk", ".url", ".website", ".library-ms", ".search-ms", ".settingcontent-ms", ".scf", ".inf", ".reg", ".cpl", ".msc", ".dll", ".jar", ".jnlp", ".chm", ".hlp", ".iso", ".img", ".vhd", ".vhdx", ".diagcab", ".rdp", ".gadget", ".py", ".pyw",
-        ".docm", ".dotm", ".xlsm", ".xltm", ".xlam", ".xll", ".pptm", ".potm", ".ppam", ".ppsm", ".sldm", ".xlsb", ".one"
+        ".docm", ".dotm", ".xlsm", ".xltm", ".xlam", ".xll", ".pptm", ".potm", ".ppam", ".ppsm", ".sldm", ".xlsb", ".one",
+        ".appref-ms", ".wsc", ".sct", ".ws", ".xbap", ".vb", ".msu", ".mst", ".theme", ".themepack", ".deskthemepack", ".ps1xml", ".psd1", ".iqy", ".rqy", ".oqy", ".odc", ".slk", ".udl", ".mdb", ".accdb", ".accde", ".ade", ".adp", ".prf", ".xps", ".cab",
+        ".command", ".tool", ".app", ".dmg", ".pkg", ".mpkg", ".workflow", ".terminal", ".scpt", ".scptd", ".applescript", ".action", ".webloc", ".inetloc", ".fileloc", ".mobileconfig",
+        ".desktop", ".sh", ".bash", ".zsh", ".run", ".bin", ".deb", ".rpm", ".appimage", ".flatpak", ".flatpakref", ".snap", ".so", ".pl", ".rb"
     };
 
     public static bool CanRun(string name) => Programs.Contains(Path.GetExtension(name.TrimEnd('.', ' ')));

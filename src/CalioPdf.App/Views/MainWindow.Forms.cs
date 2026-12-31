@@ -141,8 +141,9 @@ public sealed partial class MainWindow
         PageView page = _pages[field.Page];
         Rect r = page.FromUser(field.Bounds);
         var menu = new ContextMenu { Placement = PlacementMode.AnchorAndGravity, PlacementAnchor = PopupAnchor.BottomLeft, PlacementGravity = PopupGravity.BottomRight, PlacementRect = r, MinWidth = r.Width, MaxHeight = 340 };
-        IReadOnlyList<string> now = field.Values.Count > 0 ? field.Values : [field.Value];
-        foreach (var (value, text) in field.Options)
+        HashSet<string> now = [.. field.Values.Count > 0 ? field.Values : [field.Value]];
+        // Cada opción es un control: con cien mil, la ventana se quedaba parada.
+        foreach (var (value, text) in field.Options.Take(3000))
         {
             bool on = now.Contains(value);
             string chosen = value;

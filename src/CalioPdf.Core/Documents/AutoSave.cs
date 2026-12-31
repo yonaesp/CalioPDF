@@ -73,7 +73,7 @@ public sealed class FolderWatch(string folder, Dictionary<string, string> done)
         var now = new Dictionary<string, string>();
         foreach (FileInfo file in Files()) now[file.FullName] = Stamp(file);
         // Entero: no ha cambiado desde la vez anterior y nadie lo está escribiendo.
-        List<string> ready = [.. now.Where(f => _before.GetValueOrDefault(f.Key) == f.Value && done.GetValueOrDefault(f.Key) != f.Value && Free(f.Key)).Select(f => f.Key).Order(StringComparer.CurrentCultureIgnoreCase)];
+        List<string> ready = [.. now.Where(f => _before.GetValueOrDefault(f.Key) == f.Value && done.GetValueOrDefault(f.Key)?.TrimStart(Started) != f.Value && Free(f.Key)).Select(f => f.Key).Order(StringComparer.CurrentCultureIgnoreCase)];
         _before = now;
         return ready;
     }
@@ -85,6 +85,22 @@ public sealed class FolderWatch(string folder, Dictionary<string, string> done)
 
     /// <summary>Lo que hay ahora se da por hecho.</summary>
     public void Skip() { foreach (FileInfo file in Files()) done[file.FullName] = Stamp(file); }
+
+    private const char Started = '!';
+
+    /// <summary>Se empieza con él. Se apunta antes: si se lleva por delante el programa, al volver a abrirlo no se intenta otra vez.</summary>
+    public void Start(string path) { if (_before.TryGetValue(path, out string? stamp)) done[path] = Started + stamp; }
+
+    /// <summary>No se ha podido por algo que no es suyo, como que falte la carpeta de salida: se volverá a probar.</summary>
+    public void Again(string path) => done.Remove(path);
+
+    /// <summary>Los que se quedaron a medias la última vez. Se dan por hechos.</summary>
+    public IReadOnlyList<string> Broken()
+    {
+        string[] left = [.. done.Where(d => d.Value.StartsWith(Started)).Select(d => d.Key)];
+        foreach (string path in left) done[path] = done[path].TrimStart(Started);
+        return left;
+    }
 
     public void Finish(string path)
     {

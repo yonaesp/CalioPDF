@@ -188,7 +188,7 @@ public sealed partial class MainWindow
         if (_session is not { } session) { SetStatus(T("Abre antes un PDF.")); return; }
         if (!session.CanModify || !session.CanCopy) { SetStatus(T("El autor de este PDF no permite copiar su contenido."), Paleta.Bad); return; }
         if (Clipboard is not { } clipboard || !await CommitAllAsync() || !await UnprotectedOutAsync(session, T("la copia"))) return;
-        byte[] source = session.Bytes;
+        byte[] source = session.BytesToShare();
         string name = $"{Path.GetFileNameWithoutExtension(session.DisplayName)}_{PageRange(pages)}.pdf";
         try
         {
@@ -198,7 +198,8 @@ public sealed partial class MainWindow
                 ForgetOldCopies();
                 // Cada copia, en su carpeta: la anterior puede seguir abierta en otro programa.
                 string folder = Path.Combine(CopiesFolder, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
-                Directory.CreateDirectory(folder);
+                Brand.PrivateFolder(CopiesFolder);
+                Brand.PrivateFolder(folder);
                 string target = Path.Combine(folder, name);
                 File.WriteAllBytes(target, copy);
                 return target;

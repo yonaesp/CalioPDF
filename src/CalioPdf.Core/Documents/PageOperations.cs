@@ -149,18 +149,17 @@ public static class PageOperations
         PdfDocumentSplitter.Extract(TextEditService.OpenDocument(source), pages.Distinct().ToList());
 
     /// <summary>Parte el documento en trozos de <paramref name="pagesPerPart"/> páginas.</summary>
-    public static IReadOnlyList<(int First, int Last, byte[] Bytes)> SplitEvery(byte[] source, int pagesPerPart)
+    public static IEnumerable<(int First, int Last, byte[] Bytes)> SplitEvery(byte[] source, int pagesPerPart)
     {
         if (pagesPerPart < 1) throw new ArgumentOutOfRangeException(nameof(pagesPerPart));
         PdfDocument document = TextEditService.OpenDocument(source);
         int count = PdfPageInformation.Read(document).Count;
-        var parts = new List<(int, int, byte[])>();
+        // Una a una: todas a la vez en memoria serían muchas veces el documento.
         for (int first = 0; first < count; first += pagesPerPart)
         {
             int last = Math.Min(count, first + pagesPerPart) - 1;
-            parts.Add((first, last, PdfDocumentSplitter.Extract(document, Enumerable.Range(first, last - first + 1).ToList())));
+            yield return (first, last, PdfDocumentSplitter.Extract(document, Enumerable.Range(first, last - first + 1).ToList()));
         }
-        return parts;
     }
 
     /// <summary>Junta varios PDF en uno, en el orden dado.</summary>

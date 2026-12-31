@@ -39,6 +39,8 @@ public sealed partial class MainWindow
     }
 
     private ZoneMode? _zone;
+    // Las zonas van por número de página: si las páginas cambian de sitio, dejan de valer.
+    private IReadOnlyList<int> _zonePages = [];
 
     private static readonly IBrush ZoneFill = new SolidColorBrush(Color.Parse("#55C62828"));
     private static readonly IPen ZonePen = new Pen(new SolidColorBrush(Color.Parse("#C62828")), 1.5);
@@ -54,7 +56,7 @@ public sealed partial class MainWindow
         StopZone();
         Pick(null);
         ClearTextSelection();
-        _zone = mode;
+        (_zone, _zonePages) = (mode, _session.PageIds);
         SetStatus(mode.Hint);
         ShowZones();
     }

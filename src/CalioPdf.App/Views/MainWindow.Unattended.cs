@@ -150,6 +150,11 @@ public sealed partial class MainWindow
         try { if (File.Exists(WatchFile)) done = JsonSerializer.Deserialize(File.ReadAllText(WatchFile), AppJson.Default.DictionaryStringString) ?? []; }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { CrashLog.Write(e); }
         _watch = new FolderWatch(how.Folder, done);
+        if (_watch.Broken() is { Count: > 0 } broken)
+        {
+            foreach (string file in broken) _watched.Insert(0, ($"{DateTime.Now:HH:mm} · {Path.GetFileName(file)}", T("El programa se cerró mientras lo hacía. No se vuelve a intentar: ábrelo tú si lo necesitas.")));
+            RememberWatched(_watch);
+        }
         _watchClock = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, async (_, _) => await LookAsync());
         _watchClock.Start();
     }
@@ -183,14 +188,21 @@ public sealed partial class MainWindow
                 var fonts = (await _editorReady).Fonts;
                 string name = Path.GetFileName(file);
                 BatchOutcome result;
-                try { result = (await Task.Run(() => Batch.Run([file], how.Steps, how.Out, fonts)))[0]; }
+                watch.Start(file);
+                RememberWatched(watch);
+                using var late = new CancellationTokenSource(TimeSpan.FromMinutes(15));
+                try { result = (await Task.Run(() => Batch.Run([file], how.Steps, how.Out, fonts, cancel: late.Token, alone: true)))[0]; }
+                catch (OperationCanceledException) { result = new(file, [], T("Se ha parado: llevaba más de 15 minutos."), false); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     // La de salida no está: no se da por hecho, y se vuelve a probar.
                     if (_watchTrouble is null) SetStatus(T($"No se puede guardar en {how.Out}: {Reason.Of(e)}"), Paleta.Bad);
                     _watchTrouble = Reason.Sentence(e);
+                    watch.Again(file);
+                    RememberWatched(watch);
                     return;
                 }
+                catch (Exception e) { CrashLog.Write(e); result = new(file, [], Reason.Sentence(e), false); }
                 // Un PDF que ya está como se quiere sale igual: en la carpeta de salida tiene que estar todo.
                 string said = result.Message;
                 if (result is { Ok: true, Made.Count: 0 })
@@ -203,7 +215,7 @@ public sealed partial class MainWindow
                 RememberWatched(watch);
                 _watched.Insert(0, ($"{DateTime.Now:HH:mm} · {name}", result.Ok ? string.Join(", ", result.Made.Select(Path.GetFileName)) + (said.Length > 0 ? "\n" + said : "") : said));
                 if (_watched.Count > 30) _watched.RemoveAt(30);
-                SetStatus(result.Ok ? T($"Carpeta vigilada: «{name}», hecho.") : T($"Carpeta vigilada: «{name}» no se ha podido hacer. {said}"), result.Ok ? result.Look ? Paleta.Warn : Paleta.Good : Paleta.Bad);
+                SetStatus(result.Ok ? result.Look ? T($"Carpeta vigilada: «{name}», hecho, pero míralo. {said}") : T($"Carpeta vigilada: «{name}», hecho.") : T($"Carpeta vigilada: «{name}» no se ha podido hacer. {said}"), result.Ok ? result.Look ? Paleta.Warn : Paleta.Good : Paleta.Bad);
             }
         }
         finally { _watchBusy = false; }

@@ -112,6 +112,8 @@ public sealed class PdfAConverter
             {
                 PdfObject[] stay = [.. marks.Where(a => Resolve(_document, a) is not PdfDictionary m || !Unwanted(m))];
                 if (stay.Length < marks.Count) { _hidden += marks.Count - stay.Length; facts = With(facts, ("Annots", stay.Length == 0 ? null : new PdfArray(stay))); }
+                // Las quitadas pueden seguir nombradas en otra parte (las etiquetas, una respuesta): se quedan en nada.
+                foreach (PdfObject gone in marks.Except(stay)) if (gone is PdfIndirectReference dead) _given[dead.ObjectNumber] = PdfNull.Instance;
             }
             _given[page.Reference.ObjectNumber] = facts;
         }
@@ -400,7 +402,8 @@ public sealed class PdfAConverter
 
     private PdfDictionary Layers(PdfDictionary layers)
     {
-        PdfObject[] all = Get(_document, layers, "OCGs") is PdfArray groups ? [.. groups] : [];
+        // Sin repetidos y con un tope: cada configuración guarda la lista entera de capas.
+        PdfObject[] all = Get(_document, layers, "OCGs") is PdfArray groups ? [.. groups.DistinctBy(g => g is PdfIndirectReference r ? (object)r.ObjectNumber : g).Take(20_000)] : [];
         PdfDictionary Named(PdfDictionary config, string name)
         {
             config = With(config, ("AS", null), ("Name", ReadText(Get(_document, config, "Name")) is { Length: > 0 } ? Get(_document, config, "Name") : Text(name)));
@@ -417,7 +420,7 @@ public sealed class PdfAConverter
             return config;
         }
         PdfDictionary result = With(layers, ("D", Named(Get(_document, layers, "D") as PdfDictionary ?? Dict(), "Capas")));
-        if (Get(_document, layers, "Configs") is PdfArray configs) result = With(result, ("Configs", new PdfArray(configs.Select((c, n) => Resolve(_document, c) is PdfDictionary one ? Named(one, $"Capas {n + 2}") : c))));
+        if (Get(_document, layers, "Configs") is PdfArray configs) result = With(result, ("Configs", new PdfArray(configs.DistinctBy(c => c is PdfIndirectReference r ? (object)r.ObjectNumber : c).Take(100).Select((c, n) => Resolve(_document, c) is PdfDictionary one ? Named(one, $"Capas {n + 2}") : c))));
         return result;
     }
 

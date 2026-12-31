@@ -128,16 +128,46 @@ public static class PdfAccess
         // Si otra página comparte la lista de imágenes, al guardar se quita también de la suya lo que no dibuja.
         update.ReplaceObject(page.Reference.ObjectNumber, gone is { Count: > 0 } && Without(document, page.Resources, gone) is { } fewer
             ? With(page.Dictionary, ("Contents", stream), ("Resources", fewer)) : With(page.Dictionary, ("Contents", stream)));
+        if (gone is { Count: > 0 }) HandDown(document, update, page);
         return update.Build();
     }
 
-    /// <summary>Esos recursos sin las imágenes que ya no se usan, o null si puede necesitarlas otro: un grupo que no trae recursos suyos usa los de la página.</summary>
+    /// <summary>Si la página heredaba su lista de imágenes, la lista pasa a cada página que la usa y se quita de donde estaba: de ahí no la limpia nadie, y lo borrado seguiría dentro del fichero.</summary>
+    internal static void HandDown(PdfDocument document, PdfIncrementalUpdateBuilder update, PageNode changed)
+    {
+        if (Get(document, changed.Dictionary, "Resources") is PdfDictionary) return;
+        foreach (PageNode other in Pages(document))
+            if (other.Reference.ObjectNumber != changed.Reference.ObjectNumber && Get(document, other.Dictionary, "Resources") is not PdfDictionary && other.Resources.Count > 0)
+                update.ReplaceObject(other.Reference.ObjectNumber, With(other.Dictionary, ("Resources", other.Resources)));
+        var seen = new HashSet<int>();
+        if (Get(document, document.Trailer, "Root") is PdfDictionary root && root.TryGetValue(N("Pages"), out PdfObject? tree)) Clear(tree, 0);
+
+        void Clear(PdfObject node, int depth)
+        {
+            if (depth > 64 || node is not PdfIndirectReference reference || !seen.Add(reference.ObjectNumber) || Resolve(document, reference) is not PdfDictionary group || Get(document, group, "Kids") is not PdfArray kids) return;
+            if (group.ContainsKey(N("Resources"))) update.ReplaceObject(reference.ObjectNumber, With(group, ("Resources", null)));
+            foreach (PdfObject kid in kids) Clear(kid, depth + 1);
+        }
+    }
+
+    /// <summary>Esos recursos sin las imágenes que ya no se usan. Un grupo que no trae recursos suyos usa los de la página: lo que dibuje él se queda. Null si no hay nada que quitar o si un grupo no se puede leer.</summary>
     public static PdfDictionary? Without(PdfDocument document, PdfDictionary resources, IReadOnlyCollection<string> gone)
     {
         if (Get(document, resources, "XObject") is not PdfDictionary named) return null;
+        var kept = new HashSet<string>();
         foreach (var entry in named)
-            if (!gone.Contains(entry.Key.ValueAsLatin1()) && Resolve(document, entry.Value) is PdfStream form && Get(document, form.Dictionary, "Subtype") is PdfName type && type.ValueAsLatin1() == "Form"
-                && Get(document, form.Dictionary, "Resources") is null) return null;
+        {
+            if (gone.Contains(entry.Key.ValueAsLatin1()) || Resolve(document, entry.Value) is not PdfStream form || Get(document, form.Dictionary, "Subtype") is not PdfName type || type.ValueAsLatin1() != "Form"
+                || Get(document, form.Dictionary, "Resources") is not null) continue;
+            try
+            {
+                foreach (var i in KillerPdf.Engine.Parsing.PdfContentStreamReader.Read(KillerPdf.Engine.Filters.PdfStreamDecoder.Decode(form)))
+                    if (i.Operator == "Do" && i.Operands is [PdfName drawn]) kept.Add(drawn.ValueAsLatin1());
+            }
+            catch (Exception e) when (Editing.TextEditService.IsEngineRefusal(e)) { return null; }
+        }
+        gone = [.. gone.Where(g => !kept.Contains(g))];
+        if (gone.Count == 0) return null;
         return With(resources, ("XObject", new PdfDictionary(named.Where(e => !gone.Contains(e.Key.ValueAsLatin1())))));
     }
 

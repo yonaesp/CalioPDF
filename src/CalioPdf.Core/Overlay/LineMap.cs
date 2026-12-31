@@ -11,13 +11,15 @@ public sealed class LineMap
     private readonly double _cell;
     public int Count => _lines.Length;
 
-    public LineMap(IEnumerable<(double X0, double Y0, double X1, double Y1)> lines, double width, double height)
+    /// <param name="left">La esquina de abajo a la izquierda de la página; casi siempre, 0 y 0.</param>
+    public LineMap(IEnumerable<(double X0, double Y0, double X1, double Y1)> lines, double width, double height, double left = 0, double bottom = 0)
     {
         _lines = [.. lines.Take(Most)];
         _cell = Math.Max(4, Math.Max(width, height) / 250);
         for (int i = 0; i < _lines.Length; i++)
         {
-            var (x0, y0, x1, y1) = _lines[i];
+            // Solo lo que cae en la página: fuera no se puede señalar nada, y una línea de kilómetros llenaría la memoria de cuadros.
+            if (Inside(_lines[i], left - _cell, bottom - _cell, left + width + _cell, bottom + height + _cell) is not var (x0, y0, x1, y1)) continue;
             // Se recorre la línea a medios cuadros, y se apuntan también los de al lado: así no se escapa ninguna esquina.
             int steps = (int)Math.Clamp(Math.Ceiling(Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0)) / _cell * 2), 1, 2000);
             (int, int) last = (int.MinValue, 0);
@@ -31,6 +33,18 @@ public sealed class LineMap
                 if (here.Count < MostPerCell && (here.Count == 0 || here[^1] != i)) here.Add(i);
             }
         }
+    }
+
+    /// <summary>El trozo de la línea que queda dentro de esa caja, o nada.</summary>
+    private static (double X0, double Y0, double X1, double Y1)? Inside((double X0, double Y0, double X1, double Y1) s, double l, double b, double r, double t)
+    {
+        double from = 0, to = 1, dx = s.X1 - s.X0, dy = s.Y1 - s.Y0;
+        foreach (var (p, q) in new[] { (-dx, s.X0 - l), (dx, r - s.X0), (-dy, s.Y0 - b), (dy, t - s.Y0) })
+        {
+            if (p == 0) { if (q < 0) return null; continue; }
+            if (p < 0) from = Math.Max(from, q / p); else to = Math.Min(to, q / p);
+        }
+        return from <= to ? (s.X0 + dx * from, s.Y0 + dy * from, s.X0 + dx * to, s.Y0 + dy * to) : null;
     }
 
     private (int, int) Cell(double x, double y) => ((int)Math.Floor(x / _cell), (int)Math.Floor(y / _cell));

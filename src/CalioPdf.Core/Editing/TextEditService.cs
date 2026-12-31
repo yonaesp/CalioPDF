@@ -142,9 +142,11 @@ public sealed class TextEditService(FontResolver fonts)
             .. content.Images.Select(i => i.BoundingBox)];
         if (drawn.Count > 20_000) drawn.RemoveRange(20_000, drawn.Count - 20_000);
         List<WordBox> words = Boxes(content.Words);
+        // Lo que de verdad cuesta es comparar entre sí las palabras de cada línea: con letras enormes, una encima de otra, cada línea las recoge todas.
+        long work = 0;
         var lines = content.Lines
             .Where(l => l.WritingDirection == PdfWritingDirection.LeftToRight && l.Text.Any(Shows))
-            .Select(l => (Line: l, Row: MakeRow(l, words))).Where(l => l.Row.Words.Count < 5000)
+            .Select(l => (Line: l, Row: work > 60_000_000 ? null : MakeRow(l, words, ref work))).Where(l => l.Row is { Words.Count: < 5000 }).Select(l => (l.Line, Row: l.Row!))
             .SelectMany(l => SplitLayers(l.Row).SelectMany(r => SplitColumns(r, l.Line, drawn)))
             .ToList();
         IReadOnlyList<PdfParagraphCandidate> candidates;
@@ -225,7 +227,7 @@ public sealed class TextEditService(FontResolver fonts)
             { Gaps = [.. w.Letters.Zip(w.Letters.Skip(1), (l, next) => next.StartBaseLine.X - l.EndBaseLine.X)],
               Start = w.Letters.Count > 0 ? w.Letters[0].StartBaseLine.X : w.BoundingBox.Left, End = w.Letters.Count > 0 ? w.Letters[^1].EndBaseLine.X : w.BoundingBox.Right }).Where(w => w.Text.Length > 0)];
 
-    private static TextRow MakeRow(PdfExtractedLine line, List<WordBox> all)
+    private static TextRow? MakeRow(PdfExtractedLine line, List<WordBox> all, ref long work)
     {
         PdfContentBounds b = line.BoundingBox;
         // Solo las palabras de los tramos de esta línea: el rectángulo de una fila de tabla («25/11/2022» … «294,64») puede
@@ -233,6 +235,8 @@ public sealed class TextEditService(FontResolver fonts)
         var runs = line.Runs.Where(r => r.Text.Trim().Length > 0).Select(r => r.BoundingBox).ToList();
         var words = all.Where(w => runs.Any(r => Holds(r, w.Bounds))).ToList();
         if (words.Count == 0) words = all.Where(w => Holds(b, w.Bounds)).ToList();
+        work += (long)words.Count * words.Count + (long)runs.Count * all.Count / 8;
+        if (words.Count >= 5000 || work > 60_000_000) return null;
         words = [.. words.OrderBy(w => w.Bounds.Left)];
         words = WithoutOverprint(words);
         string text = words.Count > 0 ? string.Join(" ", words.Select(w => w.Text)) : line.Text;
@@ -679,7 +683,8 @@ public sealed class TextEditService(FontResolver fonts)
         foreach (PdfExtractedLine line in content.Lines)
         {
             if (line.WritingDirection != PdfWritingDirection.LeftToRight || Math.Abs(line.BoundingBox.Bottom - old.Bounds.Bottom) > 1.5 * old.FontSize) continue;
-            IReadOnlyList<WordBox> words = MakeRow(line, Boxes(content.Words)).Words;
+            long work = 0;
+            IReadOnlyList<WordBox> words = MakeRow(line, Boxes(content.Words), ref work)?.Words ?? [];
             for (int first = 0; first < words.Count; first++)
             {
                 if (Math.Abs(words[first].Bounds.Left - left) > 1.5 * old.FontSize || Math.Abs(words[first].Bounds.Bottom - old.Bounds.Bottom) > old.FontSize) continue;

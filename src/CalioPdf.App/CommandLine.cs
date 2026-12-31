@@ -59,7 +59,13 @@ internal static class CommandLine
                 steps.AddRange(saved);
             }
             else if (a == "--salida" && n + 1 < args.Length) folder = args[++n];
-            else if (steps.Count > 0 && a.IndexOf('=') is > 0 and var equal && ToolCatalog.Find(steps[^1].Tool)?.Fields.Any(f => f.Key == a[..equal]) == true) steps[^1].Values[a[..equal]] = a[(equal + 1)..];
+            else if (a == "--") { files.AddRange(args[(n + 1)..]); if (files.FirstOrDefault(f => !File.Exists(f)) is { } lost) { Console.WriteLine(T($"No existe «{lost}».")); return 2; } break; }
+            // Después del primer fichero todo son ficheros: con «*.pdf», en Linux y en Mac, uno llamado «abrir=x.pdf» cambiaría la contraseña de todos.
+            else if (files.Count == 0 && steps.Count > 0 && a.IndexOf('=') is > 0 and var equal && ToolCatalog.Find(steps[^1].Tool)?.Fields.Any(f => f.Key == a[..equal]) == true)
+            {
+                if (File.Exists(a)) { Console.WriteLine(T($"«{a}» es una opción y también un fichero de esta carpeta. Si es el fichero, escribe ./{a}")); return 2; }
+                steps[^1].Values[a[..equal]] = a[(equal + 1)..];
+            }
             else if (a.Contains('*') || a.Contains('?')) files.AddRange(Directory.Exists(Path.GetDirectoryName(Path.GetFullPath(a))) ? Directory.GetFiles(Path.GetDirectoryName(Path.GetFullPath(a))!, Path.GetFileName(a)).Order() : []);
             else if (File.Exists(a)) files.Add(a);
             else { Console.WriteLine(T($"No existe «{a}».")); return 2; }

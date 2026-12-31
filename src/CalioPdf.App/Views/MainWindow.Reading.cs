@@ -149,7 +149,7 @@ public sealed partial class MainWindow
 
     private async Task SaveRescueAsync()
     {
-        foreach (DocumentSession gone in _rescued.Keys.Where(s => !s.Dirty || _tabs.All(t => t.Session != s)).ToList()) { DropRescue(_rescued[gone].File); _rescued.Remove(gone); }
+        foreach (DocumentSession gone in _rescued.Keys.Where(s => !s.Dirty || s.Protection is not null || _tabs.All(t => t.Session != s)).ToList()) { DropRescue(_rescued[gone].File); _rescued.Remove(gone); }
         foreach (DocumentSession session in _tabs.Select(t => t.Session).Where(s => s is { Dirty: true, WasProtected: false, Protection: null }).ToList())
         {
             int version = session.Version;
@@ -161,12 +161,14 @@ public sealed partial class MainWindow
             {
                 await Task.Run(() =>
                 {
-                    Directory.CreateDirectory(RescueFolder);
+                    Brand.PrivateFolder(RescueFolder);
                     File.WriteAllBytes(file + ".tmp", bytes);
                     File.Move(file + ".tmp", file + ".pdf", overwrite: true);
                     File.WriteAllText(file + ".json", JsonSerializer.Serialize(about, AppJson.Default.Rescue));
                 });
                 _rescued[session] = (file, version);
+                // Se le ha puesto contraseña mientras se escribía.
+                if (session.Protection is not null) { DropRescue(file); _rescued.Remove(session); }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { CrashLog.Write(e); return; }
         }

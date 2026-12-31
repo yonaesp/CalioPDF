@@ -10,7 +10,7 @@ using System.Reflection;
 namespace CalioPdf.Core.Creation;
 
 /// <summary>Los programas del equipo que pasan a PDF mejor que nosotros: Office o LibreOffice los suyos, y Edge o Chrome las páginas web.</summary>
-public static class Programs
+public static partial class Programs
 {
     public static readonly string[] Word = [".docx", ".doc", ".docm", ".dotx", ".rtf", ".odt"], Excel = [".xlsx", ".xls", ".xlsm", ".xlsb", ".ods"], Slides = [".pptx", ".ppt", ".pptm", ".ppsx", ".pps", ".odp"], Web = [".html", ".htm", ".mht", ".mhtml", ".svg", ".xhtml"];
 
@@ -21,6 +21,7 @@ public static class Programs
         cut = false;
         string ext = Path.GetExtension(path).ToLowerInvariant();
         Exception? why = null;
+        if (Excel.Contains(ext) && !Modern.Contains(ext) && OldMacros(path)) throw new NotSupportedException(T("tiene contraseña o lleva macros de las antiguas, que se ejecutan al abrirlo. Ábrelo con Excel, guárdalo como .xlsx y vuelve a probar."));
         if (OperatingSystem.IsWindows())
             try { if (Automate(path, ext, cancel, out cut) is { } made) return made; }
             catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException)) { why = (ex as TargetInvocationException)?.InnerException ?? ex; }
@@ -50,14 +51,26 @@ public static class Programs
         if (zip.Entries.Any(e => e.Length > 300_000_000 && (e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)))) throw new NotSupportedException(T("el documento es demasiado grande."));
         // Los de LibreOffice también van en un ZIP, pero por dentro son de otra manera.
         if (zip.GetEntry("[Content_Types].xml") is not { } types) return modern ? throw new NotSupportedException(T("está dañado o no es de ese tipo.")) : null;
+        // Uno de LibreOffice con el nombre de uno de Office, y lo justo dentro para parecerlo: LibreOffice lo abriría como lo que es, con sus enlaces.
+        if (zip.GetEntry("mimetype") is not null || zip.GetEntry("content.xml") is not null || zip.GetEntry("META-INF/manifest.xml") is not null) return modern ? throw new NotSupportedException(T("está dañado o no es de ese tipo.")) : null;
+        if (zip.Entries.Where(e => e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)).Sum(e => e.Length) > 200_000_000) throw new NotSupportedException(T("el documento es demasiado grande para mirarlo por dentro."));
+        Dictionary<string, string> kinds = Kinds(Load(types));
+        string end = Path.GetExtension(path).ToLowerInvariant();
+        if (modern && !kinds.Values.Any(k => (Word.Contains(end) ? ["wordprocessingml", "ms-word"] : Excel.Contains(end) ? ["spreadsheetml", "ms-excel"] : new[] { "presentationml", "ms-powerpoint" }).Any(w => k.Contains(w, StringComparison.OrdinalIgnoreCase))))
+            throw new NotSupportedException(T("está dañado o no es de ese tipo."));
+        // Las conexiones de un .xlsb van en binario: no se les puede quitar la dirección.
+        if (kinds.Values.Any(k => k.Equals("application/vnd.ms-excel.connections", StringComparison.OrdinalIgnoreCase))) throw new NotSupportedException(T("pide datos a otro sitio al abrirse, y en este formato no se le puede quitar. Guárdalo en Excel como .xlsx y vuelve a probar."));
         // Las hojas de macros antiguas no las para el ajuste de las macros. Se conocen por su tipo: la carpeta puede llamarse como sea.
         if (zip.Entries.Any(e => e.FullName.Contains("macrosheet", StringComparison.OrdinalIgnoreCase)) || Load(types).Descendants().Any(t => ((string?)t.Attribute("ContentType"))?.Contains("macrosheet", StringComparison.OrdinalIgnoreCase) == true)) throw new NotSupportedException(T("lleva macros de las antiguas (Excel 4.0), y no se abre."));
         foreach (ZipArchiveEntry entry in zip.Entries.Where(e => e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)).ToList())
         {
             XDocument links = Load(entry);
             bool changed = false;
+            HashSet<string>? borrowed = null;
             foreach (XElement link in links.Root?.Elements() ?? [])
-                if ((string?)link.Attribute("TargetMode") == "External" && (string?)link.Attribute("Type") is { } kind && !kind.EndsWith("/hyperlink", StringComparison.OrdinalIgnoreCase))
+                if ((string?)link.Attribute("TargetMode") == "External" && (string?)link.Attribute("Type") is { } kind && (!kind.EndsWith("/hyperlink", StringComparison.OrdinalIgnoreCase)
+                    // Un enlace del texto no se abre solo; pero una imagen puede tomar su dirección.
+                    || (borrowed ??= Borrowed(entry)).Contains((string?)link.Attribute("Id") ?? "")))
                 {
                     // Es lo que escribe el propio Office cuando se pierde lo enlazado.
                     link.SetAttributeValue("Target", "NULL");
@@ -85,8 +98,19 @@ public static class Programs
                 else if (a.Name.LocalName is "connection" or "url" or "command" or "sourceFile" or "odcFile") a.Value = "";
             Replace(connections, data);
         }
+        // Combinar correspondencia: al abrirse, Word iría a buscar la lista de destinatarios donde diga el fichero.
+        foreach (ZipArchiveEntry settings in Parts("settings+xml"))
+        {
+            XDocument data = Load(settings);
+            List<XElement> merges = [.. data.Descendants().Where(e => e.Name.LocalName == "mailMerge")];
+            if (merges.Count == 0) continue;
+            merges.Remove();
+            Replace(settings, data);
+            cut = true;
+        }
         // Los campos de Word que meten una imagen, un texto o una hoja de otro sitio: se queda lo último que trajeron.
-        foreach (ZipArchiveEntry part in Parts("wordprocessingml").Where(CallsField))
+        // Se miran todas las piezas de texto, sea cual sea el tipo que digan tener.
+        foreach (ZipArchiveEntry part in Word.Contains(end) || !modern ? Texts().Where(CallsField).ToList() : [])
         {
             XDocument text = Load(part);
             foreach (XElement whole in text.Descendants().Where(e => e.Name.LocalName == "fldSimple"))
@@ -104,14 +128,74 @@ public static class Programs
             Replace(part, text);
             cut = true;
         }
+        // Las fórmulas de Excel que piden algo a internet: se queda lo último que trajeron.
+        foreach (ZipArchiveEntry part in Excel.Contains(end) || !modern ? Texts().Where(CallsWeb).ToList() : [])
+        {
+            XDocument sheet = Load(part);
+            foreach (XElement formula in sheet.Descendants().Where(e => e.Name.LocalName is "f" or "formula" or "definedName" or "calculatedColumnFormula" && WebFormula.IsMatch(e.Value)).ToList())
+                if (formula.Name.LocalName == "f") formula.Remove(); else formula.Value = "";
+            Replace(part, sheet);
+            cut = true;
+        }
         return copy;
+
+        List<ZipArchiveEntry> Texts() => [.. zip.Entries.Where(e => !e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase) && !e.FullName.Equals("[Content_Types].xml", StringComparison.OrdinalIgnoreCase)
+            && (e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || KindOf(e).Contains("xml", StringComparison.OrdinalIgnoreCase)))];
+
+        // El tipo de cada pieza: el suyo o, si no lo dice, el de su extensión («.xml» → …).
+        string KindOf(ZipArchiveEntry e) => kinds.GetValueOrDefault("/" + e.FullName.TrimStart('/')) ?? kinds.GetValueOrDefault(Path.GetExtension(e.FullName)) ?? "";
+
+        static Dictionary<string, string> Kinds(XDocument types)
+        {
+            var all = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (XElement t in types.Descendants())
+                if ((string?)t.Attribute("ContentType") is { } kind)
+                    if ((string?)t.Attribute("PartName") is { } part) all["/" + part.TrimStart('/')] = kind;
+                    else if ((string?)t.Attribute("Extension") is { } ext) all["." + ext.TrimStart('.')] = kind;
+            return all;
+        }
+
+        // Los enlaces de una pieza que usa algo que no es un enlace del texto.
+        HashSet<string> Borrowed(ZipArchiveEntry rels)
+        {
+            var used = new HashSet<string>();
+            string owner = rels.FullName.Replace("_rels/", "", StringComparison.OrdinalIgnoreCase)[..^5];
+            if (zip.Entries.FirstOrDefault(e => e.FullName.Equals(owner, StringComparison.OrdinalIgnoreCase)) is not { } part || !KindOf(part).Contains("xml", StringComparison.OrdinalIgnoreCase) && !owner.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) return used;
+            using Stream s = part.Open();
+            using var reader = XmlReader.Create(s, Plainly());
+            try
+            {
+                while (reader.Read())
+                {
+                    if (reader.NodeType != XmlNodeType.Element || !reader.HasAttributes) continue;
+                    bool link = reader.LocalName.Equals("hyperlink", StringComparison.OrdinalIgnoreCase) || reader.LocalName.StartsWith("hlink", StringComparison.OrdinalIgnoreCase);
+                    while (reader.MoveToNextAttribute()) if (reader.NamespaceURI.Contains("relationships", StringComparison.OrdinalIgnoreCase) && !(link && reader.LocalName == "id")) used.Add(reader.Value);
+                    reader.MoveToElement();
+                }
+            }
+            catch (XmlException) { throw new NotSupportedException(T("está dañado, o es demasiado grande.")); }
+            return used;
+        }
+
+        static XmlReaderSettings Plainly() => new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true, IgnoreProcessingInstructions = true };
+
+        static bool CallsWeb(ZipArchiveEntry entry)
+        {
+            using Stream s = entry.Open();
+            using var reader = XmlReader.Create(s, Plainly());
+            bool formula = false;
+            var text = new StringBuilder();
+            while (reader.Read())
+                if (reader.NodeType == XmlNodeType.Element) { if (reader.LocalName is "f" or "formula" or "definedName" or "calculatedColumnFormula" && !reader.IsEmptyElement) (formula, _) = (true, text.Clear()); }
+                else if (reader.NodeType == XmlNodeType.EndElement) { if (formula && WebFormula.IsMatch(text.ToString())) return true; formula = false; }
+                else if (formula) text.Append(reader.Value);
+            return false;
+        }
 
         // Por su tipo, que es en lo que se fija Office: la carpeta y el nombre pueden ser otros.
         List<ZipArchiveEntry> Parts(string kind)
         {
-            HashSet<string> names = new(Load(zip.GetEntry("[Content_Types].xml")!).Descendants().Where(t => ((string?)t.Attribute("ContentType"))?.Contains(kind, StringComparison.OrdinalIgnoreCase) == true)
-                .Select(t => ((string?)t.Attribute("PartName"))?.TrimStart('/') ?? ""), StringComparer.OrdinalIgnoreCase);
-            return [.. zip.Entries.Where(e => names.Contains(e.FullName))];
+            return [.. zip.Entries.Where(e => KindOf(e).Contains(kind, StringComparison.OrdinalIgnoreCase))];
         }
 
         // Sin cargarlo entero: el texto de un documento largo ocupa mucho.
@@ -119,18 +203,20 @@ public static class Programs
         {
             var codes = new StringBuilder();
             using Stream s = entry.Open();
-            using var reader = XmlReader.Create(s, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+            // Sin los comentarios: «INCLUDE<!-- -->PICTURE» lo lee Word de corrido.
+            using var reader = XmlReader.Create(s, Plainly());
             bool code = false;
+            int at = 0;
             while (reader.Read())
             {
                 if (reader.NodeType == XmlNodeType.Element)
                 {
-                    code = reader.LocalName == "instrText" && !reader.IsEmptyElement;
+                    if (!code && reader.LocalName == "instrText" && !reader.IsEmptyElement) (code, at) = (true, reader.Depth);
                     if (reader.LocalName == "fldChar") codes.Append('\n');
                     if (reader.LocalName == "fldSimple" && reader.MoveToFirstAttribute())
                         do { if (reader.LocalName == "instr") codes.Append('\n').Append(reader.Value).Append('\n'); } while (reader.MoveToNextAttribute());
                 }
-                else if (reader.NodeType == XmlNodeType.EndElement) code = false;
+                else if (reader.NodeType == XmlNodeType.EndElement) code &= reader.Depth > at;
                 else if (code) codes.Append(reader.Value);
             }
             return Outside.IsMatch(codes.ToString());
@@ -139,7 +225,7 @@ public static class Programs
         XDocument Load(ZipArchiveEntry entry)
         {
             using Stream s = entry.Open();
-            using var reader = XmlReader.Create(s, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 40_000_000 });
+            using var reader = XmlReader.Create(s, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 40_000_000, IgnoreComments = true });
             try { return XDocument.Load(reader); }
             catch (XmlException) { throw new NotSupportedException(T("está dañado, o es demasiado grande.")); }
         }
@@ -153,6 +239,36 @@ public static class Programs
         }
     }
 
+    private static readonly Regex WebFormula = new(@"\b(?:WEBSERVICE|IMAGE|RTD|SQL\.REQUEST|CALL|REGISTER(?:\.ID)?)\s*\(|\|\s*'?[^!|]{1,200}'?!", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
+
+    /// <summary>Un Excel de los de antes con una hoja de macros antiguas, que no las para el ajuste de las macros, o cifrado: con la contraseña de fábrica de Excel se abre sin preguntar y no se podría mirar.</summary>
+    public static bool OldMacros(string path)
+    {
+        byte[] data = File.ReadAllBytes(path);
+        // Los de antes de 1997, y los de texto que empiezan por «ID;», también pueden llevar macros. Una tabla o una web con el nombre de un Excel, no.
+        if (data.Length >= 4 && data[0] == 9 && data[1] is (0 or 2 or 4) && data[3] == 0 || data.AsSpan().StartsWith("ID;"u8)) return true;
+        if (!data.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0])) return false;
+        try
+        {
+            var file = new Compound(data);
+            Compound.Entry[] books = [.. file.Inside(file.Root).Where(e => !e.Folder && (e.Name.Equals("Workbook", StringComparison.OrdinalIgnoreCase) || e.Name.Equals("Book", StringComparison.OrdinalIgnoreCase)))];
+            if (books.Length == 0) return true;
+            foreach (Compound.Entry one in books)
+            {
+                byte[] book = file.Read(one);
+                for (int at = 0; at + 4 <= book.Length;)
+                {
+                    int kind = BitConverter.ToUInt16(book, at), length = BitConverter.ToUInt16(book, at + 2);
+                    if (kind == 0x0A || at + 4 + length > book.Length) break;
+                    if (kind == 0x2F || kind == 0x85 && length > 5 && book[at + 9] == 1) return true;
+                    at += 4 + length;
+                }
+            }
+            return false;
+        }
+        catch (InvalidDataException) { return true; }
+    }
+
     private static readonly Regex Outside = new(@"\b(?:INCLUDEPICTURE|INCLUDETEXT|INCLUDE|IMPORT|LINK|DDE|DDEAUTO|DATABASE|RD)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Lo que pone una página del disco, con sus letras escritas a la llana: «file:» también se puede poner en clave.</summary>
@@ -161,15 +277,34 @@ public static class Programs
         using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var all = new char[4_000_000];
         string text = new(all, 0, reader.ReadBlock(all, 0, all.Length));
-        text = WebUtility.HtmlDecode(WebUtility.HtmlDecode(text)).Replace("\0", "");
-        text = Regex.Replace(text, @"\\([0-9A-Fa-f]{1,6})\s?", m => System.Convert.ToInt32(m.Groups[1].Value, 16) is > 0 and < 0xD800 and var c ? ((char)c).ToString() : "");
-        return Regex.Replace(text, "[\t\r\n]", "");
+        // Una página guardada en un solo fichero (.mht) va con otra escritura: «=3D» es un igual, y la línea sigue en la de abajo.
+        if (Path.GetExtension(path).ToLowerInvariant() is ".mht" or ".mhtml")
+            text += "\n" + Regex.Replace(Regex.Replace(text, @"=[ \t]*\r?\n", ""), "=([0-9A-Fa-f]{2})", m => ((char)System.Convert.ToInt32(m.Groups[1].Value, 16)).ToString());
+        text = WebUtility.HtmlDecode(WebUtility.HtmlDecode(text));
+        // Tal cual y con los escapes de un estilo: «\\203.0.113.5» es un equipo de la red, y leído como un escape no lo parece.
+        text += "\n" + Regex.Replace(text, @"\\([0-9A-Fa-f]{1,6})\s?", m => System.Convert.ToInt32(m.Groups[1].Value, 16) is > 0 and < 0xD800 and var c ? ((char)c).ToString() : "");
+        // El navegador se salta los caracteres de control.
+        return Regex.Replace(text, @"[\x00-\x1F\x7F]", "");
     }
+
+    [GeneratedRegex(@"^Content-Type:\s*(?:text/|image/svg|application/(?:xhtml|xml))(?:(?!\r?\n\r?\n)[\s\S]){0,2000}?^Content-Transfer-Encoding:\s*base64|^Content-Transfer-Encoding:\s*base64(?:(?!\r?\n\r?\n)[\s\S]){0,2000}?^Content-Type:\s*(?:text/|image/svg|application/(?:xhtml|xml))", RegexOptions.IgnoreCase | RegexOptions.Multiline, 5000)]
+    private static partial Regex Encoded();
 
     /// <summary>Una página del disco que pide algo a otro equipo de la red: con solo pintarla, Windows se identificaría allí con la cuenta del usuario.</summary>
     private static bool CallsOthers(string path)
     {
-        try { string text = Plain(path); return Regex.IsMatch(text, @"file:(?![/\\]{3}[A-Za-z][:|])", RegexOptions.IgnoreCase) || Regex.IsMatch(text, @"[""'=(,]\s*[/\\]{2}[\w\[]"); }
+        try
+        {
+            // Lo que no se lee entero no se puede dar por bueno; y con entidades propias se escribe cualquier cosa de otra manera.
+            if (new FileInfo(path).Length > 4_000_000) return true;
+            string text = Plain(path);
+            if (text.Contains("<!ENTITY", StringComparison.OrdinalIgnoreCase)) return true;
+            // Un trozo de página en base64 no se puede leer aquí: se pregunta.
+            if (Path.GetExtension(path).ToLowerInvariant() is ".mht" or ".mhtml" && Encoded().IsMatch(File.ReadAllText(path))) return true;
+            // Un marco con otro fichero del equipo: saldría dentro del PDF.
+            if (Regex.IsMatch(text, @"<(?:\w+:)?(?:iframe|frame|object|embed)\b[^>]*?\b(?:src|data|href)\s*=\s*[""']?\s*(?:file:|[A-Za-z]:[/\\]|[/\\]|[^""'>]*(?:\.|%2e)(?:\.|%2e))", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(5))) return true;
+            return Regex.IsMatch(text, @"file:(?![/\\]{3}[A-Za-z][:|])", RegexOptions.IgnoreCase) || Regex.IsMatch(text, @"[""'=(,]\s*[/\\]{2}[\w\[]");
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or RegexMatchTimeoutException) { return true; }
     }
 
@@ -179,6 +314,9 @@ public static class Programs
         try { return Regex.IsMatch(Plain(path), @"<(?:img|link|source|iframe|image)\b[^>]*https?://|url\(\s*[""']?https?://", RegexOptions.IgnoreCase); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or RegexMatchTimeoutException) { return false; }
     }
+
+    /// <summary>Un documento de los de antes, que no se sabe limpiar (<see cref="Quiet"/>).</summary>
+    public static bool Unreadable(string path) => Path.GetExtension(path).ToLowerInvariant() is var ext && !Modern.Contains(ext) && (Word.Contains(ext) || Excel.Contains(ext) || Slides.Contains(ext));
 
     public static string TrustMessage => T("puede llamar a otros equipos al abrirse. Si te fías de él, ábrelo con «Archivo › Abrir», que te lo pregunta. Si es de Office, también puedes guardarlo antes como .docx, .xlsx o .pptx.");
 

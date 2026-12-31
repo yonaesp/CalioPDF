@@ -26,21 +26,27 @@ public sealed partial class MainWindow
     private async Task ImportAsync(string what, string title, Func<CancellationToken, Task<(byte[] Pdf, string? Note)>> make)
     {
         await _importing.WaitAsync();
-        SetStatus(T($"Convirtiendo «{what}» en PDF…"));
+        SetStatus(T($"Convirtiendo «{what}» en PDF… Esc para parar."));
+        using var stop = new CancellationTokenSource();
+        _job = stop;
         try
         {
-            (byte[] pdf, string? note) = await make(CancellationToken.None);
+            (byte[] pdf, string? note) = await make(stop.Token);
             if (await ShowNewAsync(DocumentSession.Unsaved(pdf, title + ".pdf")) && _tool is Tool.EditText or Tool.Organize) SetTool(Tool.Select);
             SetStatus(note is null ? T($"«{what}» convertido en PDF. Guárdalo con Ctrl+S.") : T($"{note} Guárdalo con Ctrl+S."), note is null ? Paleta.Good : Paleta.Warn);
         }
-        catch (OperationCanceledException) { }
-        catch (Exception e) when (e is not OutOfMemoryException)
+        catch (OperationCanceledException) { SetStatus(T("Parado.")); }
+        catch (Exception e)
         {
-            if (e is not (NotSupportedException or IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException or System.Text.RegularExpressions.RegexMatchTimeoutException)) CrashLog.Write(e);
+            if (e is OutOfMemoryException) GC.Collect();
+            if (e is not (OutOfMemoryException or NotSupportedException or IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException or System.Text.RegularExpressions.RegexMatchTimeoutException)) CrashLog.Write(e);
             SetStatus(T($"No se ha podido convertir «{what}»: {(e is NotSupportedException or IOException or UnauthorizedAccessException or System.Text.RegularExpressions.RegexMatchTimeoutException ? Reason.Of(e) : T("está dañado o no es de ese tipo."))}"), Paleta.Bad);
         }
-        finally { _importing.Release(); }
+        finally { _job = null; _importing.Release(); }
     }
+
+    /// <summary>Lo que se está convirtiendo o pasando por un lote, para poder pararlo con Esc.</summary>
+    private CancellationTokenSource? _job;
 
     /// <summary>Lo último copiado: unos ficheros, una imagen (una captura) o un texto.</summary>
     private async Task NewFromClipboardAsync()

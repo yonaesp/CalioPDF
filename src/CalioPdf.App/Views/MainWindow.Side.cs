@@ -157,7 +157,10 @@ public sealed partial class MainWindow
         // Los títulos largos, en varias líneas: a lo ancho no se leen.
         ScrollViewer.SetHorizontalScrollBarVisibility(tree, ScrollBarVisibility.Disabled);
         var parents = new List<ItemsControl> { tree };
-        for (int i = 0; i < _nav.Bookmarks.Count; i++)
+        // Cada marcador es un control: con cien mil, o mil niveles uno dentro de otro, la ventana se quedaba parada o se cerraba.
+        const int MostMarks = 8000, MostLevels = 24;
+        if (_nav.Bookmarks.Count > MostMarks) _sideContent.Children.Add(Docked(new Border { Padding = new Thickness(12, 4), Child = Muted(T($"Se enseñan los {MostMarks} primeros marcadores, de {_nav.Bookmarks.Count}.")) }, Dock.Top));
+        for (int i = 0; i < Math.Min(MostMarks, _nav.Bookmarks.Count); i++)
         {
             PdfBookmarkOutlineItem mark = _nav.Bookmarks[i];
             int at = i;
@@ -170,7 +173,8 @@ public sealed partial class MainWindow
             };
             text.PointerPressed += (_, e) => { if (e.GetCurrentPoint(text).Properties.IsLeftButtonPressed) GoToBookmark(at); };
             node.ContextRequested += (_, e) => { e.Handled = true; tree.SelectedItem = node; BookmarkMenu(at).Open(node); };
-            parents.RemoveRange(Math.Min(parents.Count, mark.Level + 1), Math.Max(0, parents.Count - mark.Level - 1));
+            int level = Math.Min(mark.Level, MostLevels);
+            parents.RemoveRange(Math.Min(parents.Count, level + 1), Math.Max(0, parents.Count - level - 1));
             parents[^1].Items.Add(node);
             parents.Add(node);
         }
@@ -343,7 +347,7 @@ public sealed partial class MainWindow
             {
                 // Un PDF adjunto se abre aquí mismo. Lo demás se guarda: un adjunto puede ser un programa.
                 if (Path.GetExtension(own.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-                    try { _ = ShowNewAsync(DocumentSession.Unsaved(own.Data.ToArray(), named)); }
+                    try { _ = ShowNewAsync(DocumentSession.Unsaved(own.Data.ToArray(), named, asIs: true)); }
                     catch (Exception e) when (e is InvalidDataException or NotSupportedException or IOException) { SetStatus(T("No se puede abrir ese adjunto."), Paleta.Bad); }
                 else _ = SaveForeignAsync(own.FileName, own.Data.ToArray());
             };
@@ -476,17 +480,34 @@ public sealed partial class MainWindow
             SetStatus(T($"Este enlace no se abre: {link.Uri}"), Paleta.Bad);
             return;
         }
+        if (uri.Scheme == "mailto") uri = PlainMail(uri);
         string site = uri.Scheme == "mailto" ? uri.OriginalString : uri.Host;
         if (!_trustedSites.Contains(site))
         {
             // El sitio de verdad, aparte: con «https://banco.es», una arroba y «otro.com», se va a otro.com.
-            string where = uri.Scheme == "mailto" ? "" : T($"Sitio: {uri.IdnHost}\n\n"), whole = uri.AbsoluteUri is { Length: > 400 } far ? far[..400] + "…" : uri.AbsoluteUri;
+            string where = uri.Scheme == "mailto" ? T($"Correo para: {Addressed(uri)}\n\n") : T($"Sitio: {uri.IdnHost}\n\n"), whole = uri.AbsoluteUri is { Length: > 400 } far ? far[..400] + "…" : uri.AbsoluteUri;
             string odd = uri.Scheme != "mailto" && uri.UserInfo.Length > 0 ? T("\n\nCuidado: la dirección está escrita para que parezca de otro sitio.") : "";
             if (await Dialogs.AskAsync(this, T("Abrir un enlace"), T($"Se va a abrir fuera del programa:\n\n{where}{whole}{odd}"), T("Abrir"), T("Cancelar")) != T("Abrir")) return;
             _trustedSites.Add(site);
         }
         if (_testing) { SetStatus(T($"Se abriría {uri}")); return; }
         if (!await Launcher.LaunchUriAsync(uri)) SetStatus(T($"{Brand.System} no ha podido abrir el enlace."), Paleta.Bad);
+    }
+
+    /// <summary>A quién va un correo, con las copias, para enseñarlo entero antes de abrirlo.</summary>
+    private static string Addressed(Uri mail)
+    {
+        string[] parts = mail.AbsoluteUri[7..].Split('?', 2);
+        return Uri.UnescapeDataString(string.Join(", ", new[] { parts[0] }.Concat(parts.Skip(1).SelectMany(p => p.Split('&')).Where(p => p.StartsWith("cc=", StringComparison.OrdinalIgnoreCase)).Select(p => p[3..])).Where(p => p.Length > 0)));
+    }
+
+    /// <summary>De un correo, solo para quién es, las copias a la vista, el asunto y el texto. Un enlace podía llevar además una copia oculta o un fichero del equipo como adjunto, y en el aviso no se veía.</summary>
+    internal static Uri PlainMail(Uri mail)
+    {
+        string[] parts = mail.AbsoluteUri[7..].Split('?', 2);
+        var kept = (parts.Length < 2 ? [] : parts[1].Split('&')).Where(p => p.Split('=', 2) is [var name, { Length: > 0 and < 4000 }] && (name.ToLowerInvariant() is "subject" or "body" || name.Equals("cc", StringComparison.OrdinalIgnoreCase) && p.Length <= 300)).DistinctBy(p => p.Split('=')[0].ToLowerInvariant()).ToList();
+        string to = parts[0].Length <= 300 ? parts[0] : "";
+        return new Uri("mailto:" + to + (kept.Count > 0 ? "?" + string.Join('&', kept) : ""));
     }
 
     private async Task AddLinkAsync()

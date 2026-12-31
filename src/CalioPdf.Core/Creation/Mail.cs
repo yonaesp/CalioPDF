@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using CalioPdf.Core.Editing;
 using CalioPdf.Core.Fonts;
@@ -141,12 +142,15 @@ internal sealed class Mail
     {
         var body = new MailBody(Html, Images);
         List<(string Name, byte[] Data)> files = [];
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var last = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, data, id) in Files)
         {
             // La que ya se ve en el texto no es un adjunto.
-            if (id is not null && body.Used.Contains(id)) continue;
+            // Esa misma: otro fichero puede llevar su identificador para que no se vea que está.
+            if (id is not null && body.Used.Contains(id) && Images.TryGetValue(id, out byte[]? shown) && ReferenceEquals(shown, data)) continue;
             string one = name;
-            for (int n = 2; files.Any(f => f.Name.Equals(one, StringComparison.OrdinalIgnoreCase)); n++) one = $"{Path.GetFileNameWithoutExtension(name)} ({n}){Path.GetExtension(name)}";
+            for (int n = last.GetValueOrDefault(name, 1) + 1; !taken.Add(one); last[name] = n++) one = $"{Path.GetFileNameWithoutExtension(name)} ({n}){Path.GetExtension(name)}";
             files.Add((one, data));
         }
         string subject = Subject.Trim().Length > 0 ? Subject.Trim() : T("(Sin asunto)");
@@ -182,6 +186,7 @@ internal sealed class Mail
         string note = string.Join(" ", new[]
         {
             body.Remote ? T("No se han cargado las imágenes de internet: avisarían a quien mandó el correo.") : "",
+            body.Heavy ? T("Hay imágenes repetidas tantas veces que se han dejado de poner.") : "",
             plain && body.Styled || Rough ? T("El correo se ha pasado con su formato básico.") : "",
         }.Where(n => n.Length > 0));
         return (pdf, note.Length > 0 ? note : null);
@@ -200,6 +205,9 @@ internal sealed class MailBody
     /// <summary>Lleva imágenes de internet, que no se cargan.</summary>
     public bool Remote { get; private set; }
     public bool Styled { get; private set; }
+    /// <summary>Repite tanto sus imágenes que no caben todas las veces.</summary>
+    public bool Heavy { get; private set; }
+    private long _drawn;
 
     private static readonly HashSet<string>
         Dropped = ["script", "template", "iframe", "noembed", "noframes", "svg", "math", "title"],
@@ -327,11 +335,15 @@ internal sealed class MailBody
     {
         var made = new StringBuilder();
         string text = css.Replace("\\", "").Replace("<", "");
+        // Se recuerda dónde está lo siguiente: con miles de «@import», buscarlo cada vez desde el principio no acababa.
+        int nextBrace = -1, nextSemi = -1;
         for (int i = 0; i < text.Length;)
         {
             if (text[i] == '@' && Has(text, i, "@import") || text[i] == '@' && Has(text, i, "@page") || text[i] == '@' && Has(text, i, "@font-face"))
             {
-                int brace = text.IndexOf('{', i), semi = text.IndexOf(';', i);
+                int brace = nextBrace = nextBrace >= i ? nextBrace : text.IndexOf('{', i) is >= 0 and var b ? b : int.MaxValue, semi = nextSemi = nextSemi >= i ? nextSemi : text.IndexOf(';', i) is >= 0 and var s ? s : int.MaxValue;
+                if (brace == int.MaxValue) brace = -1;
+                if (semi == int.MaxValue) semi = -1;
                 int end = semi >= 0 && (brace < 0 || semi < brace) ? semi : brace >= 0 ? text.IndexOf('}', brace) : -1;
                 i = end < 0 ? text.Length : end + 1;
             }
@@ -346,6 +358,42 @@ internal sealed class MailBody
         }
         return made.ToString();
         static bool Has(string all, int at, string what) => string.Compare(all, at, what, 0, what.Length, StringComparison.OrdinalIgnoreCase) == 0;
+    }
+
+    /// <summary>La hoja de estilo del correo, que solo vale para el correo: con ella se podía quitar de la vista nuestra cabecera y poner otra con otro remitente.</summary>
+    private static string Enclosed(string css)
+    {
+        var made = new StringBuilder("@scope (#correo){");
+        int depth = 0, from = made.Length;
+        for (int i = 0; i < css.Length; i++)
+        {
+            char c = css[i];
+            if (c == '/' && i + 1 < css.Length && css[i + 1] == '*')
+            {
+                int end = css.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                made.Append(' ');
+                if (end < 0) break;
+                i = end + 1;
+            }
+            else if (c is '"' or '\'')
+            {
+                // Un texto entre comillas acaba en la misma línea. Sus llaves no cuentan, y se quitan para que no las cuente nadie.
+                int end = css.AsSpan(i + 1).IndexOfAny(c, '\n', '\r') is >= 0 and var e ? i + 1 + e : css.Length;
+                if (end < css.Length && css[end] == c) made.Append(c).Append(css[(i + 1)..end].Replace("{", "").Replace("}", "").Replace("\f", "")).Append(c);
+                i = end;
+            }
+            else if (c == '{')
+            {
+                // «body» y «html» son ahora el recuadro del correo.
+                string rule = made.ToString(from, made.Length - from);
+                if (!rule.TrimStart().StartsWith("@keyframes", StringComparison.OrdinalIgnoreCase)) { made.Length = from; made.Append(Regex.Replace(rule, @"(?<![\w.#-])(?:html\s*>?\s*)?(?:body|html)(?![\w-])", ":scope", RegexOptions.IgnoreCase)); }
+                made.Append(c);
+                (depth, from) = (depth + 1, made.Length);
+            }
+            else if (c == '}') { if (depth > 0) { made.Append(c); depth--; from = made.Length; } }
+            else { made.Append(c); if (c == ';') from = made.Length; }
+        }
+        return made.Append('}', depth + 1).ToString();
     }
 
     // ───────────────────────── Para el navegador ─────────────────────────
@@ -363,7 +411,7 @@ internal sealed class MailBody
         foreach (var (label, text) in head)
             html.Append("<div style=\"").Append(Reset).Append("display:block!important;font-size:12.5px!important;line-height:1.5!important;overflow-wrap:anywhere!important\"><b style=\"").Append(Reset)
                 .Append("font-size:12.5px!important;font-weight:600!important\">").Append(E(label)).Append(":</b> ").Append(E(text)).Append("</div>");
-        html.Append("</div><div style=\"display:block!important;position:relative!important;z-index:0!important;isolation:isolate!important;-webkit-print-color-adjust:exact;overflow-wrap:break-word\">");
+        html.Append("</div><div id=\"correo\" style=\"display:block!important;position:relative!important;inset:auto!important;margin:0!important;transform:none!important;translate:none!important;float:none!important;z-index:0!important;isolation:isolate!important;-webkit-print-color-adjust:exact;overflow-wrap:break-word\">");
         Write(html, _root);
         // Al final, para que mande sobre lo que diga el correo.
         return html.Append("</div><style>@page{size:").Append(Mm(sheet.Width)).Append(' ').Append(Mm(sheet.Height)).Append(";margin:").Append(Mm(sheet.Left)).Append("}img{max-width:100%}</style></body></html>").ToString();
@@ -374,11 +422,13 @@ internal sealed class MailBody
         Limits.Deep();
         foreach (XNode node in e.Nodes())
         {
-            if (node is XText text) { to.Append(e.Name.LocalName == "style" ? text.Value : WebUtility.HtmlEncode(text.Value)); continue; }
+            if (node is XText text) { to.Append(e.Name.LocalName == "style" ? Enclosed(text.Value) : WebUtility.HtmlEncode(text.Value)); continue; }
             if (node is not XElement child) continue;
             to.Append('<').Append(child.Name.LocalName);
             foreach (XAttribute a in child.Attributes())
-                to.Append(' ').Append(a.Name.LocalName).Append("=\"").Append(a.Name.LocalName == "src" ? $"data:{Mail.Kind(_images[a.Value])};base64,{Convert.ToBase64String(_images[a.Value])}" : WebUtility.HtmlEncode(a.Value)).Append('"');
+                // Cada vez que se repite una imagen se escribe entera.
+                if (a.Name.LocalName == "src" && (_drawn += _images[a.Value].Length) > 150_000_000) Heavy = true;
+                else to.Append(' ').Append(a.Name.LocalName).Append("=\"").Append(a.Name.LocalName == "src" ? $"data:{Mail.Kind(_images[a.Value])};base64,{Convert.ToBase64String(_images[a.Value])}" : WebUtility.HtmlEncode(a.Value)).Append('"');
             to.Append('>');
             if (Void.Contains(child.Name.LocalName)) continue;
             Write(to, child);

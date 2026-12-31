@@ -242,7 +242,7 @@ public sealed partial class MainWindow
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T("Carpeta para las páginas") });
             if (folders.Count == 0 || (folder = folders[0].TryGetLocalPath()) is null) return;
         }
-        byte[] source = session.Bytes;
+        byte[] source = session.BytesToShare();
         string stem = Path.GetFileNameWithoutExtension(session.DisplayName), digits = "D" + $"{session.PageCount}".Length;
         try
         {
@@ -256,7 +256,7 @@ public sealed partial class MainWindow
     private async Task<bool> ExtractToAsync(IReadOnlyList<int> pages, string path, bool remove = false)
     {
         if (_session is not { } session) return false;
-        byte[] source = session.Bytes;
+        byte[] source = session.BytesToShare();
         try
         {
             byte[] extracted = await Task.Run(() => session.Locked(PageOperations.Extract(source, pages)));
@@ -289,19 +289,17 @@ public sealed partial class MainWindow
     private async Task<bool> SplitToAsync(int every, string folder)
     {
         if (_session is not { } session) return false;
-        byte[] source = session.Bytes;
+        byte[] source = session.BytesToShare();
         string stem = Path.GetFileNameWithoutExtension(session.DisplayName);
         try
         {
-            var parts = await Task.Run(() => PageOperations.SplitEvery(source, every));
+            int made = 0;
             // Sin pisar lo que haya: en la carpeta puede haber partes de otra vez, y solo se ha elegido la carpeta.
-            for (int i = 0; i < parts.Count; i++)
+            await Task.Run(() =>
             {
-                byte[] part = parts[i].Bytes;
-                string to = Free(Path.Combine(folder, $"{stem}_parte{i + 1}.pdf"));
-                await Task.Run(() => File.WriteAllBytes(to, session.Locked(part)));
-            }
-            SetStatus(T($"Dividido en {parts.Count} partes de hasta {every} páginas, en {folder}."), Paleta.Good);
+                foreach (var part in PageOperations.SplitEvery(source, every)) File.WriteAllBytes(Free(Path.Combine(folder, $"{stem}_parte{++made}.pdf")), session.Locked(part.Bytes));
+            });
+            SetStatus(T($"Dividido en {made} partes de hasta {every} páginas, en {folder}."), Paleta.Good);
             return true;
         }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is IOException or UnauthorizedAccessException)
@@ -321,6 +319,7 @@ public sealed partial class MainWindow
         });
         var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().OrderBy(p => Path.GetFileName(p), StringComparer.CurrentCultureIgnoreCase).ToList();
         if (paths.Count == 0 || ToolCatalog.Find("combinar") is not { } tool) return;
+        if (paths.Select(ToolForm.OddName).FirstOrDefault(o => o is not null) is { } odd) { SetStatus(odd, Paleta.Bad); return; }
         // En el formulario se cambian de orden, se añaden más y se pide el índice o la portada.
         var values = Remembered(tool) is { } last ? new Dictionary<string, string>(last) : tool.Defaults();
         values["ficheros"] = string.Join('\n', paths);

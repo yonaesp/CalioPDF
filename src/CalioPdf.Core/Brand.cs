@@ -30,9 +30,19 @@ public static class Brand
     // En Linux, /tmp es de todos los usuarios del equipo: otro podría leer los documentos o adelantarse a crear la carpeta.
     private static string Cache => Environment.GetEnvironmentVariable("XDG_CACHE_HOME") is { Length: > 0 } own && Path.IsPathRooted(own) ? own : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache");
     /// <summary>Una carpeta vacía dentro de la de paso.</summary>
+    public static DirectoryInfo PrivateFolder(string folder) => OperatingSystem.IsWindows() ? Directory.CreateDirectory(folder) : Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+    /// <summary>La carpeta de los ajustes, solo para su dueño: ahí van los nombres de los documentos y lo que se rellena en los formularios.</summary>
+    public static void CloseDataFolder()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        try { File.SetUnixFileMode(PrivateFolder(DataFolder).FullName, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     public static string NewTempFolder()
     {
         string folder = Path.Combine(TempFolder, Guid.NewGuid().ToString("N")[..8]);
-        return (OperatingSystem.IsWindows() ? Directory.CreateDirectory(folder) : Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute)).FullName;
+        return PrivateFolder(folder).FullName;
     }
 }

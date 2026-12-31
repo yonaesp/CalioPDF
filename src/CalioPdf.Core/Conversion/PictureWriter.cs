@@ -85,6 +85,7 @@ public static class PictureWriter
         };
         s.Append($"<g transform=\"{turn}\">\n");
         var clips = new Dictionary<string, int>();
+        long room = 300_000_000;
         foreach (VectorShape shape in render.GetShapes(page))
         {
             foreach (string c in shape.Clips)
@@ -95,6 +96,7 @@ public static class PictureWriter
             if (shape.Image is { } image)
             {
                 (byte[] bytes, bool jpeg) = Light(image);
+                if ((room -= bytes.Length) < 0) throw new NotSupportedException(T("las imágenes de la página no caben en un SVG."));
                 string data = $"data:image/{(jpeg ? "jpeg" : "png")};base64,{System.Convert.ToBase64String(bytes)}";
                 // Una imagen de PDF ocupa el cuadrado de 1 por 1, con la primera fila arriba.
                 s.Append($"<image transform=\"matrix({shape.Matrix}) matrix(1 0 0 -1 0 1)\" width=\"1\" height=\"1\" preserveAspectRatio=\"none\" xlink:href=\"{data}\"/>");

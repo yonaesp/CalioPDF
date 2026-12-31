@@ -18,19 +18,23 @@ namespace CalioPdf.Core.Overlay;
 public sealed partial class OverlayService(FontResolver fonts)
 {
     private const string SpecKey = "EditorPDF";
+    private const int MostItems = 100_000;
     private static readonly HashSet<string> Editable = ["Text", "FreeText", "Highlight", "Underline", "StrikeOut", "Squiggly", "Stamp", "Ink", "Square", "Circle", "Line", "Polygon", "PolyLine", "Caret", "FileAttachment"];
 
     public static IReadOnlyList<OverlayItem> Read(PdfDocument document)
     {
         var items = new List<OverlayItem>();
         IReadOnlyList<PageNode> pages = Pages(document);
-        for (int p = 0; p < pages.Count; p++)
+        // La misma anotación puede estar nombrada miles de veces: se lee la primera. Y entre todas, con un tope: un fichero de unos KB llenaba la memoria al abrirlo.
+        var seen = new HashSet<(int Page, int Number)>();
+        long room = 200_000_000;
+        for (int p = 0; p < pages.Count && items.Count < MostItems && room > 0; p++)
         {
             if (Get(document, pages[p].Dictionary, "Annots") is not PdfArray annots) continue;
             ILookup<int, CommentReply> replies = Replies(document, annots);
-            for (int i = 0; i < annots.Count; i++)
+            for (int i = 0; i < annots.Count && items.Count < MostItems && room > 0; i++)
             {
-                if (annots[i] is not PdfIndirectReference reference || Resolve(document, reference) is not PdfDictionary a) continue;
+                if (annots[i] is not PdfIndirectReference reference || !seen.Add((p, reference.ObjectNumber)) || Resolve(document, reference) is not PdfDictionary a) continue;
                 string subtype = (Get(document, a, "Subtype") as PdfName)?.ValueAsLatin1() ?? "";
                 if (!Editable.Contains(subtype) || a.ContainsKey(N("IRT"))) continue;
                 if (((int)Number(Get(document, a, "F")) & 2) != 0) continue; // oculta
@@ -39,6 +43,7 @@ public sealed partial class OverlayService(FontResolver fonts)
                     new(Math.Min(r[0], r[2]), Math.Min(r[1], r[3]), Math.Max(r[0], r[2]), Math.Max(r[1], r[3])),
                     OverlaySpec.FromJson(ReadText(Get(document, a, SpecKey))), Cut(ReadText(Get(document, a, "Contents")), 100_000),
                     Cut(ReadText(Get(document, a, "T")), 200), ReadDate(ReadText(Get(document, a, "M")))) { Replies = [.. replies[reference.ObjectNumber]] };
+                room -= 200 + item.Contents.Length + item.Replies.Sum(r => 100L + r.Text.Length);
                 // Un texto que no cabe entero no se ofrece para cambiarlo: al guardarlo se perdería lo que falta.
                 if (item.Contents.Length == 100_000) item = item with { Spec = null, Foreign = true };
                 else if (item.Spec is null) item = item with { Spec = Understand(document, a, subtype, item.Bounds, item.Contents), Foreign = true };
@@ -258,6 +263,21 @@ public sealed partial class OverlayService(FontResolver fonts)
             foreach (PdfObject kid in kids)
                 if (Resolve(document, kid) is PdfDictionary child && InNumberTree(document, child, key, seen) is { } found) return found;
         return null;
+    }
+
+    /// <summary>Las que traen su dibujo, que son las que se pueden fijar a la página.</summary>
+    public static IReadOnlyList<OverlayItem> WithDrawing(byte[] source, IReadOnlyList<OverlayItem> items)
+    {
+        PdfDocument document = TextEditService.OpenDocument(source);
+        var good = new List<OverlayItem>();
+        foreach (OverlayItem item in items)
+            try
+            {
+                if (Resolve(document, document.Resolve(Here(document, item).ObjectNumber)) is PdfDictionary annotation && Get(document, annotation, "AP") is PdfDictionary ap
+                    && ap.TryGetValue(N("N"), out PdfObject? normal) && normal is PdfIndirectReference reference && Resolve(document, reference) is PdfStream) good.Add(item);
+            }
+            catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { }
+        return good;
     }
 
     /// <summary>Pasa el dibujo de los objetos a la propia página y quita las anotaciones: ya no se pueden mover.</summary>

@@ -91,12 +91,15 @@ public static class PictureReader
         using var stream = new MemoryStream(data);
         using BitMiracle.LibTiff.Classic.Tiff tiff = BitMiracle.LibTiff.Classic.Tiff.ClientOpen("imagen", "r", stream, new TiffStream()) ?? throw new NotSupportedException(T("no es un TIFF que se pueda leer."));
         var pages = new List<PageImage>();
+        long drawn = 0;
         do
         {
             // Las miniaturas que llevan algunos TIFF no son páginas.
             if (tiff.GetField(TiffTag.SUBFILETYPE) is [var kind, ..] && (kind.ToInt() & 1) != 0) continue;
             int w = tiff.GetField(TiffTag.IMAGEWIDTH)?[0].ToInt() ?? 0, h = tiff.GetField(TiffTag.IMAGELENGTH)?[0].ToInt() ?? 0;
             if (w <= 0 || h <= 0 || (long)w * h > Limits.Pixels * 2 || pages.Count >= 3000) throw new NotSupportedException(T("el TIFF está dañado o es demasiado grande."));
+            // Una por una caben, pero miles de páginas enormes que comprimidas no ocupan nada, no.
+            if ((drawn += (long)w * h) > 30_000_000_000) throw new NotSupportedException(T("el TIFF está dañado o es demasiado grande."));
             int[] raster = new int[w * h];
             if (!tiff.ReadRGBAImageOriented(w, h, raster, Orientation.TOPLEFT)) throw new NotSupportedException(T("el TIFF usa una compresión que no se sabe leer."));
             byte[] rgba = new byte[w * h * 4];

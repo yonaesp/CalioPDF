@@ -24,7 +24,11 @@ public sealed class EmbeddedFonts
 
     private readonly PdfDocument _document;
     private readonly Dictionary<string, EmbeddedFont> _byName = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, TrueTypeFont?> _programs = new(StringComparer.Ordinal);
+    // Por el programa y no por el nombre: cientos de nombres pueden apuntar al mismo, y cada uno guardaba su copia.
+    private readonly Dictionary<PdfStream, TrueTypeFont?> _programs = new(ReferenceEqualityComparer.Instance);
+    private const int LongestName = 300, MostFonts = 5000;
+    private const long MostBytes = 400_000_000;
+    private long _loaded;
 
     public IReadOnlyCollection<EmbeddedFont> All => _byName.Values;
 
@@ -72,6 +76,7 @@ public sealed class EmbeddedFonts
                 }
             }
             string name = fontName.ValueAsLatin1();
+            if (name.Length > LongestName || _byName.Count >= MostFonts) return;
             if (!_byName.ContainsKey(name) || program is not null && _byName[name].Program is null)
                 _byName[name] = new EmbeddedFont(name, flags, kind, program);
         }
@@ -85,12 +90,18 @@ public sealed class EmbeddedFonts
     {
         EmbeddedFont? font = Find(pdfFontName);
         if (font?.Program is null || font.ProgramKind is not ("TrueType" or "OpenType")) return null;
-        if (_programs.TryGetValue(font.Name, out TrueTypeFont? cached)) return cached;
+        if (_programs.TryGetValue(font.Program, out TrueTypeFont? cached)) return cached;
         TrueTypeFont? loaded = null;
-        try { loaded = TrueTypeFont.Load(PdfStreamDecoder.Decode(font.Program)); }
+        try
+        {
+            if (_loaded > MostBytes) return null;
+            byte[] data = PdfStreamDecoder.Decode(font.Program);
+            _loaded += data.Length;
+            loaded = TrueTypeFont.Load(data);
+        }
         catch (Exception e) when (e is FormatException or NotSupportedException or ArgumentException
             or InvalidDataException or IndexOutOfRangeException or PdfFilterException or InvalidOperationException) { }
-        _programs[font.Name] = loaded;
+        _programs[font.Program] = loaded;
         return loaded;
     }
 

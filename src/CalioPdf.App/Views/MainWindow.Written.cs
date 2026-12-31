@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
@@ -8,7 +7,6 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using CalioPdf.Core.Forms;
-using CalioPdf.Core.Tools;
 using Label = Avalonia.Controls.TextBlock;
 
 namespace CalioPdf.App.Views;
@@ -19,20 +17,11 @@ public sealed partial class MainWindow
     private const int MostPerField = 8, MostFields = 400;
     private (PageView Page, Border Frame, ListBox List)? _offer;
 
-    /// <summary>«Código postal:» y «codigo_postal» son la misma. Vacío si el nombre no dice nada, como «Texto1».</summary>
-    private static string FieldKey(FormField field)
-    {
-        var key = new StringBuilder();
-        foreach (char c in field.Label.Normalize(NormalizationForm.FormD))
-            if (char.IsLetter(c)) key.Append(char.ToLowerInvariant(c));
-        string made = key.ToString();
-        return made.Length < 3 || made is "texto" or "text" or "textfield" or "campo" or "campodetexto" or "field" or "undefined" or "untitled" or "casilla" or "fill" or "champ" or "feld" or "row" or "fila" ? "" : made;
-    }
-
     private void RememberWritten(FormField field, string text)
     {
         text = text.Trim();
-        if (!_prefs.KeepWritten || field.Password || field.IsDate || text.Length is < 2 or > 200 || text.Contains('\n') || FieldKey(field) is not { Length: > 0 } key || ProtectTools.IsBankData(text)) return;
+        if (!_prefs.KeepWritten || !WrittenRules.Keeps(field, text)) return;
+        string key = WrittenRules.Key(field);
         if (!_prefs.Written.TryGetValue(key, out List<string>? known))
         {
             // El primero que se apuntó es el primero que se va.
@@ -48,7 +37,7 @@ public sealed partial class MainWindow
 
     private void OfferWritten(PageView page, TextBox box, FormField field)
     {
-        if (!_prefs.KeepWritten || field.Password || field.Multiline || FieldKey(field) is not { Length: > 0 } key) return;
+        if (!_prefs.KeepWritten || field.Multiline || WrittenRules.AsksForSecret(field) || WrittenRules.Key(field) is not { Length: > 0 } key) return;
         string before = box.Text ?? "";
         void Refresh()
         {

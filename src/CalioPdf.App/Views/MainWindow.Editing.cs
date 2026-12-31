@@ -203,7 +203,6 @@ public sealed partial class MainWindow
         }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e))
         {
-            _applying = false;
             if (_editorBox is not null) _editorBox.IsReadOnly = false;
             _lastError = Reason.Of(e);
             SetStatus(T($"No se pudo aplicar: {_lastError}"), Paleta.Bad);
@@ -211,7 +210,8 @@ public sealed partial class MainWindow
             _editorBox?.Focus();
             return false;
         }
-        finally { _editGate.Release(); }
+        // Con un fallo que no se espera, también: si no, no se podría volver a cambiar ningún texto.
+        finally { _applying = false; _editGate.Release(); }
     }
 
     // ───────────────────────── Restaurar ─────────────────────────

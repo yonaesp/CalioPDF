@@ -83,7 +83,8 @@ public static class ValidationData
                 {
                     Asn1Tag tag = names.PeekTag();
                     if (tag.TagClass == TagClass.ContextSpecific && tag.TagValue == 6 && Uri.TryCreate(names.ReadCharacterString(UniversalTagNumber.IA5String, tag), UriKind.Absolute, out Uri? place)) { if (place.Scheme is "http" or "https") found.Add(place); }
-                    else if (tag.TagValue != 6) names.ReadEncodedValue();
+                    // Lo que no sea una dirección se salta siempre: si no, no se acabaría nunca.
+                    else if (tag.TagClass != TagClass.ContextSpecific || tag.TagValue != 6) names.ReadEncodedValue();
                 }
             }
         }

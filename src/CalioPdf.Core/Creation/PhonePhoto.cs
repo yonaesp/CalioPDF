@@ -61,6 +61,7 @@ public static unsafe class PhonePhoto
         }
         catch (Win32Exception) { throw new NotSupportedException(T($"{Brand.System} no ha podido abrir la foto.")); }
         // «sips» acaba bien también cuando no sabe leerla: lo que cuenta es que haya salido algo.
+        using (SKCodec? codec = File.Exists(made) ? SKCodec.Create(made) : null) if (codec is not null && (long)codec.Info.Width * codec.Info.Height > Limits.Pixels * 2) throw new NotSupportedException(T("la foto es demasiado grande."));
         return File.Exists(made) && SKBitmap.Decode(made) is { } photo ? photo : throw new NotSupportedException(T("la foto está dañada."));
     }
 

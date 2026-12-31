@@ -61,6 +61,8 @@ internal static partial class OutlookMail
             {
                 // Otro correo dentro: no se puede sacar como .msg sin rehacerlo, así que va ya en PDF. Un objeto de Office pegado no es un correo, y se dice.
                 if (new Item(file, inner, 24, m.CodePage).Empty) { mail.Html += Mail.FromText("\n\n" + T($"[Aquí había un objeto que no se puede sacar del correo: {a.Text(0x3001)}]")); continue; }
+                // Cada uno se pasa a PDF por su cuenta, abriendo el navegador.
+                if (++file.Mails > 60) { if (file.Mails == 61) mail.Html += Mail.FromText("\n\n" + T("[Lleva dentro demasiados correos: solo se han pasado los 60 primeros]")); continue; }
                 Mail other = Read(file, inner, 24, fonts, options, cancel);
                 mail.Files.Add((Mail.NameOf(other.Subject, T("Correo"), "") + ".pdf", other.Print(fonts, options, T("Correo"), cancel).Pdf, null));
                 continue;
@@ -224,6 +226,8 @@ internal sealed class Compound
     private readonly byte[] _minis;
     private readonly Entry[] _entries;
     private long _left;
+    /// <summary>Los correos que se han encontrado dentro de otro.</summary>
+    public int Mails;
 
     public Entry Root => _entries[0];
 

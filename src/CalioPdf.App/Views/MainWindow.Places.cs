@@ -46,7 +46,8 @@ public sealed partial class MainWindow
         if (said.Panel.Length == 0) return;
         await _navLoading;
         if (tab != _tab) return;
-        Side? side = said.Panel switch { "marcadores" when _nav.Bookmarks.Count > 0 => Side.Bookmarks, "miniaturas" => Side.Pages, "adjuntos" when _nav.HasFiles => Side.Files, "capas" when _nav.Layers.Count > 0 => Side.Layers, _ => null };
+        // El de adjuntos no: para enseñarlos hay que descomprimirlos, y bastaría abrir un PDF para llenar la memoria. Si los hay, su botón está a la vista.
+        Side? side = said.Panel switch { "marcadores" when _nav.Bookmarks.Count > 0 => Side.Bookmarks, "miniaturas" => Side.Pages, "capas" when _nav.Layers.Count > 0 => Side.Layers, _ => null };
         // En una ventana estrecha el panel taparía la página.
         if (side is { } wanted && Bounds.Width >= 900) ShowSide(wanted);
     }

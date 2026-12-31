@@ -18,7 +18,7 @@ namespace CalioPdf.Tools;
 
 /// <summary>Ficheros hechos con mala idea, y lo que se promete al tachar y limpiar: cada prueba es un fallo que hubo (auditoría de la 1.1.0, docs/seguridad-1.1.0.md).
 /// Herramientas seguridad [nombre…]. Cada una tiene 20 s: colgarse también es fallar.</summary>
-internal static class SafetyTest
+internal static partial class SafetyTest
 {
     /// <summary>La clave con la que el programa guarda la ficha de lo que añade.</summary>
     private const string SpecKey = "EditorPDF";
@@ -27,7 +27,7 @@ internal static class SafetyTest
     public static int Run(string[] only)
     {
         int bad = 0, good = 0;
-        foreach (var (name, test) in All().Concat(Second()))
+        foreach (var (name, test) in All().Concat(Second()).Concat(Third()).Concat(Fourth()).Concat(Fifth()).Concat(Sixth()))
         {
             if (only.Length > 0 && !only.Contains(name)) continue;
             var clock = Stopwatch.StartNew();
@@ -566,7 +566,7 @@ internal static class SafetyTest
                 string all = string.Concat(zip.Entries.Select(e => { using var r = new StreamReader(e.Open()); return r.ReadToEnd(); }));
                 return No(all, no) ?? Yes(cut && Path.GetFileName(copy) == name, "no avisa, o cambia el nombre");
             }
-            byte[] chunk = Office("", ("word/document.xml", "<a/>"), ("word/_rels/document.xml.rels", $"{Links}<Relationship Id=\"a\" Type=\"{Kind}aFChunk\" Target=\"chunk.html\"/></Relationships>"), ("word/chunk.html", "<img src='file://servidor/x'>"));
+            byte[] chunk = Office("<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>", ("word/document.xml", "<a/>"), ("word/_rels/document.xml.rels", $"{Links}<Relationship Id=\"a\" Type=\"{Kind}aFChunk\" Target=\"chunk.html\"/></Relationships>"), ("word/chunk.html", "<img src='file://servidor/x'>"));
             // Con extensión de los antiguos también se mira: Office se fija en lo de dentro.
             return Look("Informe.docx", chunk, "servidor") ?? Look("Informe.doc", chunk, "servidor")
                 ?? Look("Campos.docx", Office("<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>", ("word/document.xml",

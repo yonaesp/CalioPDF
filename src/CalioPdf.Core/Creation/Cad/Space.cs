@@ -127,7 +127,8 @@ internal static class Curve
     public static List<P3> Points(IReadOnlyList<P3> control, IReadOnlyList<double> weights, IReadOnlyList<double> knots, int degree)
     {
         int n = control.Count;
-        if (n < 2 || degree < 1 || n <= degree || knots.Count < n + degree + 1) return [];
+        // AutoCAD no pasa de grado 11. El trabajo crece con el cubo del grado: quien pone diez mil lo que quiere es que no acabe.
+        if (n < 2 || degree is < 1 or > 25 || n <= degree || knots.Count < n + degree + 1) return [];
         double Weight(int i) => i < weights.Count && weights[i] > 0 && double.IsFinite(weights[i]) ? weights[i] : 1;
         double from = knots[degree], to = knots[n];
         if (!(to > from)) return [];

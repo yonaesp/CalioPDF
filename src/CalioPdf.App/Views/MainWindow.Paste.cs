@@ -69,7 +69,7 @@ public sealed partial class MainWindow
                         {
                             using var png = new MemoryStream();
                             image.Save(png);
-                            picture = SKBitmap.Decode(png.ToArray());
+                            picture = Pictures.Decode(png.ToArray());
                         }
                 }
             }
