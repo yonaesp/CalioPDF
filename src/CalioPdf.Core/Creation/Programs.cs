@@ -190,6 +190,8 @@ public static class Programs
         if (Web.Contains(ext)) return CallsOthers(path);
         if (Modern.Contains(ext) || !Word.Contains(ext) && !Excel.Contains(ext) && !Slides.Contains(ext)) return false;
         if (OperatingSystem.IsMacOS()) return Documents.Quarantine.Has(path);
+        // Linux no apunta de dónde ha llegado un fichero: se pregunta siempre.
+        if (Brand.Linux) return true;
         try
         {
             using var mark = new StreamReader(path + ":Zone.Identifier");
@@ -302,7 +304,9 @@ public static class Programs
     private static string? LibreOffice() => OperatingSystem.IsWindows()
         ? Installed(@"LibreOffice\program\soffice.exe")
         : OperatingSystem.IsMacOS() ? InApplications("LibreOffice.app/Contents/MacOS/soffice")
-        : new[] { "/usr/bin/soffice", "/usr/lib/libreoffice/program/soffice" }.FirstOrDefault(File.Exists);
+        : new[] { "/usr/bin/soffice", "/usr/bin/libreoffice", "/usr/lib/libreoffice/program/soffice", "/usr/lib64/libreoffice/program/soffice" }.FirstOrDefault(File.Exists)
+            // El que se baja de su web va aquí, con la versión en el nombre.
+            ?? (Directory.Exists("/opt") ? Directory.GetDirectories("/opt", "libreoffice*").OrderDescending().Select(d => Path.Combine(d, "program/soffice")).FirstOrDefault(File.Exists) : null);
 
     private static string? Installed(string tail) => new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData }
         .Select(f => Path.Combine(Environment.GetFolderPath(f), tail)).FirstOrDefault(File.Exists);
@@ -327,7 +331,9 @@ public static class Programs
     public static string? Browser() => OperatingSystem.IsWindows()
         ? Installed(@"Microsoft\Edge\Application\msedge.exe") ?? Installed(@"Google\Chrome\Application\chrome.exe")
         : OperatingSystem.IsMacOS() ? InApplications("Google Chrome.app/Contents/MacOS/Google Chrome") ?? InApplications("Microsoft Edge.app/Contents/MacOS/Microsoft Edge")
-        : new[] { "/usr/bin/chromium", "/usr/bin/google-chrome" }.FirstOrDefault(File.Exists);
+        : new[] { "/usr/bin/chromium", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/microsoft-edge", "/usr/bin/brave-browser", "/usr/bin/chromium-browser" }
+            // En Ubuntu, «chromium-browser» lanza el de Snap, que no puede leer fuera de su caja.
+            .FirstOrDefault(p => File.Exists(p) && !(p.EndsWith("-browser", StringComparison.Ordinal) && p.Contains("chromium") && File.Exists("/snap/bin/chromium")));
 
     /// <summary>Una página web, o un HTML del disco, en PDF: la imprime el navegador del equipo, sin abrir ventana.</summary>
     public static byte[] Page(string address, CancellationToken cancel)

@@ -553,6 +553,9 @@ public sealed partial class MainWindow
             case "mac":
                 if (OperatingSystem.IsMacOS()) await RunMacCommandAsync(arg, log); else log("  FALLO «mac» solo vale en un Mac");
                 return true;
+            case "linux":
+                if (Brand.Linux) await RunLinuxCommandAsync(arg, log); else log("  FALLO «linux» pide CALIOPDF_SISTEMA=linux");
+                return true;
             case "guidecheck":
             {
                 // Cada nombre en negrita de la guía tiene que estar en un menú, en una herramienta o en un botón de verdad.

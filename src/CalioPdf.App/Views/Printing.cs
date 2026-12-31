@@ -28,11 +28,11 @@ public sealed record PrintJob(string Printer, int Copies, IReadOnlyList<int> Pag
     }
 }
 
-/// <summary>Impresión en Windows. Cada página va como imagen a los ppp elegidos: sale igual que en pantalla, con cualquier fuente.</summary>
+/// <summary>Impresión en Windows y en Linux. Cada página va como imagen a los ppp elegidos: sale igual que en pantalla, con cualquier fuente.</summary>
 public static class Printing
 {
-    public static IReadOnlyList<string> Printers() => OperatingSystem.IsWindows() ? [.. SDP.PrinterSettings.InstalledPrinters.Cast<string>()] : [];
-    public static string? DefaultPrinter() => OperatingSystem.IsWindows() ? new SDP.PrinterSettings().PrinterName : null;
+    public static IReadOnlyList<string> Printers() => OperatingSystem.IsWindows() ? [.. SDP.PrinterSettings.InstalledPrinters.Cast<string>()] : Brand.Linux ? Linux.LinuxServices.Printers() : [];
+    public static string? DefaultPrinter() => OperatingSystem.IsWindows() ? new SDP.PrinterSettings().PrinterName : Brand.Linux ? Linux.LinuxServices.DefaultPrinter() : null;
 
     /// <summary>Dónde cae la página en la hoja, en las mismas unidades que <paramref name="paper"/>. Centrada.</summary>
     /// <param name="page">Tamaño de la página en puntos.</param>
@@ -59,9 +59,10 @@ public static class Printing
     /// <param name="opened">El documento ya abierto, si no se puede abrir otra vez sin su contraseña.</param>
     public static void Print(byte[] bytes, PdfiumDocument? opened, PrintJob job, string name, Action<int> progress)
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException(T("solo se puede imprimir en Windows."));
+        if (!OperatingSystem.IsWindows() && !Brand.Linux) throw new PlatformNotSupportedException(T("solo se puede imprimir en Windows."));
         using PdfiumDocument? copy = opened is null ? PdfiumDocument.Open(bytes) : null;
-        PrintOnWindows(opened ?? copy!, job, name, progress);
+        if (OperatingSystem.IsWindows()) PrintOnWindows(opened ?? copy!, job, name, progress);
+        else Linux.LinuxServices.Print(opened ?? copy!, job, name, progress);
     }
 
     [SupportedOSPlatform("windows")]

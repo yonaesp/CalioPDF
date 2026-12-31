@@ -47,6 +47,14 @@ public sealed partial class MainWindow
             else if (await YesAsync(T("Enviar por correo"), T("Tu programa de correo no deja que otro le adjunte ficheros. Se abre la carpeta con el PDF ya marcado: arrástralo al mensaje."), T("Abrir la carpeta"), T("Cancelar"))) Mac.MacServices.Show(path);
             return;
         }
+        if (Brand.Linux && !_testing)
+        {
+            SetStatus(T("Abriendo el correo…"));
+            if (await Task.Run(() => Linux.LinuxServices.Mail(path, Path.GetFileNameWithoutExtension(path)))) return;
+            SetStatus("");
+            if (await YesAsync(T("Enviar por correo"), T("Tu programa de correo no deja que otro le adjunte ficheros. Se abre la carpeta con el PDF ya marcado: arrástralo al mensaje."), T("Abrir la carpeta"), T("Cancelar"))) await Task.Run(() => Linux.LinuxServices.Show(path));
+            return;
+        }
         if (!OperatingSystem.IsWindows()) { SetStatus(T($"Preparado {Path.GetFileName(path)} para el correo.")); return; }
         SetStatus(T("Abriendo el correo…"));
         if (await Mail.SendAsync(path, Path.GetFileNameWithoutExtension(path))) { SetStatus(""); return; }
@@ -58,7 +66,7 @@ public sealed partial class MainWindow
     // ───────────────────────── Escáner ─────────────────────────
 
     private IScanner? _scanner;
-    private IScanner? Scanner => _scanner ??= OperatingSystem.IsWindows() ? new WiaScanner() : null;
+    private IScanner? Scanner => _scanner ??= OperatingSystem.IsWindows() ? new WiaScanner() : Brand.Linux ? new Linux.LinuxServices.SaneScanner() : null;
 
     private async Task ScanAsync()
     {

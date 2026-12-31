@@ -54,7 +54,7 @@ public sealed partial class MainWindow
         try
         {
             using Speaker? voice = await Task.Run(Speaker.Create);
-            if (voice is null && !_testing) { SetStatus(OperatingSystem.IsMacOS() ? T("El Mac no tiene ninguna voz en español (Ajustes del Sistema → Accesibilidad → Contenido leído).") : T("Windows no tiene ninguna voz instalada (Configuración → Hora e idioma → Voz)."), Paleta.Bad); return; }
+            if (voice is null && !_testing) { SetStatus(OperatingSystem.IsMacOS() ? T("El Mac no tiene ninguna voz en español (Ajustes del Sistema → Accesibilidad → Contenido leído).") : Brand.Linux ? T("Este equipo no tiene ninguna voz instalada. Instala «speech-dispatcher» y «espeak-ng».") : T("Windows no tiene ninguna voz instalada (Configuración → Hora e idioma → Voz)."), Paleta.Bad); return; }
             // Desde lo elegido, y solo eso; si no hay nada elegido, desde esta página hasta el final.
             var ranges = SelectedRanges().Select(r => (r.Page, r.From, r.To)).ToList();
             int start = CurrentPage();
@@ -77,12 +77,12 @@ public sealed partial class MainWindow
                 }
             }
         }
-        catch (Exception e) when (e is ObjectDisposedException or System.Runtime.InteropServices.COMException) { CrashLog.Write(e); SetStatus(T($"No se pudo leer en voz alta: {Reason.Of(e)}"), Paleta.Bad); }
+        catch (Exception e) when (e is ObjectDisposedException or NotSupportedException or System.Runtime.InteropServices.COMException) { CrashLog.Write(e); SetStatus(T($"No se pudo leer en voz alta: {Reason.Of(e)}"), Paleta.Bad); }
         finally
         {
             _speaking = null;
             foreach (PageView page in _pages) if (page.Found.Count > 0) { page.Found = []; page.Redraw(); }
-            if (_status.Text?.StartsWith("Leyendo") == true) SetStatus("");
+            if (_status.Text == T("Leyendo en voz alta. Esc para parar.")) SetStatus("");
         }
     }
 

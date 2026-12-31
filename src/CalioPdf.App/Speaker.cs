@@ -3,7 +3,7 @@ using System.Runtime.Versioning;
 
 namespace CalioPdf.App;
 
-/// <summary>La voz de Windows (SAPI) o la del Mac, sin bibliotecas añadidas: viene con el sistema y no envía nada fuera.</summary>
+/// <summary>La voz de Windows (SAPI), la del Mac o la de Linux, sin bibliotecas añadidas: viene con el sistema y no envía nada fuera.</summary>
 internal sealed class Speaker : IDisposable
 {
     private const int Async = 1, Purge = 2, NotXml = 16;
@@ -15,6 +15,7 @@ internal sealed class Speaker : IDisposable
     public static Speaker? Create()
     {
         if (OperatingSystem.IsMacOS()) return Mac.MacServices.Voice() is { } name ? new Speaker(name) : null;
+        if (Brand.Linux) return Linux.LinuxServices.Voice() is { } program ? new Speaker(program) : null;
         if (!OperatingSystem.IsWindows()) return null;
         try
         {
@@ -43,6 +44,7 @@ internal sealed class Speaker : IDisposable
     public void Speak(string text, int rate, CancellationToken cancel)
     {
         if (OperatingSystem.IsMacOS()) { Mac.MacServices.Speak((string)_voice, text, rate, cancel); return; }
+        if (Brand.Linux) { Linux.LinuxServices.Speak((string)_voice, text, rate, cancel); return; }
         if (!OperatingSystem.IsWindows()) return;
         var voice = (Automation)_voice;
         voice.Set("Rate", Math.Clamp(rate, -10, 10));

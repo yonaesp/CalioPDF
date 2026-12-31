@@ -27,11 +27,18 @@ public static partial class Report
         return lines.Count == 0 ? "" : T($"Último fallo ({when:dd-MM-yyyy HH:mm}):\n") + string.Join('\n', lines.Take(16));
     }
 
+    /// <summary>«Linux: Ubuntu 24.04.3 LTS»: la distribución, que en Linux es lo que dice de qué se habla. No lleva nada del usuario.</summary>
+    private static string LinuxName()
+    {
+        try { return Brand.Linux && File.ReadLines("/etc/os-release").FirstOrDefault(l => l.StartsWith("PRETTY_NAME=", StringComparison.Ordinal)) is { } line ? $"Linux: {line[12..].Trim('"')}" : "Linux"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "Linux"; }
+    }
+
     /// <summary>Lo técnico, tal como se enseña y como se manda.</summary>
     public static string Details(Version version, string failure)
     {
         Version os = Environment.OSVersion.Version;
-        string system = OperatingSystem.IsMacOS() ? $"macOS {os} ({System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture})" : !OperatingSystem.IsWindows() ? "Linux" : $"Windows {(os.Build >= 22000 ? 11 : os.Major)} ({os.Build})";
+        string system = OperatingSystem.IsMacOS() ? $"macOS {os} ({System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture})" : !OperatingSystem.IsWindows() ? LinuxName() : $"Windows {(os.Build >= 22000 ? 11 : os.Major)} ({os.Build})";
         return $"{Brand.Name} {version.ToString(3)}, {(Store.Packaged ? T("de la Microsoft Store") : T("de la web"))}\n{system}" + (failure.Length > 0 ? "\n\n" + failure : "");
     }
 

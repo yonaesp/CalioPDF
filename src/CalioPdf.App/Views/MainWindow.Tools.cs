@@ -71,7 +71,7 @@ public sealed partial class MainWindow
             Mine(T("Documento"), T("Enviar por correo"), Icons.Letter, T("Un mensaje nuevo con el PDF adjunto"), () => _ = SendByMailAsync(), T("email mandar outlook adjuntar")),
             .. (CalioPdf.App.Windows.VirtualPrinter.Available ? new ToolEntry[] { new(T("Crear"), T($"Impresora «{Brand.Name}»"), Icons.Print, T("Para abrir aquí lo que imprimas desde cualquier programa"), () => _ = SetPrinterAsync(), T("virtual imprimir a pdf controlador")) } : []),
             new(T("Crear"), T("Crear desde lo copiado"), Icons.Paste, T("El texto o la imagen del portapapeles, en un PDF"), () => _ = NewFromClipboardAsync(), T("pegar captura portapapeles nuevo")),
-            Mine(T("Documento"), T("Leer en voz alta"), Icons.Voice, OperatingSystem.IsMacOS() ? T("Con la voz del Mac, desde esta página") : T("Con la voz de Windows, desde esta página"), () => _ = ReadAloudAsync(), T("voz audio escuchar")),
+            Mine(T("Documento"), T("Leer en voz alta"), Icons.Voice, OperatingSystem.IsMacOS() ? T("Con la voz del Mac, desde esta página") : Brand.Linux ? T("Con la voz del sistema, desde esta página") : T("Con la voz de Windows, desde esta página"), () => _ = ReadAloudAsync(), T("voz audio escuchar")),
         ];
         string[] order = [T("Editar"), T("Comentar"), T("Firmar"), T("Páginas"), T("Marcas y numeración"), T("Proteger"), T("Optimizar"), T("Documento"), T("Formularios"), T("Escaneos y OCR"), T("Convertir"), T("Crear"), T("Comprobar")];
         var tools = ToolCatalog.All.Select(t => new ToolEntry(t.Group, t.Name, Icons.Find(t.Icon), t.Description, () => { if (t.Creates) _ = OpenToolAsync(t); else Need(() => _ = OpenToolAsync(t)); }, t.Words));

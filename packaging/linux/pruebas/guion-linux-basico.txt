@@ -1,0 +1,21 @@
+# En cualquier distribución: abre, se ve nítido, edita con su letra, reconoce un escaneo, protege con contraseña y guarda
+open /workspace/bench-out/programa-otono.pdf
+wait 1500
+sharp 1 al abrir
+tool edit
+clicktext 1 Este otoño abrimos
+replace cuatro => cinco
+commit
+expect
+save /workspace/bench-out/app/linux-guardado.pdf
+screenshot /workspace/bench-out/app/linux-basico.png
+open /workspace/bench-out/con-clave.pdf
+openpw /workspace/bench-out/con-clave.pdf|abre
+open /workspace/bench-out/escaneo.pdf
+wait 900
+runtool ocr
+expect Reconocidas
+find cerámica
+linux rules
+linux trust
+quit

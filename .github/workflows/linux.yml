@@ -1,0 +1,142 @@
+# La versión para Linux, en pruebas: solo en la rama «mac», que es la de probar. Hace el .deb y el AppImage, y los abre en varias distribuciones.
+name: Linux
+on:
+  push:
+    branches: [mac]
+permissions:
+  contents: read
+concurrency:
+  group: linux
+  cancel-in-progress: true
+jobs:
+  hacer:
+    # En Ubuntu 22.04: lo que se compila en uno más nuevo no abre en las distribuciones de hace unos años.
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    timeout-minutes: 40
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Lo que hace falta para compilar
+        run: |
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl git clang zlib1g-dev libicu70 libssl3 binutils file squashfs-tools zstd imagemagick desktop-file-utils appstream g++ cmake ninja-build pkg-config
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Compilar el reconocedor de texto, si no está o pide un Linux más nuevo
+        run: |
+          G=$(objdump -T native/ocr/libcaliopdf-ocr.so 2>/dev/null | grep -o 'GLIBC_2\.[0-9]*' | sort -Vu | tail -1)
+          if [ -z "$G" ] || [ "$(printf '%s\nGLIBC_2.35\n' "$G" | sort -V | tail -1)" != GLIBC_2.35 ]; then
+            mkdir -p /repos /salida
+            git clone -q --depth 1 -b 5.5.6 https://github.com/tesseract-ocr/tesseract /repos/tesseract
+            git clone -q --depth 1 -b 1.87.0 https://github.com/DanBloomberg/leptonica /repos/leptonica
+            ln -s "$PWD/docker/ocr" /guion && sh /guion/compilar.sh linux
+            cp /salida/libcaliopdf-ocr.so native/ocr/; mkdir -p salida/ocr; cp /salida/libcaliopdf-ocr.so salida/ocr/
+          fi
+      - name: El arranque de los AppImage
+        run: |
+          curl -fsSL -o /tmp/arranque https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  /tmp/arranque" | sha256sum -c -
+      - name: Hacer el .deb y el AppImage
+        run: |
+          git config --global --add safe.directory "$PWD"
+          RUNTIME=/tmp/arranque packaging/linux/empaquetar.sh "$(sed -n 's/.*<Version>\(.*\)<.*/\1/p' Directory.Build.props)"
+          mkdir -p salida && cp dist/linux/*.deb dist/linux/*.AppImage salida/
+          git rev-parse HEAD:src HEAD:native HEAD:Directory.Packages.props HEAD:Directory.Build.props > salida/origen.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: hecho
+          path: salida
+          retention-days: 7
+  probar:
+    # En un Ubuntu entero, con impresora (a un PDF), escáner y voz.
+    needs: hacer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: hecho
+          path: hecho
+      - name: Instalar el .deb, y lo que se usa para probar
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./hecho/*.deb
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb xdotool imagemagick poppler-utils cups printer-driver-cups-pdf sane-utils speech-dispatcher espeak-ng libheif-examples fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea libfuse2t64
+          grep -qx test /etc/sane.d/dll.conf || echo test | sudo tee -a /etc/sane.d/dll.conf > /dev/null
+          sudo systemctl start cups; for i in $(seq 20); do lpstat -e | grep -q . && break; sleep 1; done; lpstat -e
+          sudo lpadmin -d "$(lpstat -e | head -1)"
+          # Sin tarjeta de sonido: la voz suena en ninguna parte.
+          printf 'pcm.!default { type null }\nctl.!default { type null }\n' > ~/.asoundrc
+      - name: Pasar los guiones
+        env:
+          MENSAJE: ${{ github.event.head_commit.message }}
+        run: |
+          packaging/linux/probar.sh salida caliopdf $(printf '%s' "$MENSAJE" | sed -n 's/.*\[solo: \([a-z0-9 -]*\)\].*/\1/p')
+      - name: Mirar lo impreso
+        if: ${{ !cancelled() }}
+        run: |
+          sleep 5; sudo find /home /var/spool/cups-pdf -name '*.pdf' -path '*PDF*' -newer /etc/sane.d/dll.conf 2>/dev/null | grep -v "$PWD" > impresos.txt || true
+          cat impresos.txt; mkdir -p salida/impreso; N=0
+          while read -r f; do sudo cp "$f" "salida/impreso/$((++N)).pdf"; done < impresos.txt; sudo chown -R "$USER" salida
+          [ "$N" = 3 ] && echo "bien    han salido los 3 trabajos" || { echo "FALLO han salido $N trabajos de 3"; exit 1; }
+          for f in salida/impreso/*.pdf; do pdfinfo "$f" | grep -E 'Pages|Page size'; pdftoppm -r 40 -png -f 1 -l 1 "$f" "${f%.pdf}"; done
+      - name: Abrirla como una persona, con el .deb y con el AppImage
+        if: ${{ !cancelled() }}
+        run: |
+          F=0; chmod +x hecho/*.AppImage
+          xvfb-run -a -s "-screen 0 1366x768x24" packaging/linux/probar-abrir.sh salida/deb caliopdf || F=1
+          echo "nota    ahora el AppImage"; xvfb-run -a -s "-screen 0 1366x768x24" packaging/linux/probar-abrir.sh salida/appimage "$(ls "$PWD"/hecho/*.AppImage)" || F=1
+          exit $F
+      - name: Desinstalar
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get remove -y -qq caliopdf > /dev/null && [ ! -e /usr/lib/caliopdf ] && ! command -v caliopdf && echo "bien    no deja nada"
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: probado
+          path: salida
+          retention-days: 7
+  distribuciones:
+    # Que abra y edite en otras: las dos últimas de Debian y Ubuntu con el .deb, y Fedora, openSUSE y Arch con el AppImage. Solo con lo que ya trae un escritorio.
+    needs: hacer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { imagen: 'ubuntu:22.04', forma: deb, pone: 'apt-get update -qq && apt-get install -y -qq ./hecho/*.deb xvfb openssl fonts-liberation' }
+          - { imagen: 'ubuntu:26.04', forma: deb, pone: 'apt-get update -qq && apt-get install -y -qq ./hecho/*.deb xvfb openssl fonts-liberation' }
+          - { imagen: 'debian:12', forma: deb, pone: 'apt-get update -qq && apt-get install -y -qq ./hecho/*.deb xvfb openssl fonts-liberation' }
+          - { imagen: 'debian:13', forma: deb, pone: 'apt-get update -qq && apt-get install -y -qq ./hecho/*.deb xvfb openssl fonts-liberation' }
+          - { imagen: 'fedora:latest', forma: AppImage, pone: 'dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth libX11 libXrandr libXi libXcursor libXext libICE libSM fontconfig libicu openssl liberation-sans-fonts liberation-serif-fonts glibc-langpack-es' }
+          - { imagen: 'opensuse/tumbleweed', forma: AppImage, pone: 'zypper -q -n install xvfb-run xorg-x11-server-Xvfb xauth libX11-6 libXrandr2 libXi6 libXcursor1 libXext6 libICE6 libSM6 fontconfig openssl liberation-fonts gawk findutils' }
+          - { imagen: 'archlinux', forma: AppImage, pone: 'pacman -Syu --noconfirm --needed xorg-server-xvfb xorg-xauth libx11 libxrandr libxi libxcursor libxext libice libsm fontconfig icu openssl ttf-liberation which > /dev/null' }
+    container: ${{ matrix.imagen }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: hecho
+          path: hecho
+      - name: Instalar
+        run: ${{ matrix.pone }}
+      - name: Abrir, editar y guardar
+        run: |
+          chmod +x hecho/*.AppImage; [ ${{ matrix.forma }} = deb ] && P=caliopdf || P=$(ls "$PWD"/hecho/*.AppImage)
+          packaging/linux/probar.sh salida "$P" guion-linux-basico
+          xvfb-run -a env SOLO_IDIOMA=1 packaging/linux/probar-abrir.sh salida/abrir "$P"
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: en-${{ strategy.job-index }}
+          path: salida/app
+          retention-days: 7

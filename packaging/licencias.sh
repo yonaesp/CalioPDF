@@ -1,12 +1,12 @@
 #!/bin/sh
 # Junta los textos de licencia de cada pieza que va dentro de la app en <destino>/licencias.
-# Uso: packaging/licencias.sh <destino> [sistema] [deps.json]   (lo llaman packaging/empaquetar.sh, dentro del contenedor, y packaging/mac/empaquetar.sh con osx-arm64)
+# Uso: packaging/licencias.sh <destino> [sistema] [deps.json]   (lo llaman packaging/empaquetar.sh, dentro del contenedor, packaging/mac/empaquetar.sh con osx-arm64 y packaging/linux/empaquetar.sh con linux-x64)
 set -eu
 cd "$(dirname "$0")/.."
 DEST="$1/licencias"
 RID=${2:-win-x64}; DEPS=${3:-$1/$APPID.deps.json}
 N=${NUGET_PACKAGES:-/nuget}
-case $RID in osx-*) NATIVO=macos; PIEZA=macOS ;; *) NATIVO=win32; PIEZA=Win32 ;; esac
+case $RID in osx-*) NATIVO=macos; PIEZA=macOS ;; linux-*) NATIVO=linux; PIEZA=Linux ;; *) NATIVO=win32; PIEZA=Win32 ;; esac
 mkdir -p "$DEST"
 cp LICENSE "$DEST/$APPID-GPL-3.0.txt"
 cp packaging/textos/*.txt "$DEST/"

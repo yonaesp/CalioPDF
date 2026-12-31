@@ -247,7 +247,7 @@ public sealed partial class MainWindow
             Spacing = 10,
             Children =
             {
-                Muted(T("Esta firma acredita quién firma y avisa si alguien cambia el PDF después. ") + (OperatingSystem.IsMacOS() ? T("Sirve el certificado de la FNMT instalado en el llavero del Mac, o un fichero .p12.") : T("Sirve el certificado de la FNMT instalado en Windows o el DNIe en el lector."))),
+                Muted(T("Esta firma acredita quién firma y avisa si alguien cambia el PDF después. ") + (OperatingSystem.IsMacOS() ? T("Sirve el certificado de la FNMT instalado en el llavero del Mac, o un fichero .p12.") : Brand.Linux ? T("Elige el fichero .p12 o .pfx de tu certificado. El de la FNMT se exporta desde el navegador donde lo pediste.") : T("Sirve el certificado de la FNMT instalado en Windows o el DNIe en el lector."))),
                 list, fromFile, note, reason, place, where, visible, hand, more,
                 Muted(T("El PDF firmado se guarda en un fichero nuevo. Firma al final: cualquier cambio posterior invalida la firma."))
             }

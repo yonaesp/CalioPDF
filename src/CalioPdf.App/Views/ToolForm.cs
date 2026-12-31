@@ -89,7 +89,8 @@ public sealed class ToolForm : Window
         Closed += (_, _) => { _closed.Cancel(); _timer.Stop(); (_image.Source as IDisposable)?.Dispose(); };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { _cancel, _ok } };
         // Con muchos campos se desplaza el formulario; los botones siempre están a la vista.
-        var left = new DockPanel { Children = { Dock(new StackPanel { Spacing = 10, Margin = new Thickness(0, 14, 0, 0), Children = { _message, buttons } }), new ScrollViewer { Content = form, MaxHeight = Dialogs.Room(owner, 520, 180), MinHeight = preview ? _previewHeight - 50 : 0 } } };
+        // Con el ancho fijo: un aviso largo empujaba la vista previa fuera de la ventana.
+        var left = new DockPanel { Width = _formWidth, Children = { Dock(new StackPanel { Spacing = 10, Margin = new Thickness(0, 14, 0, 0), Children = { _message, buttons } }), new ScrollViewer { Content = form, MaxHeight = Dialogs.Room(owner, 520, 180), MinHeight = preview ? _previewHeight - 50 : 0 } } };
         var root = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 24, Margin = new Thickness(20) };
         root.Children.Add(left);
         if (preview) root.Children.Add(Preview());
