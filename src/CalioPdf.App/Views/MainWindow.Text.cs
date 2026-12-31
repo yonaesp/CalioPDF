@@ -179,22 +179,38 @@ public sealed partial class MainWindow
     private int _hit = -1;
     private CancellationTokenSource? _searchCancel;
     private string _searchedFor = "";
+    /// <summary>La última búsqueda llegó al final. La que sale sola al escribir corta la que esté en marcha, y sin esto se tomaba por buena, con cero resultados.</summary>
+    private bool _searchDone;
+    private Task _searching = Task.CompletedTask;
+    /// <summary>La búsqueda que sale sola al dejar de escribir.</summary>
+    private readonly DispatcherTimer _searchSoon = new() { Interval = TimeSpan.FromMilliseconds(300) };
+
+    private bool SearchedThis => _searchedFor == (_searchBox.Text ?? "") && _searchedVersion == _session?.Version;
+
+    /// <summary>Espera a que esté buscado lo que hay escrito. Si ya se está buscando, no empieza de nuevo.</summary>
+    private async Task SearchedAsync()
+    {
+        // Si salta después, borra lo encontrado y tapa el «1 cambio hecho» con un «no está».
+        _searchSoon.Stop();
+        for (int i = 0; i < 10 && !(_searchDone && SearchedThis); i++) await (SearchedThis && !_searching.IsCompleted ? _searching : SearchAsync());
+    }
+
+    private Task SearchAsync(bool keep = false) => _searching = SearchNowAsync(keep);
     private int _searchedVersion = -1;
 
     private Border BuildSearchBar()
     {
         MakeSearchToggles();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
-        timer.Tick += (_, _) => { timer.Stop(); _ = SearchAsync(); };
-        _searchBox.TextChanged += (_, _) => { timer.Stop(); timer.Start(); };
+        _searchSoon.Tick += (_, _) => { _searchSoon.Stop(); _ = SearchAsync(); };
+        _searchBox.TextChanged += (_, _) => { _searchSoon.Stop(); _searchSoon.Start(); };
         _searchBox.KeyDown += async (_, e) =>
         {
             if (e.Key == Key.Escape) { HideSearch(); e.Handled = true; }
             else if (e.Key is Key.Enter or Key.F3)
             {
                 e.Handled = true;
-                timer.Stop();
-                if (_searchedFor != (_searchBox.Text ?? "") || _searchedVersion != _session?.Version) await SearchAsync();
+                _searchSoon.Stop();
+                if (!(_searchDone && SearchedThis)) await SearchedAsync();
                 else StepHit((e.Held() & KeyModifiers.Shift) != 0 ? -1 : 1);
             }
         };
@@ -252,7 +268,7 @@ public sealed partial class MainWindow
     }
 
     /// <param name="keep">El documento ha cambiado con el buscador abierto: sigue en el mismo resultado, sin mover la vista.</param>
-    private async Task SearchAsync(bool keep = false)
+    private async Task SearchNowAsync(bool keep)
     {
         int previous = _hit;
         _searchCancel?.Cancel();
@@ -262,6 +278,7 @@ public sealed partial class MainWindow
         int version = session.Version, first = CurrentPage();
         _searchedFor = query;
         _searchedVersion = version;
+        _searchDone = query.Trim().Length == 0;
         _hits = [];
         _hit = -1;
         if (query.Trim().Length == 0) { _searchCount.Text = ""; ShowHits(); FillSearchList([], []); return; }
@@ -293,6 +310,7 @@ public sealed partial class MainWindow
                 if (p % 50 == 49) _searchCount.Text = T($"pág. {p + 1}…");
             }
         }
+        _searchDone = true;
         _hits = hits;
         List<Found> aside = FoundAside(session, query, word, exact);
         FillSearchList(around, aside);

@@ -11,16 +11,14 @@ public sealed partial class MainWindow
 {
     private const int MostPlaces = 200;
 
-    /// <summary>Con la escala de este documento; si no se ha dicho, la última que se usó.</summary>
-    private MeasureScale ScaleNow => _tab?.Scale ?? _prefs.Scale;
-
     /// <summary>En los guiones no, salvo que se pida: cada uno espera abrir por el principio.</summary>
     private bool _placesInTests;
 
     private void PlaceAsLast(DocTab tab)
     {
         if (_testing && !_placesInTests || !_prefs.KeepPlaces || tab.Session.FilePath is not { } path || _prefs.Places.FirstOrDefault(p => p.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) is not { } place) return;
-        tab.Scale = place.Scale;
+        (tab.Scale, tab.OldScale) = (place.Scale, place is { Scale: not null, Pages: null });
+        foreach (PageScale one in place.Pages ?? []) if (one.Page >= 0 && one.Page < tab.Session.PageIds.Count) tab.PageScales[tab.Session.PageIds[one.Page]] = one.Scale;
         if (place.At >= tab.Session.PageCount || !double.IsFinite(place.At) || place.Zoom is not (> 0.01 and < 100)) return;
         (tab.Placed, tab.Zoom, tab.FitWidth, tab.FitPage) = (true, place.Zoom, place.FitWidth, place.FitPage);
         if (place.At > 0.02) tab.StartAt = place.At;
@@ -59,7 +57,7 @@ public sealed partial class MainWindow
         bool front = tab == _tab;
         // Una pestaña que no se ha llegado a mirar conserva lo que tenía.
         if (!front && !tab.Visited) return false;
-        var now = new DocPlace(path, Math.Round(front ? MainPosition : tab.Page, 2), Math.Round(front ? _zoom : tab.Zoom, 4), front ? _fitWidth : tab.FitWidth, front ? _fitPage : tab.FitPage, tab.Scale);
+        var now = new DocPlace(path, Math.Round(front ? MainPosition : tab.Page, 2), Math.Round(front ? _zoom : tab.Zoom, 4), front ? _fitWidth : tab.FitWidth, front ? _fitPage : tab.FitPage, tab.Scale, tab.OldScale ? null : ScalesByPage(tab));
         int at = _prefs.Places.FindIndex(p => p.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
         if (at >= 0 && _prefs.Places[at] == now) return false;
         if (at >= 0) _prefs.Places.RemoveAt(at);
@@ -103,7 +101,8 @@ public sealed partial class MainWindow
     {
         double page = Math.Min(MainPosition, Math.Max(0, fresh.PageCount - 1));
         bool same = fresh.PageCount == old.Session.PageCount;
-        var tab = new DocTab(fresh) { Zoom = _zoom, FitWidth = _fitWidth, FitPage = _fitPage, Offset = _scroll.Offset, Visited = same, Placed = true, StartAt = same ? null : page, Scale = old.Scale, Thumbs = fresh.PageCount > 1 && _leftPanel.IsVisible };
+        var tab = new DocTab(fresh) { Zoom = _zoom, FitWidth = _fitWidth, FitPage = _fitPage, Offset = _scroll.Offset, Visited = same, Placed = true, StartAt = same ? null : page, Scale = old.Scale, OldScale = old.OldScale, Thumbs = fresh.PageCount > 1 && _leftPanel.IsVisible };
+        foreach (PageScale one in ScalesByPage(old)) if (one.Page < fresh.PageIds.Count) tab.PageScales[fresh.PageIds[one.Page]] = one.Scale;
         _tabs[_tabs.IndexOf(old)] = tab;
         if (old == _secondTab) { DropSecond(); ArrangeHalves(); }
         ShowTab(tab);

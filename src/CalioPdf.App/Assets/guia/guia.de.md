@@ -128,7 +128,7 @@ Was Sie in der Vorschau sehen, kommt so aus dem Drucker.
 @slug plaene
 Öffnen, messen und maßstabsgetreu drucken, auch Pläne aus AutoCAD.
 1. **Datei › Öffnen** macht aus einem DWG- oder DXF-Plan ein PDF: jedes Layout auf einem eigenen Blatt, mit seinen Ebenen.
-2. **Kommentieren › Abstand messen**. Enthält der Plan seinen Maßstab, wird er automatisch verwendet; sonst wählen Sie ihn unter **Kommentieren › Messmaßstab**.
+2. **Kommentieren › Abstand messen**. Enthält der Plan seinen Maßstab, wird er automatisch verwendet; bei mehreren wird jeder Bereich mit seinem eigenen gemessen. Sonst wählen Sie ihn unter **Kommentieren › Messmaßstab**, für das ganze Dokument oder nur für eine Seite.
 3. Ziehen Sie von einem Punkt zum anderen. Der Magnet führt den Zeiger zu Endpunkten und Kreuzungen der Linien; mit [[Alt]] lässt er los.
 > Auch Umfänge, Flächen und Winkel lassen sich messen. **Kommentieren › Maße nach Excel exportieren** schreibt sie in eine Liste, mit Summen.
 > Ebenen schalten Sie links im Bereich ([[F4]]) ein und aus, und gedruckt wird, was Sie sehen.

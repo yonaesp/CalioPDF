@@ -128,7 +128,7 @@ O que você vê na prévia é o que sai da impressora.
 @slug plantas
 Abra, meça e imprima em escala, também os do AutoCAD.
 1. **Arquivo › Abrir** transforma em PDF uma planta DWG ou DXF: cada layout em sua folha, com suas camadas.
-2. **Comentar › Medir uma distância**. Se a planta traz a própria escala, ela é usada automaticamente; se não, escolha em **Comentar › Escala para medir**.
+2. **Comentar › Medir uma distância**. Se a planta traz a própria escala, ela é usada automaticamente, e se traz várias, cada zona é medida com a sua. Se não, escolha em **Comentar › Escala para medir**, para todo o documento ou só para uma página.
 3. Arraste de um ponto a outro. O ímã leva o ponteiro às pontas e aos cruzamentos das linhas; com [[Alt]] ele solta.
 > Também mede perímetros, áreas e ângulos. **Comentar › Exportar as medidas para o Excel** coloca tudo em uma lista, com os totais.
 > As camadas são ligadas e desligadas no painel da esquerda ([[F4]]), e a impressão sai como você está vendo.

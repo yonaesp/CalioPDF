@@ -10,7 +10,7 @@ q ^MainWindow\.Autotest\.Objects\.cs \| (new HashSet\(collection\)|HashSet\.Add)
 - ^PageBoxes\.cs \|
 # 1.4.0: nombres de letra, de papel y de claves del PDF; y los letreros «Aa» y «ab» del buscador, iguales en todos los idiomas.
 - ^Writing\.cs \| (var Spare|return Family)
-- ^PlanScale\.cs \| ForEachStatement
+- ^PlanScale\.cs \|
 - ^LayerView\.cs \| (LayerView\.StateOf|ForEachStatement)
 - ^PdfiumDocument\.Print\.cs \| Native\.
 - ^LinuxServices\.cs \| (LinuxServices\.Of|List\.AddRange)

@@ -45,16 +45,19 @@ public sealed partial class MainWindow
         if (!session.CanModify) { SetStatus(LockedMessage, Paleta.Bad); return; }
         if (!await CommitAllAsync()) return;
         string query = _searchBox.Text ?? "";
-        if (_searchedFor != query || _searchedVersion != session.Version) await SearchAsync();
+        await SearchedAsync();
+        if (session != _session) return;
         if (_wildSearch && _hits.Count > 0) { SetStatus(T("Con comodines se busca, pero no se reemplaza: escribe el texto entero."), Paleta.Bad); return; }
-        if (_hits.Count == 0 || _hit < 0 || !await SignedChangeAcceptedAsync()) return;
+        // Lo encontrado puede cambiar mientras se contesta a la pregunta: se guarda antes.
+        var (hits, at) = (_hits, _hit);
+        if (hits.Count == 0 || at < 0 || !await SignedChangeAcceptedAsync() || session != _session) return;
         var options = new TextReplacer.Options(query, _replaceBox.Text ?? "", _wholeWord.IsChecked == true, _matchCase.IsChecked == true);
         TextReplacer.Only? only = null;
         if (!all)
         {
-            var (page, boxes) = _hits[_hit];
+            var (page, boxes) = hits[at];
             PageView view = _pages[page];
-            only = new TextReplacer.Only(page, InEngine(view, boxes[0]), [.. _hits.Take(_hit).Where(h => h.Page == page).Select(h => InEngine(view, h.Boxes[0]))]);
+            only = new TextReplacer.Only(page, InEngine(view, boxes[0]), [.. hits.Take(at).Where(h => h.Page == page).Select(h => InEngine(view, h.Boxes[0]))]);
         }
         TextEditService editor = await _editorReady;
         TextReplacer.Result? result = null;

@@ -678,7 +678,8 @@ public sealed partial class MainWindow
 
     private async Task CreateAsync(Drag drag)
     {
-        if (_placing is not { } kind || _placingSpec is not { } spec) return;
+        if (_placing == OverlayKind.Distance) await ReadScalesAsync();
+        if (_placing is not { } kind || _placingSpec is not { } spec || !_pages.Contains(drag.Page)) return;
         PageView page = drag.Page;
         Point a = drag.Points[0], b = drag.Points[^1];
         bool dragged = drag.Moved && Point.Distance(a, b) > 6;
@@ -760,7 +761,7 @@ public sealed partial class MainWindow
         {
             OverlayKind.Signature => T("Firma puesta. Muévela o cámbiala de tamaño: al guardar queda fija en la página."),
             OverlayKind.Note or OverlayKind.Callout => T("Escribe el texto en el panel de la derecha."),
-            OverlayKind.Distance => T($"Distancia: {spec.Text}"),
+            OverlayKind.Distance => T($"Distancia: {spec.Text}") + ScaleNote(page, [a, b]),
             _ => T("Añadido. Arrástralo para moverlo; Supr lo borra.")
         });
         if (kind is OverlayKind.Note or OverlayKind.Callout) FocusNote();
@@ -1259,6 +1260,7 @@ public sealed partial class MainWindow
                 }
                 if (spec.Kind is OverlayKind.Note or OverlayKind.Callout || spec.IsMarkup) AddNoteBox(panel, picked, item, spec);
                 if (spec.IsMeasure) panel.Children.Add(new Label { Text = spec.Text, FontSize = 20, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain });
+                if (spec.IsMeasure) AddOtherScale(panel, item);
                 if (spec.Kind == OverlayKind.Distance) panel.Children.Add(WideButton(Icons.Ruler, T("Ajustar la escala…"), () => _ = AskScaleAsync(item, picked.Page)));
                 if (item.Foreign) panel.Children.Add(Muted(T("Lo añadió otro programa: si cambias algo, se vuelve a dibujar con el estilo de este.")));
                 if (!spec.Stretches) OverlayControls(panel, spec, next => _ = RestyleAsync(picked.Page, item, next));

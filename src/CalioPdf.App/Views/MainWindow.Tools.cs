@@ -415,15 +415,17 @@ public sealed partial class MainWindow
                 await Settle(700);
                 return true;
             }
-            case "replaceone" or "replaceall":
+            case "replaceone" or "replaceall" or "replacehurry":
             {
-                // replaceone / replaceall <buscar>|<por>[|palabra]
+                // replaceone / replaceall / replacehurry <buscar>|<por>[|palabra]
                 string[] w = arg.Split('|');
                 ShowReplace(true);
                 _wholeWord.IsChecked = w.Length > 2;
                 _searchBox.Text = w[0];
                 _replaceBox.Text = w[1];
-                await SearchAsync();
+                // Con prisas: se pulsa «Reemplazar» con la búsqueda a medias y, además, la que sale sola al escribir la corta.
+                if (command == "replacehurry") { _ = SearchAsync(); Avalonia.Threading.DispatcherTimer.RunOnce(() => _ = SearchAsync(), TimeSpan.FromMilliseconds(15)); }
+                else await SearchAsync();
                 await ReplaceAsync(command == "replaceall");
                 await Settle(700);
                 log($"  {_status.Text} · quedan {_hits.Count}");
@@ -451,7 +453,7 @@ public sealed partial class MainWindow
             case "review": if (_picked?.Overlay is { } judged) await ReplyAsync(_picked.Page, judged, "", Enum.Parse<ReviewState>(arg)); await Settle(300); log($"  {_status.Text} · {_picked?.Overlay?.State}"); return true;
             case "pickitem": { OverlayItem[] all = [.. _items]; int n = int.Parse(arg); Pick(_pages[all[n].PageIndex], all[n]); await Settle(200); log($"  {all[n].Label}"); return true; }
             case "notetext": if (_picked is { Overlay: { Spec: { } noted } it } where) await RestyleAsync(where.Page, it, noted with { Text = arg }); await Settle(500); return true;
-            case "scale": { string[] w = arg.Split(' '); _prefs.Scale = new MeasureScale(double.Parse(w[0], System.Globalization.CultureInfo.InvariantCulture) * 2.54 / 72, w[1]); if (_tab is { } measured) measured.Scale = _prefs.Scale; return true; }
+            case "scale": { string[] w = arg.Split(' '); _prefs.Scale = new MeasureScale(double.Parse(w[0], System.Globalization.CultureInfo.InvariantCulture) * 2.54 / 72, w[1]); if (_tab is { } measured) { measured.Scale = _prefs.Scale; measured.PageScales.Clear(); measured.OldScale = false; } return true; }
             case "commentsummary": await SummarizeCommentsAsync(); await Settle(700); log($"  {_status.Text} · «{_session?.DisplayName}»"); return true;
             case "exportmeasures": await ExportMeasuresAsync(arg); log($"  {_status.Text}"); return true;
             case "exportcomments": await ExportCommentsAsync(arg); log($"  {_status.Text}"); return true;

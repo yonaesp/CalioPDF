@@ -128,7 +128,7 @@ Quello che vedi nell’anteprima è quello che esce dalla stampante.
 @slug disegni-tecnici
 Si aprono, si misurano e si stampano in scala, anche quelli di AutoCAD.
 1. **File › Apri** trasforma in PDF un disegno DWG o DXF: ogni layout nel suo foglio, con i suoi livelli.
-2. **Commenta › Misura una distanza**. Se il disegno ha già la sua scala, si usa da sola; altrimenti sceglila in **Commenta › Scala per misurare**.
+2. **Commenta › Misura una distanza**. Se il disegno ha già la sua scala, si usa da sola, e se ne ha più di una, ogni zona si misura con la sua. Altrimenti sceglila in **Commenta › Scala per misurare**, per tutto il documento o solo per una pagina.
 3. Trascina da un punto all’altro. La calamita porta il puntatore alle estremità e agli incroci delle linee; con [[Alt]] si stacca.
 > Misura anche perimetri, aree e angoli. **Commenta › Esporta le misure in Excel** li mette in un elenco, con i totali.
 > I livelli si accendono e si spengono nel pannello di sinistra ([[F4]]), e si stampa quello che vedi.

@@ -117,7 +117,7 @@ Lo que ves en la vista previa es lo que sale por la impresora.
 @icono Ruler
 Se abren, se miden y se imprimen a escala, también los de AutoCAD.
 1. **Archivo › Abrir** pasa a PDF un plano DWG o DXF: cada presentación en su hoja, con sus capas.
-2. **Comentar › Medir una distancia**. Si el plano trae su escala, se usa sola; si no, elígela en **Comentar › Escala para medir**.
+2. **Comentar › Medir una distancia**. Si el plano trae su escala, se usa sola, y si trae varias, cada zona se mide con la suya. Si no, elígela en **Comentar › Escala para medir**, para todo el documento o solo para una página.
 3. Arrastra de un punto a otro. El imán lleva el puntero a los extremos y a los cruces de las líneas; con [[Alt]] se suelta.
 > También mide perímetros, áreas y ángulos. **Comentar › Exportar las medidas a Excel** los saca en una lista, con sus totales.
 > Las capas se encienden y se apagan en el panel de la izquierda ([[F4]]), y se imprime lo que estás viendo.

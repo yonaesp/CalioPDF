@@ -13,6 +13,11 @@ public sealed record MeasureScale(double PerPoint, string Unit, [property: JsonI
 {
     /// <summary>El papel tal cual, en milímetros.</summary>
     public static readonly MeasureScale Paper = new(25.4 / 72, "mm", 1);
+
+    /// <summary>Si las dos miden lo mismo, aunque una lo diga en metros y la otra en milímetros.</summary>
+    public bool Same(MeasureScale? other) => other is not null && Math.Abs(Millimetres / other.Millimetres - 1) < 1e-3;
+
+    private double Millimetres => PerPoint * Unit switch { "cm" => 10, "m" => 1000, "km" => 1e6, "in" => 25.4, "ft" => 304.8, _ => 1 };
 }
 
 /// <summary>La ficha de un objeto añadido: todo lo que hace falta para volver a dibujarlo. Se guarda dentro de la propia
