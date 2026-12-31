@@ -25,8 +25,12 @@ public partial class MainWindow
                 Say(chosen is not null && printers.Contains(chosen), $"impresoras: {string.Join(", ", printers)}; la de siempre: {chosen ?? "ninguna"}");
                 if (chosen is null || _session is not { } session) break;
                 double[]? v = w.FirstOrDefault(p => p.Contains(','))?.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-                var job = new PrintJob(chosen, 1, v is null ? Enumerable.Range(0, session.PageCount).ToList() : [0], w.Contains("real") ? PrintSize.Actual : PrintSize.Fit, 1, 150, PrintSides.One, w.Contains("gris"), true, v is null ? null : new Rect(v[0], v[1], v[2], v[3]));
-                try { await Task.Run(() => Printing.Print(session.Bytes, null, job, session.DisplayName, _ => { })); Say(true, $"enviado a {chosen}: {job.Pages.Count} páginas"); }
+                PrinterFacts facts = await Task.Run(() => Printing.Facts(chosen));
+                Say(facts.Papers.Count > 0 && facts.Usual.Width > 100, $"papeles: {string.Join(", ", facts.Papers.Take(8).Select(p => p.Name))}; puesto: {facts.Usual.Name}");
+                Core.Printing.PrintPage Page(int p) => new(p, v is { Length: 4 } ? new(v[0], v[1], v[2], v[3]) : new(0, 0, session.Render.GetGeometry(p).Displayed.Width, session.Render.GetGeometry(p).Displayed.Height));
+                var setup = new Core.Printing.PrintSetup { Size = w.Contains("real") ? Core.Printing.PrintSize.Actual : Core.Printing.PrintSize.Fit, Layout = w.Contains("folleto") ? Core.Printing.PrintLayout.Booklet : Core.Printing.PrintLayout.Single };
+                var job = new PrintJob(chosen, 1, Core.Printing.PrintPlan.Make([.. (v is null ? Enumerable.Range(0, session.PageCount) : [0]).Select(Page)], setup, null, facts.Papers, facts.Usual), 150, Core.Printing.PrintSides.One, w.Contains("gris"), Core.Printing.PrintInk.All);
+                try { using var copy = Core.Rendering.PdfiumDocument.Open(session.Bytes); await Task.Run(() => Printing.Print(copy, job, session.DisplayName, _ => { })); Say(true, $"enviado a {chosen}: {job.Sheets.Count} hojas"); }
                 catch (NotSupportedException e) { Say(false, e.Message); }
                 break;
             }
@@ -68,8 +72,8 @@ public partial class MainWindow
                 // Lo que se decide leyendo lo que contestan otros programas.
                 Say(LinuxServices.Attaches("thunderbird.desktop") && LinuxServices.Attaches("org.gnome.Evolution.desktop") && !LinuxServices.Attaches("firefox.desktop") && !LinuxServices.Attaches("thunderbird_thunderbird.desktop") && !LinuxServices.Attaches(""), "qué correo admite adjuntos");
                 foreach (var (said, name, width) in new[] { ("PageSize/Media Size: Letter *A4 Legal", "A4", 595), ("PageSize/Media Size: *Letter.Borderless A4", "Letter.Borderless", 612), ("ColorModel/x: *Gray\nPageSize/Media Size: A4 *iso_a5_148x210mm", "iso_a5_148x210mm", 420), ("PageSize/Media Size: *na_legal_8.5x14in", "na_legal_8.5x14in", 612) })
-                    Say(LinuxServices.Paper(said) is var paper && paper.Name == name && Math.Abs(paper.Size.Width - width) < 1, $"papel {paper.Name}: {paper.Size.Width:0}×{paper.Size.Height:0}");
-                Say(LinuxServices.Paper("").Name is null, "sin saber el papel, el del país");
+                    Say(LinuxServices.Read(said).Usual is var paper && paper.Id == name && Math.Abs(paper.Width - width) < 1, $"papel {paper.Id}: {paper.Width:0}×{paper.Height:0}");
+                Say(LinuxServices.Read("").Usual.Id == "" && LinuxServices.Read("PageSize/Media Size: *A4 A3 iso_a2_420x594mm raro") is { Papers.Count: 3 } many && Math.Abs(many.Papers[2].Width - 1190.55) < 1, "sin saber el papel, el del país; y se leen todos");
                 var (sources, modes, sized) = LinuxServices.SaneScanner.Read("""
                       Scan mode:
                         --mode 24bit Color[Fast]|Black & White|True Gray [24bit Color[Fast]]

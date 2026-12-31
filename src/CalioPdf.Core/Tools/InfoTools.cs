@@ -7,6 +7,7 @@ using KillerPdf.Engine.Authoring;
 using KillerPdf.Engine.Documents;
 using KillerPdf.Engine.Editing;
 using KillerPdf.Engine.Objects;
+using KillerPdf.Engine.Writing;
 
 namespace CalioPdf.Core.Tools;
 
@@ -105,7 +106,7 @@ public static partial class InfoTools
             return gone.Count == 0 ? new ToolResult(null, T("No hay enlaces.")) : ToolResult.Of(RemoveLinks(document, gone), gone.Count == 1 ? T("1 enlace quitado.") : T($"{gone.Count} enlaces quitados."));
         }
         var wanted = new HashSet<int>(pages);
-        var text = Enumerable.Range(0, content.PageCount).Select(p => wanted.Contains(p) ? content.Read(p) : null).ToList();
+        var text = EachPage.Read([.. Enumerable.Range(0, content.PageCount)], p => wanted.Contains(p) ? content.Read(p) : null, i.Cancel).ToList();
         using PdfiumDocument render = PdfiumDocument.Open(i.Bytes);
         var links = new List<(int Page, PdfContentBounds Zone, string Address)>();
         foreach (PdfRedactionMatch m in PdfRedactionSearch.Find(text, new PdfRedactionSearchOptions { Kind = PdfRedactionSearchKind.RegularExpression, Query = Address().ToString(), Timeout = TimeSpan.FromSeconds(3) }, i.Cancel).Matches)
@@ -146,6 +147,21 @@ public static partial class InfoTools
     }
 
     public static byte[] RemoveLink(byte[] source, int page, int index) => RemoveLinks(TextEditService.OpenDocument(source), [(page, index)]);
+
+    /// <summary>El mismo enlace, con otro destino. Se cambia en su sitio: quitarlo y ponerlo otra vez perdería su aspecto y su lugar en un documento accesible.</summary>
+    public static byte[] ChangeLink(byte[] source, int page, int index, string? address, int? target)
+    {
+        PdfDocument document = TextEditService.OpenDocument(source);
+        PageNode node = PdfAccess.Pages(document)[page];
+        if (PdfAccess.Get(document, node.Dictionary, "Annots") is not PdfArray notes || index >= notes.Count || PdfAccess.Resolve(document, notes[index]) is not PdfDictionary link) throw new NotSupportedException(T("ese enlace ya no está."));
+        PdfObject? action = address is null ? null : PdfAccess.Dict(("Type", PdfAccess.N("Action")), ("S", PdfAccess.N("URI")), ("URI", PdfAccess.Text(address)));
+        PdfObject? jump = target is { } to ? new PdfArray([PdfAccess.Pages(document)[to].Reference, PdfAccess.N("Fit")]) : null;
+        PdfDictionary changed = PdfAccess.With(link, ("A", action), ("Dest", jump), ("PA", null), ("Contents", PdfAccess.Text(address ?? T($"Ir a la página {target + 1}"))));
+        var update = new PdfIncrementalUpdateBuilder(document);
+        if (notes[index] is PdfIndirectReference own) update.ReplaceObject(own.ObjectNumber, changed);
+        else update.ReplaceObject(node.Reference.ObjectNumber, PdfAccess.With(node.Dictionary, ("Annots", new PdfArray(notes.Select((n, i) => i == index ? changed : n)))));
+        return update.Build();
+    }
 
     /// <summary>Un enlace invisible sobre esa zona (espacio de usuario): a una dirección o a una página.</summary>
     public static byte[] AddLink(byte[] source, int page, PdfContentBounds zone, string? address, int? target) => AnnotationAdder.Add(TextEditService.OpenDocument(source), [page], d =>

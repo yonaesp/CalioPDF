@@ -26,7 +26,7 @@ public sealed record FlowText(PdfContentBounds Box, IReadOnlyList<FlowRun> Runs,
     public string Text => string.Concat(Runs.Select(r => r.Text));
     /// <summary>Con su marca delante, para los formatos sin listas.</summary>
     public string Whole => Mark is null ? Text : $"{Mark} {Text}";
-    public double Size => Runs.Count == 0 ? 11 : Runs.GroupBy(r => r.Size).MaxBy(g => g.Sum(r => r.Text.Length))!.Key;
+    public double Size => Runs.Count == 0 ? 11 : Runs.Count == 1 ? Runs[0].Size : Runs.GroupBy(r => r.Size).MaxBy(g => g.Sum(r => r.Text.Length))!.Key;
 }
 public sealed record FlowImage(PdfContentBounds Box, byte[] Data, bool Jpeg) : FlowItem(Box);
 /// <summary>Varios textos en la misma línea, cada uno en su sitio (tabuladores).</summary>
@@ -49,11 +49,13 @@ public static partial class PageLayout
     public static FlowPage Read(PdfDocument document, PdfiumDocument render, int page, CancellationToken cancel = default)
     {
         PageGeometry g = render.GetGeometry(page);
-        PageBitmap? picture = null;
-        PageBitmap Picture() => picture ??= render.Render(page, 200 / 72.0, annotations: false);
+        var picture = new Lazy<PageBitmap>(() => render.Render(page, 200 / 72.0, annotations: false));
+        PageBitmap Picture() => picture.Value;
         var items = new List<FlowItem>();
-        var (across, down, color, boxes) = PageRules.Visible(render, page);
-        List<FlowText> texts = Texts(document, render, page, g, Picture, across.ConvertAll(a => (a.X0 - g.CropLeft, a.X1 - g.CropLeft, a.Y - g.CropBottom)));
+        var (across, down, color, boxes, dyed) = PageRules.Visible(render, page);
+        // Con fondos o fotos hay que mirar la página pintada, y eso tarda: se pinta mientras se lee el texto. Un texto negro sobre blanco no la necesita.
+        if (dyed && g.Rotation == 0) Task.Run(() => picture.Value).ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        List<FlowText> texts = Texts(document, render, page, g, Picture, dyed && g.Rotation == 0, across.ConvertAll(a => (a.X0 - g.CropLeft, a.X1 - g.CropLeft, a.Y - g.CropBottom)));
         cancel.ThrowIfCancellationRequested();
         List<FlowImage> images = Images(render, page, g, texts, Picture);
         for (int i = 0; i < images.Count; i++)
@@ -71,6 +73,7 @@ public static partial class PageLayout
         }
         cancel.ThrowIfCancellationRequested();
         List<FlowTable> tables = Tables(across, down, texts, g, Picture, color, Photos);
+        tables.AddRange(Zebra(boxes.Where(b => b.Fill is not null).Select(b => new PdfContentBounds(b.Box.Left - g.CropLeft, b.Box.Bottom - g.CropBottom, b.Box.Right - g.CropLeft, b.Box.Top - g.CropBottom)), texts, tables, g, Picture, color, Photos));
         // Un recuadro con fondo o con marco y texto dentro (un aviso, un trozo de código): una tabla de una celda.
         foreach (var (at, fill, framed) in boxes.OrderByDescending(b => b.Box.Width * b.Box.Height))
         {
@@ -152,7 +155,7 @@ public static partial class PageLayout
         }
     }
 
-    private static List<FlowText> Texts(PdfDocument document, PdfiumDocument render, int page, PageGeometry g, Func<PageBitmap> picture, List<(double X0, double X1, double Y)> across)
+    private static List<FlowText> Texts(PdfDocument document, PdfiumDocument render, int page, PageGeometry g, Func<PageBitmap> picture, bool dyed, List<(double X0, double X1, double Y)> across)
     {
         IReadOnlyList<EditableBlock> blocks = Blocks(document, render, page);
         ILookup<int, (double X, double Y, string Color, double Baseline)> colors = render.GetTextColors(page).ToLookup(c => (int)Math.Floor((c.Y - g.CropBottom) / 8));
@@ -200,7 +203,7 @@ public static partial class PageLayout
                 for (int w = 0; w < row.Words.Count; w++)
                 {
                     WordBox word = row.Words[w];
-                    Add(Spaced(word), word.Font.Length > 0 ? word.Font : row.FontName, word.Size > 0 ? word.Size : row.FontSize, ColorAt(word), Behind(picture(), word.Bounds, g), dark, i > 0 || w > 0, i > 0 && w == 0);
+                    Add(Spaced(word), word.Font.Length > 0 ? word.Font : row.FontName, word.Size > 0 ? word.Size : row.FontSize, ColorAt(word), dyed ? Behind(picture(), word.Bounds, g) : null, dark, i > 0 || w > 0, i > 0 && w == 0);
                 }
             }
             if (runs.Count == 0) return;
@@ -528,11 +531,12 @@ public static partial class PageLayout
         var found = new List<FlowImage>();
         var loose = new List<PdfContentBounds>();
         PdfContentBounds Own(double l, double b, double r, double t) => new(Math.Max(0, l - g.CropLeft), Math.Max(0, b - g.CropBottom), Math.Min(g.Width, r - g.CropLeft), Math.Min(g.Height, t - g.CropBottom));
-        foreach (PdfiumImage i in render.GetImages(page).Where(i => i.Depth == 0))
+        bool Used(PdfContentBounds box) => box.Width >= 4 && box.Height >= 4 && g.Rotation == 0 && !(box.Width * box.Height > 0.7 * g.Width * g.Height && texts.Any(t => Covered(t.Box, box) > 0.5));
+        // De la que no se va a usar, o se va a recortar de la página pintada, no se leen los puntos.
+        foreach (PdfiumImage i in render.GetImages(page, i => i.Upright && !i.Cut && Used(Own(i.Left, i.Bottom, i.Right, i.Top))))
         {
             PdfContentBounds box = Own(i.Left, i.Bottom, i.Right, i.Top);
-            if (box.Width < 4 || box.Height < 4) continue;
-            if (g.Rotation != 0 || texts.Count(t => Covered(t.Box, box) > 0.5) > 0 && box.Width * box.Height > 0.7 * g.Width * g.Height) continue;
+            if (!Used(box)) continue;
             bool turned = !i.Upright || i.Cut;
             byte[]? data = turned ? Png(picture().Crop(box.Left / g.Width, 1 - box.Top / g.Height, box.Right / g.Width, 1 - box.Bottom / g.Height)) : i.Jpeg ?? (i.Pixels is { } p ? Png(p) : null);
             if (data is not null) found.Add(new FlowImage(box, data, i.Jpeg is not null && !turned));
@@ -553,13 +557,23 @@ public static partial class PageLayout
 
     private static List<List<PdfContentBounds>> Groups(List<PdfContentBounds> boxes)
     {
+        // Un plano trae miles: cada grupo guarda su caja y crece, sin volver a contar lo que ya tenía.
         var groups = new List<(PdfContentBounds Box, List<PdfContentBounds> All)>();
         foreach (PdfContentBounds b in boxes)
         {
-            var touching = groups.Where(o => o.Box.Left < b.Right + 4 && o.Box.Right > b.Left - 4 && o.Box.Bottom < b.Top + 4 && o.Box.Top > b.Bottom - 4).ToList();
-            var all = touching.SelectMany(t => t.All).Append(b).ToList();
-            groups.RemoveAll(touching.Contains);
-            groups.Add((Union(all), all));
+            List<PdfContentBounds>? all = null;
+            PdfContentBounds box = b;
+            int kept = 0;
+            for (int i = 0; i < groups.Count; i++)
+            {
+                var o = groups[i];
+                if (!(o.Box.Left < b.Right + 4 && o.Box.Right > b.Left - 4 && o.Box.Bottom < b.Top + 4 && o.Box.Top > b.Bottom - 4)) { groups[kept++] = o; continue; }
+                box = new(Math.Min(box.Left, o.Box.Left), Math.Min(box.Bottom, o.Box.Bottom), Math.Max(box.Right, o.Box.Right), Math.Max(box.Top, o.Box.Top));
+                if (all is null) all = o.All; else all.AddRange(o.All);
+            }
+            groups.RemoveRange(kept, groups.Count - kept);
+            (all ??= []).Add(b);
+            groups.Add((box, all));
         }
         return [.. groups.Select(o => o.All)];
     }

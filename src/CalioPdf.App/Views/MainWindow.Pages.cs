@@ -69,6 +69,7 @@ public sealed partial class MainWindow
                 at => _ = PasteFilesAsync(copied, at)));
         items.Add(On(edit && session?.PageCount != 1, Icons.Trash, T("Eliminar página"), () => _ = PageOperationAsync(page(), (b, p) => PageOperations.Delete(b, [p]), T("Página eliminada. Deshacer la recupera."))));
         items.Add(On(edit && copy, Icons.Extract, T("Extraer página…"), () => _ = ExtractAsync([page()])));
+        items.Add(On(edit && copy && session?.PageCount != 1, Icons.Extract, T("Extraer la página y quitarla…"), () => _ = ExtractAsync([page()], remove: true)));
         items.Add(BeforeAfter(Icons.BlankPage, T("Insertar página en blanco"), at =>
         {
             int like = page();
@@ -94,10 +95,14 @@ public sealed partial class MainWindow
     private List<Control> SelectedPagesItems()
     {
         var pages = Selection;
+        static MenuItem When(bool on, MenuItem item) { item.IsEnabled = on; return item; }
+        bool copy = _session is { CanCopy: true };
         return
         [
             IconItem(Icons.CopyPage, T($"Copiar {pages.Count} páginas"), () => _ = CopyPagesAsync(pages)),
             IconItem(Icons.Extract, T($"Extraer {pages.Count} páginas…"), () => _ = ExtractAsync(pages)),
+            When(copy && _session is { CanModify: true } && pages.Count < _pages.Count, IconItem(Icons.Extract, T("Extraerlas y quitarlas de aquí…"), () => _ = ExtractAsync(pages, remove: true))),
+            When(copy, IconItem(Icons.Extract, T("Extraer cada una en su PDF…"), () => _ = ExtractEachAsync(pages))),
             IconItem(Icons.Trash, T($"Eliminar {pages.Count} páginas"), () => _ = DeleteSelectedAsync()),
             new Separator(),
             IconItem(Icons.RotateLeft, T("Girar a la izquierda"), () => _ = RotateSelectedAsync(false)),
@@ -146,7 +151,7 @@ public sealed partial class MainWindow
             var (w, h) = session.Render.GetGeometry(page).Displayed;
             // 200 ppp se leen bien ampliados; un plano grande se queda en 20 megapíxeles para que otros programas lo admitan.
             double scale = Math.Min(200 / 72.0, Math.Sqrt(20e6 / (w * h)));
-            PageBitmap pixels = await Task.Run(() => session.Render.Render(page, scale));
+            PageBitmap pixels = await Task.Run(() => session.View.Render(page, scale));
             await ToClipboardAsync(pixels, AlphaFormat.Opaque);
             SetStatus(T($"Página {page + 1} copiada como imagen ({pixels.Width} × {pixels.Height}). Pégala con Ctrl+V donde quieras."), Paleta.Good);
         }
@@ -164,7 +169,7 @@ public sealed partial class MainWindow
         {
             await Task.Run(() =>
             {
-                PageBitmap bitmap = session.Render.Render(page, 300 / 72.0);
+                PageBitmap bitmap = session.View.Render(page, 300 / 72.0);
                 // Una página enorme no cabe a 300 ppp: se apuntan los que de verdad lleva.
                 double real = bitmap.Width / session.Render.GetGeometry(page).Displayed.Width * 72;
                 File.WriteAllBytes(path, Pictures.Encode(bitmap, jpg, 90, (int)Math.Round(real), false));

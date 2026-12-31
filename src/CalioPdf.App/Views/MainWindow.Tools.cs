@@ -54,12 +54,14 @@ public sealed partial class MainWindow
             Mine(T("Medir"), T("Área"), Icons.Polygon, T("La superficie de una zona"), () => _ = PlaceAsync(OverlayKind.Area), T("medir superficie")),
             Mine(T("Medir"), T("Ángulo"), Icons.Angle, T("Los grados entre dos lados"), () => _ = PlaceAsync(OverlayKind.Angle), T("medir grados")),
             Mine(T("Medir"), T("Escala"), Icons.Tools, T("Cuánto es en realidad 1 cm del papel"), () => _ = AskScaleAsync(), T("plano 1:100")),
+            Mine(T("Medir"), T("Exportar las medidas"), Icons.Download, T("Una tabla para Excel, con los totales"), () => _ = ExportMeasuresAsync(), T("csv medición presupuesto")),
             Mine(T("Comentar"), T("Dibujar a mano"), Icons.Ink, T("Traza con el ratón o el lápiz"), () => _ = PlaceAsync(OverlayKind.Ink), T("lápiz garabato")),
             Mine(T("Documento"), T("Marcador nuevo"), Icons.Bookmark, T("Para volver a esta parte desde el panel izquierdo"), () => _ = AddBookmarkAsync(), T("índice favorito")),
             Mine(T("Documento"), T("Enlace nuevo"), Icons.Link, T("Una zona que lleva a una web o a otra página"), () => _ = AddLinkAsync(), T("url hipervínculo")),
             Mine(T("Formularios"), T("Preparar formulario"), Icons.Form, T("Poner, mover y cambiar casillas"), () => _ = PrepareFormAsync(), T("crear casillas campos botones desplegable")),
             Mine(T("Firmar"), T("Firma manuscrita"), Icons.Signature, T("Dibujada, escrita o desde una foto"), () => _ = NewSignatureAsync(), T("firmar rúbrica")),
             Mine(T("Firmar"), T("Firmar con certificado"), Icons.Certificate, T("FNMT, DNIe u otro: con valor legal"), () => _ = SignWithCertificateAsync(), T("digital electrónica fnmt dnie pades")),
+            new(T("Firmar"), T("Firmar varios PDF"), Icons.Certificate, T("El mismo certificado en muchos ficheros de una vez"), () => _ = SignWithCertificateAsync(many: []), T("lote masivo digital fnmt dnie carpeta")),
             Mine(T("Firmar"), T("Comprobar las firmas"), Icons.Info, T("Quién firmó y si se ha cambiado algo después"), () => _ = CheckSignaturesAsync(), T("validar verificar")),
             Mine(T("Páginas"), T("Organizar páginas"), Icons.Pages, T("Mover, girar, borrar, insertar y extraer"), () => SetTool(Tool.Organize), T("ordenar rotar eliminar")),
             Mine(T("Proteger"), T("Tachar zonas"), Icons.Redact, T("Marca lo que sobra y se borra de verdad"), () => _ = RedactZonesAsync(), T("censurar ocultar redactar negro dni")),
@@ -94,7 +96,7 @@ public sealed partial class MainWindow
         IReadOnlyDictionary<string, string>? first = start ?? await StartValuesAsync(tool);
         // Entretanto ha podido llegar otro documento: la herramienta se pidió para el de antes.
         if (session != _session && !tool.Creates) return;
-        var form = new ToolForm(tool, _session, Math.Min(CurrentPage(), Math.Max(0, (_session?.PageCount ?? 1) - 1)), fonts, first, (values, say, cancel) => RunToolAsync(tool, values, say, cancel, session), this);
+        var form = new ToolForm(tool, _session, Math.Min(CurrentPage(), Math.Max(0, (_session?.PageCount ?? 1) - 1)), fonts, first, (values, say, cancel) => tool.Id == "tachar-datos" && session is { CanModify: true } ? ReviewFirstAsync(tool, values, say, cancel, session) : RunToolAsync(tool, values, say, cancel, session), this);
         Dialogs.Current = (form, form.OkButton);
         _toolForm = form;
         await form.ShowDialog(this);
@@ -102,6 +104,27 @@ public sealed partial class MainWindow
         Dialogs.Current = null;
         if (form.Accepted && tool.Id is not ("propiedades" or "adjuntar" or "casilla")) Remember(tool, form.Values);
         if (_afterTool is { } after) { _afterTool = null; await after(); }
+        // Recién combinado, lo siguiente es ver si las páginas están en su orden: ahí se arrastran, se giran y se quitan.
+        if (form.Accepted && tool.Id == "combinar" && _session is { FilePath: null, CanModify: true }) SetTool(Tool.Organize);
+    }
+
+    /// <summary>Con el documento abierto, antes de tachar se enseña lo encontrado. En los lotes y en la línea de órdenes se tacha directamente.</summary>
+    private async Task<string?> ReviewFirstAsync(DocumentTool tool, IReadOnlyDictionary<string, string> values, Action<string> say, CancellationToken cancel, DocumentSession session)
+    {
+        try
+        {
+            say(T("Buscando…"));
+            var fonts = (await _editorReady).Fonts;
+            int found = await Task.Run(() => ProtectTools.Find(new ToolInput(session.Bytes, session.DisplayName, new Dictionary<string, string>(values), fonts) { Cancel = cancel }).Count, cancel);
+            // Sin nada en las páginas, lo de siempre: tapa lo que haya en las propiedades y cuenta lo que no ha podido mirar.
+            if (found == 0) return await RunToolAsync(tool, values, say, cancel, session);
+            var kept = new Dictionary<string, string>(values);
+            _afterTool = () => ReviewStrikesAsync(session, kept);
+            return null;
+        }
+        catch (OperationCanceledException) { return T("Cancelado."); }
+        catch (ToolError e) { return Reason.Sentence(e); }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return Reason.Sentence(e); }
     }
 
     private ToolForm? _toolForm;
@@ -416,8 +439,9 @@ public sealed partial class MainWindow
             case "review": if (_picked?.Overlay is { } judged) await ReplyAsync(_picked.Page, judged, "", Enum.Parse<ReviewState>(arg)); await Settle(300); log($"  {_status.Text} · {_picked?.Overlay?.State}"); return true;
             case "pickitem": { OverlayItem[] all = [.. _items]; int n = int.Parse(arg); Pick(_pages[all[n].PageIndex], all[n]); await Settle(200); log($"  {all[n].Label}"); return true; }
             case "notetext": if (_picked is { Overlay: { Spec: { } noted } it } where) await RestyleAsync(where.Page, it, noted with { Text = arg }); await Settle(500); return true;
-            case "scale": { string[] w = arg.Split(' '); _prefs.Scale = new MeasureScale(double.Parse(w[0], System.Globalization.CultureInfo.InvariantCulture) * 2.54 / 72, w[1]); return true; }
+            case "scale": { string[] w = arg.Split(' '); _prefs.Scale = new MeasureScale(double.Parse(w[0], System.Globalization.CultureInfo.InvariantCulture) * 2.54 / 72, w[1]); if (_tab is { } measured) measured.Scale = _prefs.Scale; return true; }
             case "commentsummary": await SummarizeCommentsAsync(); await Settle(700); log($"  {_status.Text} · «{_session?.DisplayName}»"); return true;
+            case "exportmeasures": await ExportMeasuresAsync(arg); log($"  {_status.Text}"); return true;
             case "exportcomments": await ExportCommentsAsync(arg); log($"  {_status.Text}"); return true;
             case "importcomments": await ImportCommentsAsync(arg); await Settle(500); log($"  {_status.Text}"); return true;
             case "night": SetNight(arg == "sí"); await Settle(900); return true;

@@ -23,6 +23,10 @@
     <!-- Los nombres de las funciones en la pila: sin ellos no se sabe quién lanzó un error (Reason.Origin), y deja de pedirse la contraseña de un PDF. -->
     <StackTraceSupport>true</StackTraceSupport>
   </PropertyGroup>
+  <!-- Lee los planos mirando sus propias propiedades por nombre: entero, o un DXF saldría vacío. -->
+  <ItemGroup Condition="'$(Nativo)' == '1'">
+    <TrimmerRootAssembly Include="ACadSharp" />
+  </ItemGroup>
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <SelfContained>true</SelfContained>
     <DebugType>none</DebugType>

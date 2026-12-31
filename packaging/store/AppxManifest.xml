@@ -42,6 +42,7 @@
             </uap:SupportedFileTypes>
             <uap2:SupportedVerbs>
               <uap3:Verb Id="juntar" Parameters="--juntar &quot;%1&quot;">ms-resource:Juntar</uap3:Verb>
+              <uap3:Verb Id="imprimir" Parameters="--imprimir &quot;%1&quot;">ms-resource:Imprimir</uap3:Verb>
               <uap3:Verb Id="comprimir" Parameters="--con comprimir &quot;%1&quot;">ms-resource:Comprimir</uap3:Verb>
               <uap3:Verb Id="word" Parameters="--con a-word &quot;%1&quot;">ms-resource:Word</uap3:Verb>
               <uap3:Verb Id="proteger" Parameters="--con proteger &quot;%1&quot;">ms-resource:Proteger</uap3:Verb>

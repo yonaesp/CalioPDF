@@ -77,7 +77,9 @@ public sealed partial class MainWindow
             return;
         }
         if (session != _session || version != session.Version) return;
+        bool listed = _items.Any(IsComment);
         _items = items;
+        if (_side == Side.Comments || listed != items.Any(IsComment)) RefreshSide();
         _itemsVersion = version;
         ShowFields(fields);
         // Lo elegido puede haber cambiado (Deshacer) o ya no estar.
@@ -231,6 +233,7 @@ public sealed partial class MainWindow
         {
             var made = new OverlaySpec { Kind = kind };
             if (made.IsMarkup) { BeginTextSelection(page, point, 1); return; }
+            if (made.IsMeasure) point = Magnet(page, point, e.Held());
             if (made.IsVertices) { AddVertex(page, point, e.ClickCount); return; }
             _drag = new Drag { Page = page, Mode = DragMode.Create, Start = point };
             _drag.Points.Add(point);
@@ -313,9 +316,11 @@ public sealed partial class MainWindow
             if (drag.Mode == DragMode.Text) { ExtendTextSelection(e.GetPosition(_pagesPanel)); return; }
             drag.Free = (e.Held() & KeyModifiers.Shift) != 0;
             drag.All = (e.Held() & KeyModifiers.Control) != 0;
+            if (drag.Mode == DragMode.Create && _placingSpec is { IsMeasure: true }) point = Magnet(page, point, e.Held());
             ContinueDrag(drag, point);
             return;
         }
+        if (_drag is null && _placingSpec is { IsMeasure: true }) point = Magnet(page, point, e.Held());
         if (_vertices is not null) { MoveVertex(page, point); return; }
         PreviewPlacing(page, point);
         UpdateHover(page, point);
@@ -582,22 +587,26 @@ public sealed partial class MainWindow
             OverlayKind.Text => T("Haz clic donde quieras escribir."),
             OverlayKind.Highlight or OverlayKind.Underline or OverlayKind.StrikeOut or OverlayKind.Squiggly => T("Arrastra sobre el texto que quieras marcar. Esc para terminar."),
             OverlayKind.Ink => T("Dibuja con el ratón. Esc para terminar."),
-            OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Perimeter or OverlayKind.Area => T("Un clic en cada punto; doble clic para acabar. Retroceso quita el último."),
+            OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Perimeter or OverlayKind.Area => T("Un clic en cada punto; doble clic para acabar. Retroceso quita el último.") + (kind is OverlayKind.Perimeter or OverlayKind.Area && _magnetOn ? T(" Con Alt, sin imán.") : ""),
             OverlayKind.Angle => T("Tres clics: en un lado, en el vértice y en el otro lado. Retroceso quita el último."),
             OverlayKind.Cloud => T("Arrastra alrededor de lo que quieras rodear."),
             OverlayKind.Callout => T("Arrastra desde lo que quieras señalar hasta donde vaya el texto."),
-            OverlayKind.Distance => T("Arrastra de un punto al otro. Con Mayúsculas sale recta."),
+            OverlayKind.Distance => T("Arrastra de un punto al otro. Con Mayúsculas sale recta.") + (_magnetOn ? T(" Con Alt, sin imán.") : ""),
             OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Line or OverlayKind.Arrow => T("Arrastra en la página para dibujarlo. Con Mayúsculas sale recto o cuadrado."),
             OverlayKind.Note or OverlayKind.Seal or OverlayKind.Attachment => T("Haz clic donde quieras ponerlo."),
             _ => T("Haz clic donde quieras ponerlo. Con Mayúsculas pulsada, puedes poner varios.")
         });
         UpdatePanel();
+        // Las líneas se van leyendo ya: al llegar el ratón, el imán está listo.
+        if (spec.IsMeasure && _magnetOn && CurrentPage() is var now && now < _pages.Count) LinesOf(_pages[now]);
+        if (spec.IsMeasure && kind != OverlayKind.Angle) await KnowScaleAsync();
     }
 
     private void StopPlacing()
     {
         CancelVertices();
         StopErasing();
+        DropMagnet();
         (_placingMany, _placedMany) = (false, 0);
         if (_placing is null) return;
         _placing = null;
@@ -812,7 +821,7 @@ public sealed partial class MainWindow
     {
         PdfContentBounds box = page.ToUser(rect);
         int index = page.PageIndex, rotation = page.Geometry.Rotation;
-        if (!await RunEditAsync(b => Overlays.Add(b, index, rotation, box, spec, image, Environment.UserName, replaces), done)) return false;
+        if (!await RunEditAsync(b => Overlays.Add(b, index, rotation, box, spec, image, AuthorName, replaces), done)) return false;
         _prefs.Remember(spec);
         RememberSize(page, spec, rect);
         if (keepPlacing) return true;
@@ -947,27 +956,6 @@ public sealed partial class MainWindow
         await RunEditAsync(b => OverlayService.Flatten(b, [item]), T($"{item.Label}: fijado a la página. Ya no se puede mover (Deshacer lo recupera)."));
     }
 
-    private OverlayItem? _copied;
-
-    private void CopyPicked()
-    {
-        if (_picked?.Overlay is not { } item) return;
-        _copied = item;
-        SetStatus(T($"{item.Label}: copiado. Ctrl+V lo pega."));
-    }
-
-    private async Task PasteAsync()
-    {
-        if (_copied is not { } copied || _session is null) return;
-        // El original pudo rehacerse o borrarse desde que se copió.
-        OverlayItem? source = _items.FirstOrDefault(i => i.ObjectNumber == copied.ObjectNumber && i.PageIndex == copied.PageIndex);
-        if (source is null) { SetStatus(T("El objeto copiado ya no está en el documento.")); return; }
-        int page = CurrentPage();
-        double shift = page == source.PageIndex ? 12 : 0;
-        if (await RunEditAsync(b => OverlayService.Duplicate(b, source, page, shift, -shift), T($"{source.Label}: pegado.")))
-            Pick(_pages[page], _items.Where(i => i.PageIndex == page).MaxBy(i => i.Index));
-    }
-
     /// <summary>Las flechas mueven lo elegido 1 punto; con Mayúsculas, 10. Se agrupan en un solo paso de Deshacer.</summary>
     /// <summary>Lo que piden las flechas y todavía no se ha aplicado. Siempre es de lo que está elegido.</summary>
     private Vector _nudge;
@@ -1077,7 +1065,8 @@ public sealed partial class MainWindow
             if (_picked is not null || _groupPage is not null || HasTextSelection) { Pick(null); ClearTextSelection(); return true; }
             return false;
         }
-        if (ctrl && !shift && key == Key.V && _copied is not null) { _ = PasteAsync(); return true; }
+        if (ctrl && !shift && key == Key.V) { _ = PasteAsync(); return true; }
+        if (ctrl && !shift && key == Key.X && _picked?.Overlay is not null) { _ = CutPickedAsync(); return true; }
         if (ctrl && shift && key == Key.C && (_picked?.Overlay?.Spec is not null || _groupPage is not null)) { CopyFormat(); return true; }
         if (ctrl && shift && key == Key.V && _dress is not null) { _ = PasteFormatAsync(); return true; }
         double step = shift ? 10 : 1;
@@ -1086,7 +1075,7 @@ public sealed partial class MainWindow
         switch (key)
         {
             case Key.Delete or Key.Back: _ = DeletePickedAsync(); return true;
-            case Key.C when ctrl: CopyPicked(); return true;
+            case Key.C when ctrl: _ = CopyPickedAsync(); return true;
             case Key.Left: Nudge(-step, 0); return true;
             case Key.Right: Nudge(step, 0); return true;
             case Key.Up: Nudge(0, -step); return true;
@@ -1119,7 +1108,7 @@ public sealed partial class MainWindow
         {
             Pick(page, overlay);
             if (overlay.Spec is { Kind: OverlayKind.Text }) menu.Items.Add(Item(T("Editar el texto"), "", () => EditOverlayText(page, overlay)));
-            menu.Items.Add(Item(T("Copiar"), "Ctrl+C", CopyPicked));
+            menu.Items.Add(Item(T("Copiar"), "Ctrl+C", () => _ = CopyPickedAsync()));
             if (overlay.Spec is { Kind: OverlayKind.Image or OverlayKind.Signature }) menu.Items.Add(MenuGroup(T("Girar y recortar"), [.. TurnItems()]));
             else if (overlay.Spec is not null)
             {
@@ -1139,6 +1128,7 @@ public sealed partial class MainWindow
         {
             menu.Items.Add(Item(link.Uri is null ? LinkText(link) : T("Abrir el enlace"), "", () => _ = FollowAsync(link)));
             if (link.Uri is { } address) menu.Items.Add(Item(T("Copiar la dirección"), "", () => _ = CopyToClipboardAsync(address)));
+            if (_session is { CanModify: true }) menu.Items.Add(Item(T("Cambiar el enlace…"), "", () => _ = ChangeLinkAsync(link)));
             if (_session is { CanModify: true }) menu.Items.Add(Item(T("Quitar el enlace"), "", () => _ = RemoveLinkAsync(link)));
         }
         else if (image is not null)
@@ -1162,6 +1152,7 @@ public sealed partial class MainWindow
             if (HasTextSelection)
             {
                 menu.Items.Add(Item(T("Copiar"), "Ctrl+C", () => _ = CopySelectionAsync()));
+                if (page.SelectedText.Count > 1) menu.Items.Add(Item(T("Copiar como tabla, para Excel"), "", () => _ = CopySelectionAsTableAsync()));
                 menu.Items.Add(new Separator());
                 menu.Items.Add(IconItem(Icons.Highlight, T("Resaltar"), () => _ = PlaceAsync(OverlayKind.Highlight)));
                 menu.Items.Add(IconItem(Icons.Underline, T("Subrayar"), () => _ = PlaceAsync(OverlayKind.Underline)));
@@ -1174,7 +1165,7 @@ public sealed partial class MainWindow
             var here = new List<Control>();
             if (_session?.CanModify == true)
             {
-                if (_copied is not null) here.Add(Item(T("Pegar"), "Ctrl+V", () => _ = PasteAsync()));
+                here.Add(Item(T("Pegar"), "Ctrl+V", () => _ = PasteAsync(page, point)));
                 here.Add(IconItem(Icons.Text, T("Añadir texto aquí"), async () =>
                 {
                     if (!await CommitAllAsync()) return;
@@ -1268,7 +1259,7 @@ public sealed partial class MainWindow
                 }
                 if (spec.Kind is OverlayKind.Note or OverlayKind.Callout || spec.IsMarkup) AddNoteBox(panel, picked, item, spec);
                 if (spec.IsMeasure) panel.Children.Add(new Label { Text = spec.Text, FontSize = 20, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain });
-                if (spec.Kind == OverlayKind.Distance) panel.Children.Add(WideButton(Icons.Ruler, T("Ajustar la escala con esta distancia…"), () => _ = AskScaleAsync(item, picked.Page)));
+                if (spec.Kind == OverlayKind.Distance) panel.Children.Add(WideButton(Icons.Ruler, T("Ajustar la escala…"), () => _ = AskScaleAsync(item, picked.Page)));
                 if (item.Foreign) panel.Children.Add(Muted(T("Lo añadió otro programa: si cambias algo, se vuelve a dibujar con el estilo de este.")));
                 if (!spec.Stretches) OverlayControls(panel, spec, next => _ = RestyleAsync(picked.Page, item, next));
                 if (spec.Kind is OverlayKind.Image or OverlayKind.Signature) panel.Children.Add(TurnRow());

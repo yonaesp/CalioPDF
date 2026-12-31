@@ -13,6 +13,8 @@ Se abren, se cambian y se guardan en tu ordenador. No se envían a ningún servi
 En la carpeta `%LOCALAPPDATA%\CalioPDF` (en un Mac, `~/Library/Application Support/CalioPDF`; en Linux, `~/.local/share/CalioPDF`), solo para que el programa funcione:
 
 - tus ajustes, los últimos valores de cada herramienta (por ejemplo, tu nombre y tu dirección si haces un presupuesto) y la lista de documentos recientes;
+- lo que escribes en los formularios (nombre, dirección, NIF…), para ofrecértelo en el siguiente. Nunca contraseñas, cuentas ni tarjetas. Se apaga en Edición › Preferencias, y al apagarlo se borra;
+- por qué página, con qué tamaño y con qué escala dejaste cada documento reciente, y el nombre que quieras poner en tus comentarios;
 - las firmas manuscritas que guardes y las fuentes e idiomas que añadas;
 - una copia de los cambios sin guardar, para recuperarlos si el programa se cierra de golpe;
 - `errores.log`, con los fallos. No se envía nunca solo (mira «Sugerencias y fallos»).

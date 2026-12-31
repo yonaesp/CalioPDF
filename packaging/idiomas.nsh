@@ -95,6 +95,7 @@ ${TEXTO} QuitarImpresora "También se quita la impresora «${APPNAME}» de Windo
 
 ${TEXTO} DocumentoPdf "Documento PDF" "PDF document" "Document PDF" "PDF-Dokument" "Documento PDF" "Documento PDF"
 ${TEXTO} MenuJuntar "Combinar los elegidos" "Combine the selected files" "Combiner la sélection" "Ausgewählte zusammenführen" "Unisci quelli scelti" "Combinar os selecionados"
+${TEXTO} MenuImprimir "Imprimir…" "Print…" "Imprimer…" "Drucken …" "Stampa…" "Imprimir…"
 ${TEXTO} MenuComprimir "Comprimir…" "Compress…" "Compresser…" "Komprimieren …" "Comprimi…" "Compactar…"
 ${TEXTO} MenuWord "Convertir a Word…" "Convert to Word…" "Convertir en Word…" "In Word umwandeln …" "Converti in Word…" "Converter para Word…"
 ${TEXTO} MenuProteger "Proteger con contraseña…" "Protect with a password…" "Protéger par mot de passe…" "Mit Passwort schützen …" "Proteggi con password…" "Proteger com senha…"

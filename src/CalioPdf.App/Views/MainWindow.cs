@@ -23,7 +23,10 @@ public enum Tool { Select, Hand, EditText, Organize }
 public sealed partial class MainWindow : Window
 {
     private const double PointsToDip = 96.0 / 72.0;
-    private static readonly double[] ZoomSteps = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+    private static readonly double[] ZoomSteps = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, MostZoom];
+    /// <summary>Los de la lista: con todos, «Ajustar ancho» quedaría muy abajo.</summary>
+    private static readonly double[] ZoomChoices = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 8, 16, MostZoom];
+    private const double MostZoom = 64;
 
     private DocumentSession? _session;
     private TextEditService? _editor;
@@ -88,7 +91,7 @@ public sealed partial class MainWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
-        _scroll.ScrollChanged += (_, _) => { ScheduleVisibleWork(); UpdatePageLabel(); PlaceTextBar(); NoteView(); Follow(fromMain: true); };
+        _scroll.ScrollChanged += (_, _) => { ScheduleVisibleWork(); ShowSeen(); UpdatePageLabel(); PlaceTextBar(); NoteView(); Follow(fromMain: true); };
         _scroll.SizeChanged += (_, _) => { if (_fitWidth) ApplyZoom(FitZoom(), keepFit: true); ScheduleVisibleWork(); };
         // Al pasar la ventana a otro monitor cambian los píxeles por DIP.
         ScalingChanged += (_, _) => { foreach (PageView page in _pages) page.SetScale(_zoom * PointsToDip, RenderScaling); if (_second is { } other) other.Density = RenderScaling; ShowPicked(); ScheduleVisibleWork(); };
@@ -140,14 +143,14 @@ public sealed partial class MainWindow : Window
         };
 
         _zoomBox = new ComboBox { Width = Texts.Language == "es" ? 138 : 146, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
-        foreach (double z in ZoomSteps) _zoomBox.Items.Add(Texts.Percent(z));
+        foreach (double z in ZoomChoices) _zoomBox.Items.Add(Texts.Percent(z));
         _zoomBox.Items.Add(T("Ajustar ancho"));
         _zoomBox.Items.Add(T("Ajustar página"));
         _zoomBox.SelectionChanged += (_, _) =>
         {
             if (_zoomBox.SelectedIndex < 0 || _syncingZoomBox) return;
-            if (_zoomBox.SelectedIndex >= ZoomSteps.Length) FitTo(wholePage: _zoomBox.SelectedIndex > ZoomSteps.Length);
-            else ApplyZoom(ZoomSteps[_zoomBox.SelectedIndex]);
+            if (_zoomBox.SelectedIndex >= ZoomChoices.Length) FitTo(wholePage: _zoomBox.SelectedIndex > ZoomChoices.Length);
+            else ApplyZoom(ZoomChoices[_zoomBox.SelectedIndex]);
         };
 
         var root = new DockPanel();
@@ -169,6 +172,7 @@ public sealed partial class MainWindow : Window
         SetupMacMenu(menu);
         Closing += OnClosing;
         // Al irse a otra ventana, soltar la tecla ya no llega aquí.
+        if (!_testing) Activated += (_, _) => _ = LookOutsideAsync();
         Deactivated += (_, _) => { ReleaseSpace(); EndPlacingMany(); };
         WatchUpdates();
         WatchCrash();
@@ -300,6 +304,7 @@ public sealed partial class MainWindow : Window
         // El mismo fichero, abierto ahora con su contraseña de permisos: ocupa el sitio del que había.
         if (same is not null) CloseTabNow(same);
         OpenTab(session);
+        if (_tab is { } opened && opened.Session == session) _ = OpenAsSaidAsync(opened);
         _prefs.AddRecent(path);
         RefreshRecent();
         // Un documento se abre para leerlo: el texto se selecciona, y se edita al pulsar «Editar».
@@ -327,7 +332,6 @@ public sealed partial class MainWindow : Window
         _preparing = false;
         _itemsVersion = -1;
         _picked = null;
-        _copied = null;
         _unprotectAccepted = false;
         _textAnchor = _textFocus = _pendingAnchor = null;
         _drag = null;
@@ -336,15 +340,15 @@ public sealed partial class MainWindow : Window
         HideSearch();
         _toolsView.IsVisible = false;
         BuildPageViews(session);
-        _ = LoadNavAsync();
+        _navLoading = LoadNavAsync();
         if (session is not null)
         {
             session.Changed += OnSessionChanged;
             _leftPanel.IsVisible = tab is { Thumbs: true } && _tool != Tool.Organize;
-            bool again = tab is { Visited: true };
+            bool again = tab is { Visited: true }, placed = again || tab is { Placed: true };
             Vector offset = again ? tab!.Offset : default;
-            _fitWidth = !again || tab!.FitWidth;
-            _fitPage = _beforeFullScreen is not null || again && tab!.FitPage;
+            _fitWidth = !placed || tab!.FitWidth;
+            _fitPage = _beforeFullScreen is not null || placed && tab!.FitPage;
             double zoom = tab?.Zoom ?? 1;
             double? start = tab?.StartAt;
             if (tab is not null) (tab.Visited, tab.StartAt) = (true, null);
@@ -352,7 +356,7 @@ public sealed partial class MainWindow : Window
             {
                 if (_session != session) return;
                 ApplyZoom(_fitWidth ? FitZoom() : zoom, keepFit: _fitWidth);
-                Dispatcher.UIThread.Post(() => { if (start is { } at) GoToPage((int)at); else _scroll.Offset = offset; ScheduleVisibleWork(); }, DispatcherPriority.Loaded);
+                Dispatcher.UIThread.Post(() => { if (start is { } at) { GoToPage((int)at); if (at % 1 > 0.02) MainPosition = at; } else _scroll.Offset = offset; ScheduleVisibleWork(); }, DispatcherPriority.Loaded);
                 ScheduleThumbs();
             }, DispatcherPriority.Loaded);
         }
@@ -388,7 +392,8 @@ public sealed partial class MainWindow : Window
             _pagesPanel.Children.Add(page);
             var thumb = new ThumbItem(i);
             int target = i;
-            thumb.PointerPressed += (_, _) => GoToPage(target);
+            thumb.PointerPressed += (_, e) => { if (e.GetCurrentPoint(thumb).Properties.IsRightButtonPressed || !GoToSpot(target, thumb.PlaceOf(e))) GoToPage(target); };
+            thumb.PointerMoved += (_, e) => { if (e.GetCurrentPoint(thumb).Properties.IsLeftButtonPressed) GoToSpot(target, thumb.PlaceOf(e)); };
             thumb.ContextRequested += (_, e) => { OpenMenu(thumb, null, () => target); e.Handled = true; };
             _thumbs.Children.Add(thumb);
         }
@@ -485,6 +490,13 @@ public sealed partial class MainWindow : Window
         // El que se guarda es el de ahora, aunque al cerrar el diálogo haya otro delante.
         if (_session is not { } session) return false;
         string? path = session.FilePath;
+        if (!saveAs && path is not null && await Task.Run(session.ChangedOutside))
+        {
+            string another = T("Guardar con otro nombre"), over = T("Guardar encima");
+            string answer = await Dialogs.AskAsync(this, T("El fichero ha cambiado"), T($"Desde que abriste «{session.DisplayName}», otro programa u otra persona ha guardado ahí otra versión. Si guardas encima, la suya se pierde."), another, over, T("Cancelar"));
+            if (answer != another && answer != over || _session != session) return false;
+            saveAs = answer == another;
+        }
         if (saveAs || path is null)
         {
             var file = await StorageProvider.SaveFilePickerAsync(SaveOptions());
@@ -601,7 +613,7 @@ public sealed partial class MainWindow : Window
 
     private void StepZoom(int direction, Point? at = null)
     {
-        double next = direction > 0 ? ZoomSteps.FirstOrDefault(z => z > _zoom + 0.001, 4) : ZoomSteps.LastOrDefault(z => z < _zoom - 0.001, 0.25);
+        double next = direction > 0 ? ZoomSteps.FirstOrDefault(z => z > _zoom + 0.001, MostZoom) : ZoomSteps.LastOrDefault(z => z < _zoom - 0.001, 0.25);
         ApplyZoom(next, at: at);
     }
 
@@ -613,8 +625,9 @@ public sealed partial class MainWindow : Window
             foreach (PageView page in _pages)
                 if (_scroll.TranslatePoint(seen, page) is { } inside && new Rect(page.Bounds.Size).Contains(inside)) { under = (page, inside / page.Scale, seen); break; }
         _fitWidth = keepFit;
-        zoom = Math.Clamp(zoom, 0.1, 6);
+        zoom = Math.Clamp(zoom, 0.1, MostZoom);
         double anchor = _scroll.Extent.Height > 0 ? (_scroll.Offset.Y + _scroll.Viewport.Height / 2) / _scroll.Extent.Height : 0;
+        double across = _scroll.Extent.Width > 0 ? (_scroll.Offset.X + _scroll.Viewport.Width / 2) / _scroll.Extent.Width : 0.5;
         bool changed = Math.Abs(zoom - _zoom) > 0.0005;
         if (changed && (_nudge != default || _groupTimer is { IsEnabled: true })) _ = FlushNudgesAsync();
         _zoom = zoom;
@@ -623,7 +636,7 @@ public sealed partial class MainWindow : Window
         foreach (PageView page in _pages) page.SetScale(_zoom * PointsToDip, RenderScaling);
         ShowPicked();
         _syncingZoomBox = true;
-        int index = keepFit ? ZoomSteps.Length + (_fitPage ? 1 : 0) : Array.FindIndex(ZoomSteps, z => Math.Abs(z - zoom) < 0.001);
+        int index = keepFit ? ZoomChoices.Length + (_fitPage ? 1 : 0) : Array.FindIndex(ZoomChoices, z => Math.Abs(z - zoom) < 0.001);
         _zoomBox.SelectedIndex = index;
         if (index < 0) _zoomBox.PlaceholderText = Texts.Percent(zoom);
         _syncingZoomBox = false;
@@ -632,7 +645,7 @@ public sealed partial class MainWindow : Window
             {
                 if (under is { } u && u.Page.TranslatePoint(u.Inside * u.Page.Scale, _scroll) is { } now) _scroll.Offset += now - u.Seen;
                 else if (_scroll.Extent.Height > 0)
-                    _scroll.Offset = new Vector(_scroll.Offset.X, Math.Max(0, anchor * _scroll.Extent.Height - _scroll.Viewport.Height / 2));
+                    _scroll.Offset = new Vector(Math.Max(0, across * _scroll.Extent.Width - _scroll.Viewport.Width / 2), Math.Max(0, anchor * _scroll.Extent.Height - _scroll.Viewport.Height / 2));
                 ScheduleVisibleWork();
             }, DispatcherPriority.Loaded);
         UpdatePageLabel();
@@ -708,6 +721,34 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Muy ampliada, pulsar en su miniatura lleva a ese punto. Falso si la página cabe entera a lo ancho: entonces se va a su principio.</summary>
+    private bool GoToSpot(int index, Point? spot)
+    {
+        if (spot is not { } s || index >= _pages.Count || _pages[index] is not { } page || page.Bounds.Width <= _scroll.Viewport.Width * 1.05) return false;
+        if (_pagesPanel.TranslatePoint(default, page) is not { } origin) return false;
+        var at = new Point(s.X * page.Bounds.Width - origin.X, s.Y * page.Bounds.Height - origin.Y);
+        _scroll.Offset = new Vector(Math.Clamp(at.X - _scroll.Viewport.Width / 2, 0, Math.Max(0, _scroll.Extent.Width - _scroll.Viewport.Width)), Math.Clamp(at.Y - _scroll.Viewport.Height / 2, 0, Math.Max(0, _scroll.Extent.Height - _scroll.Viewport.Height)));
+        return true;
+    }
+
+    /// <summary>En las miniaturas, qué parte de la página se está viendo.</summary>
+    private void ShowSeen()
+    {
+        if (!_leftPanel.IsVisible || _side != Side.Pages) return;
+        bool big = _pages.Count > 0 && _pages.Any(p => p.Bounds.Width > _scroll.Viewport.Width * 1.05);
+        for (int i = 0; i < _thumbs.Children.Count && i < _pages.Count; i++)
+        {
+            if (_thumbs.Children[i] is not ThumbItem thumb) continue;
+            PageView page = _pages[i];
+            Rect seen = big && page.Bounds.Width > 0 ? SeenOf(_scroll, page) : default;
+            thumb.ShowView(seen.Width <= 0 || seen.Height <= 0 ? null : new Rect(seen.X / page.Bounds.Width, seen.Y / page.Bounds.Height, seen.Width / page.Bounds.Width, seen.Height / page.Bounds.Height));
+        }
+    }
+
+    /// <summary>La parte de una página que se ve en la ventana, en los DIP de la página.</summary>
+    internal static Rect SeenOf(ScrollViewer scroll, PageView page) =>
+        scroll.TranslatePoint(default, page) is { } corner ? new Rect(corner, scroll.Viewport).Intersect(new Rect(page.Bounds.Size)) : default;
+
     private async Task RenderVisibleAsync()
     {
         if (_renderLoopRunning || _session is null) { if (_renderLoopRunning) _renderAgain = true; return; }
@@ -727,14 +768,8 @@ public sealed partial class MainWindow : Window
                 foreach (PageView page in visible)
                 {
                     if (session != _session) break;
-                    double scale = page.Scale * renderScaling; // píxeles por punto: Scale ya son DIP por punto
-                    if (page.BitmapVersion == session.Version && Math.Abs(page.BitmapScale - scale) < 0.001) continue;
-                    int version = session.Version;
-                    PageBitmap bitmap;
-                    try { bitmap = await Task.Run(() => session.Render.Render(page.PageIndex, scale)); }
-                    catch (Exception e) when (e is InvalidDataException or ObjectDisposedException) { continue; }
-                    if (session == _session && version == session.Version) page.SetBitmap(bitmap, version, scale, renderScaling);
-                    else _renderAgain = true;
+                    try { if (!await PagePainter.PaintAsync(page, session, renderScaling, () => SeenOf(_scroll, page), () => session == _session)) _renderAgain = true; }
+                    catch (Exception e) when (e is InvalidDataException or ObjectDisposedException) { }
                 }
                 // Si mientras pintaba se ha abierto otro documento, estas páginas ya no son suyas.
                 if (_tool == Tool.EditText && session == _session) await LoadBlocksAsync(visible);
@@ -812,13 +847,13 @@ public sealed partial class MainWindow : Window
             {
                 if (session != _session) break;
                 if (_thumbs.Children[i] is not ThumbItem item || item.Version == session.Version) continue;
-                int version = session.Version;
+                int version = session.Version, look = session.Look;
                 PageGeometry g = session.Render.GetGeometry(i);
                 double scale = 120.0 / Math.Max(1, g.Displayed.Width) * RenderScaling;
                 PageBitmap bitmap;
-                try { bitmap = await Task.Run(() => session.Render.Render(i, scale, annotations: true)); }
+                try { bitmap = await Task.Run(() => session.View.Render(i, scale, annotations: true)); }
                 catch (Exception e) when (e is InvalidDataException or ObjectDisposedException) { continue; }
-                if (session == _session) item.SetBitmap(bitmap, version, RenderScaling);
+                if (session == _session && look == session.Look) item.SetBitmap(bitmap, version, RenderScaling); else i--;
             }
         }
         finally { _thumbsRunning = false; }

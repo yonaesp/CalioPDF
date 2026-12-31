@@ -17,7 +17,9 @@ In English, Spanish, French, German, Italian and Portuguese. It follows the lang
 - **Signs** by hand or with a digital certificate installed in Windows or on your Mac, or in a `.p12` file (PAdES), with a timestamp and long-term validation. It also checks other people's signatures.
 - **Recognizes scanned text** (OCR) in 17 languages, without sending anything anywhere.
 - **Organises pages**: merge, split, rotate, extract, number, crop, several per sheet, booklet and poster.
-- **Converts** to Word, Excel, PowerPoint, images, HTML, EPUB, Markdown and PDF/A, and creates PDFs from images (iPhone HEIC photos too), text, documents and saved emails (`.eml` and `.msg`) with their attachments.
+- **Converts** to Word, Excel, PowerPoint, images, HTML, EPUB, Markdown and PDF/A, and creates PDFs from images (iPhone HEIC photos too), text, documents, AutoCAD drawings (`.dwg` and `.dxf`) and saved emails (`.eml` and `.msg`) with their attachments.
+- **Measures drawings** to scale, snapping to line ends and crossings, and exports the measurements to Excel.
+- **Prints** each page on its own paper size (an A3 drawing on A3), at actual size, as a booklet or as a poster, with a preview of what will come out.
 - **Compares** two PDFs, **compresses**, **protects** with a password, checks accessibility and removes hidden data.
 - **Two PDFs side by side**, with linked scrolling, and a light or dark window.
 - **Feels like Acrobat**: the same keyboard shortcuts and a short guide with a practice PDF (F1, or [on the web](https://caliopdf.com/en/guide/)).
@@ -39,7 +41,7 @@ No account, no ads, no usage statistics. The program only goes online for what t
 **Windows will say it does not recognise the program** ("Windows protected your PC"). That is because the installer has no paid code-signing certificate, not because it found anything. To continue: *More info* › *Run anyway*. To check first that the file is the one published here, its SHA-256 hash is on the release page:
 
 ```powershell
-Get-FileHash .\CalioPDF-1.3.0-instalador.exe
+Get-FileHash .\CalioPDF-1.4.0-instalador.exe
 ```
 
 ### On a Mac
@@ -57,13 +59,13 @@ You need 64-bit Linux (x64) with a desktop, from 2022 or later. It is tested on 
 - **Ubuntu, Debian, Mint**: download `CalioPDF-…-linux-x64.deb` from the [latest release](https://github.com/yonaesp/CalioPDF/releases/latest) and open it, or install it from the terminal:
 
   ```bash
-  sudo apt install ./CalioPDF-1.3.0-linux-x64.deb
+  sudo apt install ./CalioPDF-1.4.0-linux-x64.deb
   ```
 
 - **Others**: download the `.AppImage`, allow it to run and open it. There is nothing to install.
 
   ```bash
-  chmod +x CalioPDF-1.3.0-linux-x64.AppImage && ./CalioPDF-1.3.0-linux-x64.AppImage
+  chmod +x CalioPDF-1.4.0-linux-x64.AppImage && ./CalioPDF-1.4.0-linux-x64.AppImage
   ```
 
 To sign, use your certificate as a `.p12` or `.pfx` file; smart cards are not supported yet. Printing needs `cups-client`; scanning, `sane-utils`; and reading aloud, `speech-dispatcher` or `espeak-ng`. Most desktops include them, and if one is missing the program tells you which.
@@ -85,10 +87,10 @@ It is written with .NET 10 and Avalonia. It builds on Linux or Windows; the inst
 mkdir -p cache/nuget cache/dotnet-home
 docker compose -f docker/docker-compose.yml build
 docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
-docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.3.0
+docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.4.0
 ```
 
-The result is `dist/CalioPDF-1.3.0-instalador.exe`. Code comments are in Spanish.
+The result is `dist/CalioPDF-1.4.0-instalador.exe`. Code comments are in Spanish.
 
 ## The name
 

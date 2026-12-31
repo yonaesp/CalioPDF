@@ -28,18 +28,27 @@ internal static class PageRules
 
     /// <summary>Las rayas que se ven: cuenta el color (un recuadro blanco sin borde no es una raya), lo que va dentro de un grupo y cada trazo suelto. Y el
     /// color que más se repite en ellas.</summary>
-    public static (List<(double X0, double X1, double Y)> Across, List<(double X, double Y0, double Y1)> Down, string Color, List<(PdfContentBounds Box, string? Fill, bool Framed)> Boxes) Visible(PdfiumDocument render, int page)
+    public static (List<(double X0, double X1, double Y)> Across, List<(double X, double Y0, double Y1)> Down, string Color, List<(PdfContentBounds Box, string? Fill, bool Framed)> Boxes, bool Dyed) Visible(PdfiumDocument render, int page)
     {
+        // Si detrás del texto puede haber algo que no sea el papel: una foto, un fondo, una raya gorda.
+        bool dyed = false;
+        int strips = 0;
         PageGeometry g = render.GetGeometry(page);
         var across = new List<(double X0, double X1, double Y)>();
         var down = new List<(double X, double Y0, double Y1)>();
         var colors = new Dictionary<string, int>();
         var boxes = new List<(PdfContentBounds Box, string? Fill, bool Framed)>();
-        foreach (VectorShape shape in render.GetShapes(page, images: false))
+        IReadOnlyList<VectorShape> shapes = render.GetShapes(page, images: false, other: () => dyed = true);
+        dyed |= shapes.Count >= 60_000;
+        foreach (VectorShape shape in shapes)
+        {
+            dyed |= shape.Stroke is not (null or "#FFFFFF") && shape.Thick;
             foreach (PdfContentBounds b in shape.Parts)
             {
                 double w = b.Width, h = b.Height;
                 bool thin = h <= 2.6 && w > 5 || w <= 2.6 && h > 5;
+                // Muchas tiras finas juntas hacen un fondo.
+                if (shape.Fill is not (null or "#FFFFFF")) { if (!thin && w > 2.6 && h > 2.6) dyed = true; else if (++strips > 40) dyed = true; }
                 bool seen = shape.Stroke is not null || shape.Fill is { } f && (thin || f is not ("#FFFFFF" or "#FEFEFE") && shape.FillOpacity > 0.02);
                 if (!seen || w * h > 0.8 * g.Width * g.Height) continue;
                 if (thin) { string c = (shape.Stroke ?? shape.Fill!)[1..]; colors[c] = colors.GetValueOrDefault(c) + 1; }
@@ -52,7 +61,8 @@ internal static class PageRules
                     if (w > 50 && h > 12) boxes.Add((b, shape.Fill is null or "#FFFFFF" ? null : shape.Fill[1..], shape.Stroke is not null));
                 }
             }
-        return (Join(across.Take(8000).Select(l => (l.Y, l.X0, l.X1))).ConvertAll(l => (l.From, l.To, l.At)), Join(down.Take(8000).Select(l => (l.X, l.Y0, l.Y1))), colors.Count == 0 ? "A6A6A6" : colors.MaxBy(c => c.Value).Key, boxes);
+        }
+        return (Join(across.Take(8000).Select(l => (l.Y, l.X0, l.X1))).ConvertAll(l => (l.From, l.To, l.At)), Join(down.Take(8000).Select(l => (l.X, l.Y0, l.Y1))), colors.Count == 0 ? "A6A6A6" : colors.MaxBy(c => c.Value).Key, boxes, dyed);
     }
 
     /// <summary>Une los trozos de una misma raya: Word dibuja el borde de una tabla celda a celda.</summary>

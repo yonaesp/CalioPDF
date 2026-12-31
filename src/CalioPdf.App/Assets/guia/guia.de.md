@@ -48,6 +48,7 @@ Ein Test, ein Vordruck oder eine Liste: ein Häkchen nach dem anderen.
 > Wenn Sie die Größe eines Häkchens ändern, werden die nächsten genauso groß. Bei Stempeln und Unterschriften ist es ebenso.
 > Ist das PDF ein Formular, klicken Sie auf das erste Feld: [[Tab]] geht zum nächsten.
 > Ein Vordruck ohne Felder? **Werkzeuge › Felder erkennen** legt sie für Sie an.
+> Was Sie in ein Formular schreiben, wird im nächsten vorgeschlagen, das danach fragt: Name, Adresse, Steuernummer. Es bleibt nur auf Ihrem Computer und lässt sich unter **Bearbeiten › Einstellungen** ausschalten.
 
 # Unterschreiben und signieren
 @icono Signature
@@ -58,6 +59,7 @@ Von Hand für den Alltag; mit Zertifikat, wenn es gegenüber Dritten gelten muss
 1. **Signieren › Neue Unterschrift**: Zeichnen Sie sie, tippen Sie sie, oder nehmen Sie sie aus einem Foto.
 2. Klicken Sie an die gewünschte Stelle. Sie bleibt für das nächste Mal gespeichert.
 3. Zum Signieren mit einem digitalen Zertifikat: **Signieren › Mit Zertifikat signieren**.
+> Viele Dokumente? **Signieren › Mehrere PDFs signieren** signiert alle, mit nur einer Kennworteingabe und in jedem an derselben Stelle.
 > Signieren Sie zuletzt: Jede spätere Änderung macht die Signatur mit Zertifikat ungültig.
 > **Signieren › Signaturen des Dokuments prüfen** sagt, wer signiert hat und ob danach etwas geändert wurde.
 
@@ -70,7 +72,8 @@ Ein schwarzes Rechteck darüber löscht nichts: Der Text liegt noch darunter. Hi
 1. **Werkzeuge › Bereiche schwärzen**, oder [[Umschalt+Y]].
 2. Ziehen Sie über alle Daten, die weg sollen. Es können mehrere sein.
 3. Klicken Sie auf **Schwärzen** und speichern Sie das Dokument.
-> **Daten suchen und schwärzen** findet nur die Namen, die Sie angeben, sowie Ausweisnummern, E-Mail-Adressen oder Telefonnummern.
+> **Daten suchen und schwärzen** findet die Namen, die Sie angeben, Ausweisnummern, E-Mail-Adressen oder Telefonnummern. Zuerst sehen Sie die Liste: Entfernen Sie das Häkchen bei allem, was bleiben soll.
+> Dieselbe Angabe an derselben Stelle auf allen Seiten? Markieren Sie eine und klicken Sie auf **Die letzte auf allen Seiten wiederholen**.
 > Vor dem Versenden entfernt **Verborgene Daten entfernen** den Autor, die Datumsangaben und alles, was man nicht sieht.
 
 # Kommentieren und durchsehen
@@ -81,10 +84,9 @@ Ein schwarzes Rechteck darüber löscht nichts: Der Text liegt noch darunter. Hi
 Markieren Sie einen Text mit der Maus, und daneben erscheint eine Leiste mit den üblichen Aktionen.
 1. Wählen Sie kopieren, hervorheben, unterstreichen, durchstreichen oder kommentieren.
 2. Für eine einzelne Notiz [[S]] und ein Klick. Um mit einem Pfeil auf etwas zu zeigen: **Kommentieren › Legende**.
-3. Im Bereich rechts können Sie auf Kommentare antworten und sie als erledigt markieren.
+3. Im Bereich rechts können Sie auf Kommentare antworten und sie als erledigt markieren. Alle zusammen, zum Suchen und Sortieren, stehen links auf der Registerkarte der Kommentare.
 > [[U]] hebt hervor; [[Umschalt+U]] wechselt zu Unterstreichen und Durchstreichen.
 > **Format kopieren** ([[Strg+Umschalt+C]]) überträgt Farbe und Schrift von einem hinzugefügten Element auf ein anderes.
-> In einem Plan **Kommentieren › Abstand messen**: Geben Sie vorher den Maßstab an. Auch Umfang, Fläche und Winkel lassen sich messen.
 
 # Seiten: ordnen, zusammenführen und teilen
 @icono Pages
@@ -94,8 +96,9 @@ Markieren Sie einen Text mit der Maus, und daneben erscheint eine Leiste mit den
 Die Seiten, wie Karten auf dem Tisch.
 1. **Seiten verwalten**: Ziehen Sie sie, um die Reihenfolge zu ändern.
 2. Drehen, löschen, duplizieren oder extrahieren Sie die ausgewählten.
-3. **Datei › Dateien zusammenführen** macht aus mehreren PDFs eines, in der gewünschten Reihenfolge. Auf Wunsch kommen vorn ein Deckblatt und ein Inhaltsverzeichnis dazu: Ein Klick auf einen Titel führt zu seiner Seite.
+3. **Datei › Dateien zusammenführen** macht aus mehreren PDFs, Word-Dokumenten und Bildern eines. Bei jedem wählen Sie, welche Seiten hineinkommen. Vorne können ein Deckblatt und ein Inhaltsverzeichnis stehen: Ein Klick auf einen Titel führt zu seiner Seite.
 > Sie können auch ein PDF aus dem Explorer ziehen und zwischen zwei Seiten ablegen.
+> Mit der rechten Maustaste extrahieren Sie die gewählten Seiten, extrahieren und entfernen sie oder speichern jede als eigenes PDF.
 > [[Strg+Umschalt+D]] löscht die angezeigte Seite; [[Strg+Umschalt+T]] fügt dahinter eine leere ein.
 
 # Scans, Word und Excel
@@ -107,6 +110,29 @@ Vom Foto eines Papiers zu etwas, das man durchsuchen, kopieren oder bearbeiten k
 3. **Datei › Umwandeln** macht daraus Word, Excel, PowerPoint oder Text.
 > **Datei › Öffnen** macht aus einer Word-Datei, einem Handyfoto oder einer gespeicherten E-Mail (.eml oder .msg) ein PDF, mit den Anhängen darin.
 > Tabellen kommen in Excel mit Beträgen als Zahlen an, bereit zum Summieren.
+> Nur eine Tabelle: **Bearbeiten › Eine Tabelle für Excel kopieren**, einen Rahmen darum ziehen und in Ihr Tabellenblatt einfügen.
+
+# Drucken
+@icono Print
+@slug drucken
+Was Sie in der Vorschau sehen, kommt so aus dem Drucker.
+1. [[Strg+P]]. Unter „Papier“ wählt **Je nach Seite** A3 für einen A3-Plan und A4 für einen Brief, wenn der Drucker beides hat.
+2. Unter „Größe“ lässt **Nur zu große verkleinern** alles, was passt, in seiner Größe. **Originalgröße** ändert sie nie.
+3. Wählen Sie die Seiten, die Kopien und ob beidseitig gedruckt wird.
+> **Broschüre** ordnet die Seiten so, dass Sie die Blätter in der Mitte falten und heften können.
+> **Poster auf mehreren Blättern** teilt einen großen Plan auf Blätter zum Zusammenkleben auf, mit Schnittmarken.
+> **Nur das Ausgefüllte** druckt die Daten auf ein Formular, das Sie schon auf Papier haben.
+
+# Pläne
+@icono Ruler
+@slug plaene
+Öffnen, messen und maßstabsgetreu drucken, auch Pläne aus AutoCAD.
+1. **Datei › Öffnen** macht aus einem DWG- oder DXF-Plan ein PDF: jedes Layout auf einem eigenen Blatt, mit seinen Ebenen.
+2. **Kommentieren › Abstand messen**. Enthält der Plan seinen Maßstab, wird er automatisch verwendet; sonst wählen Sie ihn unter **Kommentieren › Messmaßstab**.
+3. Ziehen Sie von einem Punkt zum anderen. Der Magnet führt den Zeiger zu Endpunkten und Kreuzungen der Linien; mit [[Alt]] lässt er los.
+> Auch Umfänge, Flächen und Winkel lassen sich messen. **Kommentieren › Maße nach Excel exportieren** schreibt sie in eine Liste, mit Summen.
+> Ebenen schalten Sie links im Bereich ([[F4]]) ein und aus, und gedruckt wird, was Sie sehen.
+> Beim Umwandeln eines Plans erfahren Sie, was nicht gezeichnet werden konnte, zum Beispiel 3D-Volumenkörper. Fotos erscheinen, wenn sie im selben Ordner liegen.
 
 # Viele Dateien auf einmal
 @icono Magic
@@ -129,6 +155,9 @@ Die Kleinigkeiten, die man hundertmal am Tag braucht.
 2. [[Z]] und ziehen: Dieser Bereich füllt das Fenster.
 3. Ziehen Sie mit gedrücktem Mausrad, um sich auf der Seite zu bewegen, mit jedem Werkzeug. Ohne Rad halten Sie [[Leertaste]] gedrückt und ziehen.
 > [[G]] kopiert einen Bereich als Bild, bereit zum Einfügen in eine E-Mail, oder seinen Text, auch aus einem Scan.
+> Bei starkem Zoom zeigt ein Rahmen in der Miniatur, welchen Teil Sie sehen: Ziehen Sie ihn, um woandershin zu gelangen.
+> Mit [[Strg+F]] suchen Sie auf Wunsch nur ganze Wörter oder achten auf Groß- und Kleinschreibung, und alle Treffer stehen in einer Liste.
+> Jedes Dokument öffnet sich dort, wo Sie aufgehört haben. Unter **Datei › Zuletzt geöffnet** hält die Nadel eines immer oben.
 > Immer dieselben Dokumente? Unter **Bearbeiten › Einstellungen** zeigt „Zuletzt Geöffnetes wieder öffnen“ sie beim Start wieder, auf der Seite, auf der Sie waren.
 > **Ansicht › Zwei Dokumente nebeneinander** stellt ein anderes PDF daneben und bewegt beide zusammen; das Kettenglied trennt sie. Ein Klick auf das andere, und Sie bearbeiten dieses.
 > Lieber ein dunkles Fenster? **Bearbeiten › Einstellungen**, „Aussehen des Fensters“. Der Nachtmodus unter **Ansicht** verdunkelt auch die Seite.

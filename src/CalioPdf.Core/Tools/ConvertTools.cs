@@ -62,14 +62,7 @@ public static class ConvertTools
         PdfDocument document = TextEditService.OpenDocument(i.Bytes);
         IReadOnlyList<int> pages = i.Pages(render.PageCount);
         if (pages.Count == 0) throw new ToolError(T("no hay páginas que convertir."));
-        var read = new List<FlowPage>();
-        foreach (int p in pages)
-        {
-            i.Cancel.ThrowIfCancellationRequested();
-            i.Progress?.Invoke(T($"Leyendo la página {read.Count + 1} de {pages.Count}"));
-            read.Add(PageLayout.Read(document, render, p, i.Cancel));
-        }
-        return read;
+        return [.. EachPage.Read(pages, p => PageLayout.Read(document, render, p, i.Cancel), i.Cancel, n => i.Progress?.Invoke(T($"Leyendo la página {n} de {pages.Count}")))];
     }
 
     /// <summary>Un escaneo no tiene texto que pasar: se avisa en vez de dar un fichero vacío.</summary>

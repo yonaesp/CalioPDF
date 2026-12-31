@@ -33,7 +33,7 @@ public sealed class ThumbItem : Border
         Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
         _frame = new Border
         {
-            Child = _image,
+            Child = new Panel { Children = { _image, _view } },
             Background = Brushes.White,
             MinHeight = 150,
             BorderBrush = Paleta.Divider,
@@ -42,6 +42,26 @@ public sealed class ThumbItem : Border
         };
         _stack.Children.Add(_frame);
         _stack.Children.Add(new Label { Text = (pageIndex + 1).ToString(), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12, Foreground = Paleta.TextMuted });
+    }
+
+    public void Outdate() => Version = -1;
+
+    private readonly Border _view = new() { BorderBrush = Paleta.AccentBrush, BorderThickness = new Thickness(1.5), Background = new SolidColorBrush(Color.Parse("#221473E6")), IsVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
+    /// <summary>La parte de la página que se ve en la ventana, de 0 a 1. Null, o si se ve entera, sin recuadro.</summary>
+    public void ShowView(Rect? part)
+    {
+        Size size = _image.Bounds.Size;
+        if (part is not { } p || size.Width < 1 || p.Width > 0.98 && p.Height > 0.98 || p.Width <= 0 || p.Height <= 0) { _view.IsVisible = false; return; }
+        (_view.Width, _view.Height, _view.Margin) = (Math.Max(4, p.Width * size.Width), Math.Max(4, p.Height * size.Height), new Thickness(p.X * size.Width, p.Y * size.Height, 0, 0));
+        _view.IsVisible = true;
+    }
+
+    /// <summary>Dónde se ha pulsado, de 0 a 1; null fuera de la página.</summary>
+    public Point? PlaceOf(Avalonia.Input.PointerEventArgs e)
+    {
+        Point at = e.GetPosition(_image);
+        Size size = _image.Bounds.Size;
+        return size.Width < 1 || at.X < 0 || at.Y < 0 || at.X > size.Width || at.Y > size.Height ? null : new Point(at.X / size.Width, at.Y / size.Height);
     }
 
     public void SetBitmap(PageBitmap page, int version, double renderScaling)

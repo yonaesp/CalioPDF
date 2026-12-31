@@ -15,10 +15,10 @@ public static class JoinTools
 {
     public static IEnumerable<DocumentTool> All() =>
     [
-        new("combinar", T("Páginas"), T("Combinar archivos"), "Combine", T("Varios PDF en uno, con índice y portada si quieres"), Join)
+        new("combinar", T("Páginas"), T("Combinar archivos"), "Combine", T("Varios PDF en uno, también con Word e imágenes, y con índice y portada si quieres"), Join)
         {
             Creates = true, Accept = T("Combinar"), Words = T("juntar unir fusionar índice portada tabla de contenidos"),
-            Fields = [new("ficheros", T("PDF, en su orden"), FieldKind.Files) { Extensions = ["pdf"] }, new("marcadores", T("Un marcador con el nombre de cada archivo"), FieldKind.Check, "sí"), .. Front],
+            Fields = [new("ficheros", T("Ficheros, en su orden"), FieldKind.Files) { Extensions = ["pdf", .. Importer.Extensions.Select(e => e[1..])] }, new("marcadores", T("Un marcador con el nombre de cada archivo"), FieldKind.Check, "sí"), .. Front],
         },
     ];
 
@@ -34,18 +34,12 @@ public static class JoinTools
     private static ToolResult Join(ToolInput i)
     {
         string[] files = i.Paths("ficheros");
-        if (files.Length < 2) throw new ToolError(T("para combinar hacen falta al menos dos PDF."));
-        var parts = new List<(string Name, byte[] Bytes)>();
-        foreach (string file in files)
-        {
-            i.Progress?.Invoke(T($"{parts.Count + 1} de {files.Length}: {Path.GetFileName(file)}"));
-            i.Cancel.ThrowIfCancellationRequested();
-            parts.Add((Path.GetFileNameWithoutExtension(file), DocumentSession.Readable(File.ReadAllBytes(file))));
-        }
+        if (files.Length < 2) throw new ToolError(T("para combinar hacen falta al menos dos ficheros."));
+        var (parts, notes) = CreateTools.Pieces(i, files);
         i.Progress?.Invoke(T("Combinando…"));
         byte[] all = Together(parts, i);
         using PdfiumDocument made = PdfiumDocument.Open(all);
-        return new ToolResult(all, T($"Combinados {files.Length} archivos ({made.PageCount} páginas).")) { Title = i.On("portada") && i.Text("título").Trim() is { Length: > 0 } title ? title : T("Combinado") };
+        return new ToolResult(all, string.Join(" ", [T($"Combinados {files.Length} archivos ({made.PageCount} páginas)."), .. notes])) { Title = i.On("portada") && i.Text("título").Trim() is { Length: > 0 } title ? title : T("Combinado") };
     }
 
     /// <summary>Los junta en su orden y pone delante lo que pida el formulario (<see cref="Front"/>).</summary>

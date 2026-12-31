@@ -5,7 +5,7 @@ namespace CalioPdf.Core.Rendering;
 
 /// <summary>Enlace mínimo con PDFium (binarios de bblanchon/pdfium-binaries). PDFium no es seguro entre hilos:
 /// toda llamada pasa por <see cref="Lock"/>.</summary>
-internal static class Native
+internal static partial class Native
 {
     private const string Lib = "pdfium";
 
@@ -124,6 +124,17 @@ public sealed record PageBitmap(int Width, int Height, byte[] Bgra)
         for (int y = 0; y < h; y++) Buffer.BlockCopy(Bgra, (y0 + y) * Stride + x0 * 4, part, y * w * 4, w * 4);
         return new PageBitmap(w, h, part);
     }
+
+    /// <summary>Girado un cuarto de vuelta a la derecha.</summary>
+    public PageBitmap TurnedRight()
+    {
+        var turned = new byte[Bgra.Length];
+        Span<uint> to = MemoryMarshal.Cast<byte, uint>(turned.AsSpan());
+        ReadOnlySpan<uint> from = MemoryMarshal.Cast<byte, uint>(Bgra.AsSpan());
+        for (int y = 0; y < Height; y++)
+            for (int x = 0, row = y * Width; x < Width; x++) to[x * Height + Height - 1 - y] = from[row + x];
+        return new PageBitmap(Height, Width, turned);
+    }
 }
 
 /// <summary>Una letra dibujada, con su caja en el espacio de usuario PDF (sin restar el origen de la caja visible).</summary>
@@ -146,6 +157,8 @@ public sealed record PdfiumImage(int Depth, double Left, double Bottom, double R
 /// <summary>Un dibujo de la página: un trazo o una imagen, con la matriz que lo coloca.</summary>
 public sealed record VectorShape(string Matrix)
 {
+    /// <summary>La raya se ve gorda: puede tapar un texto entero.</summary>
+    public bool Thick { get; init; }
     public string Path { get; init; } = "";
     public string? Fill { get; init; }
     public string? Stroke { get; init; }
@@ -214,7 +227,7 @@ public readonly record struct PageGeometry(double CropLeft, double CropBottom, d
 
 /// <summary>Un documento abierto en PDFium a partir de bytes en memoria. Solo lee y pinta: las ediciones las hace
 /// KillerPdf.Engine y se vuelve a abrir el resultado.</summary>
-public sealed class PdfiumDocument : IDisposable
+public sealed partial class PdfiumDocument : IDisposable
 {
     private IntPtr _doc;
     private IntPtr _buffer;
@@ -321,22 +334,45 @@ public sealed class PdfiumDocument : IDisposable
         return new PageBitmap(width, height, pixels);
     }
 
+    /// <summary>Tope de seguridad: una página enorme a mucho zoom no debe agotar la memoria. Para ver una parte a su medida, <see cref="RenderPart"/>.</summary>
+    public const long MostPixels = 60_000_000;
+
+    /// <summary>Lo que mide una página entera a esa escala, en píxeles.</summary>
+    public static (int Width, int Height) SizeAt(PageGeometry geometry, double scale)
+    {
+        (double w, double h) = geometry.Displayed;
+        return ((int)Math.Clamp(Math.Round(w * scale), 1, int.MaxValue / 8), (int)Math.Clamp(Math.Round(h * scale), 1, int.MaxValue / 8));
+    }
+
     /// <summary>Pinta una página. <paramref name="scale"/> son píxeles por punto (1 = 72 ppp).</summary>
     public PageBitmap Render(int index, double scale, bool annotations = true)
     {
-        PageGeometry geometry = GetGeometry(index);
-        (double w, double h) = geometry.Displayed;
-        int width = Math.Max(1, (int)Math.Round(w * scale)), height = Math.Max(1, (int)Math.Round(h * scale));
-        // Tope de seguridad: una página enorme a mucho zoom no debe agotar la memoria.
-        const long maxPixels = 60_000_000;
-        if ((long)width * height > maxPixels)
+        (int width, int height) = SizeAt(GetGeometry(index), scale);
+        if ((long)width * height > MostPixels)
         {
-            double shrink = Math.Sqrt(maxPixels / ((double)width * height));
+            double shrink = Math.Sqrt(MostPixels / ((double)width * height));
             width = Math.Max(1, (int)(width * shrink));
             height = Math.Max(1, (int)(height * shrink));
             // Una página larguísima y muy estrecha: el lado corto se queda en 1 y el largo seguiría pasándose.
-            (width, height) = ((int)Math.Min(width, maxPixels / height), (int)Math.Min(height, maxPixels / width));
+            (width, height) = ((int)Math.Min(width, MostPixels / height), (int)Math.Min(height, MostPixels / width));
         }
+        return Paint(index, scale, width, height, 0, 0, width, height, annotations);
+    }
+
+    /// <summary>Pinta solo un trozo de la página, con los mismos píxeles que tendría entera a esa escala. Es lo que deja ver un plano nítido a mucho zoom.</summary>
+    public PageBitmap RenderPart(int index, double scale, int left, int top, int width, int height, bool annotations = true)
+    {
+        (int all, int high) = SizeAt(GetGeometry(index), scale);
+        left = Math.Clamp(left, 0, all - 1);
+        top = Math.Clamp(top, 0, high - 1);
+        width = Math.Clamp(width, 1, all - left);
+        height = Math.Clamp(height, 1, high - top);
+        if ((long)width * height > MostPixels) throw new ArgumentOutOfRangeException(nameof(width));
+        return Paint(index, scale, all, high, left, top, width, height, annotations);
+    }
+
+    private PageBitmap Paint(int index, double scale, int all, int high, int left, int top, int width, int height, bool annotations)
+    {
         byte[] pixels = new byte[width * height * 4];
         var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
         try
@@ -350,9 +386,9 @@ public sealed class PdfiumDocument : IDisposable
                 {
                     Native.FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
                     int flags = Native.FlagLcdText | (annotations ? Native.FlagAnnotations : 0);
-                    Native.FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, flags);
+                    Native.FPDF_RenderPageBitmap(bitmap, page, -left, -top, all, high, 0, flags);
                     // Las casillas de un formulario no van con las demás anotaciones: sin esto, uno relleno se ve en blanco.
-                    if (annotations && Form() is var form && form != IntPtr.Zero) Native.FPDF_FFLDraw(form, bitmap, page, 0, 0, width, height, 0, flags);
+                    if (annotations && Form() is var form && form != IntPtr.Zero) Native.FPDF_FFLDraw(form, bitmap, page, -left, -top, all, high, 0, flags);
                 }
                 finally
                 {
@@ -453,7 +489,9 @@ public sealed class PdfiumDocument : IDisposable
     }
 
     /// <summary>Las imágenes de la página tal como vienen: el JPEG original si lo es, o sus puntos (con transparencia si la tiene).</summary>
-    public IReadOnlyList<PdfiumImage> GetImages(int index)
+    /// <param name="wanted">Si se da, solo se leen las que diga (se le enseñan sin sus puntos); las demás salen vacías. Las de dentro de un grupo, no salen. De un
+    /// JPEG basta su fichero: descomprimirlo para nada era media conversión a Word.</param>
+    public IReadOnlyList<PdfiumImage> GetImages(int index, Func<PdfiumImage, bool>? wanted = null)
     {
         var found = new List<PdfiumImage>();
         long room = ImageRoom;
@@ -467,10 +505,11 @@ public sealed class PdfiumDocument : IDisposable
                 void Visit(IntPtr o, int depth)
                 {
                     int type = Native.FPDFPageObj_GetType(o);
-                    if (type == 5 && depth < 8) { for (uint i = 0, n = (uint)Math.Max(0, Native.FPDFFormObj_CountObjects(o)); i < n; i++) Visit(Native.FPDFFormObj_GetObject(o, i), depth + 1); return; }
+                    if (type == 5 && depth < 8) { if (wanted is null) for (uint i = 0, n = (uint)Math.Max(0, Native.FPDFFormObj_CountObjects(o)); i < n; i++) Visit(Native.FPDFFormObj_GetObject(o, i), depth + 1); return; }
+                    if (type == 3 && wanted is not null && Clipped(o, Outline(o, depth)) is var outline && !wanted(outline)) { found.Add(outline); return; }
                     // Miles de imágenes, o la misma repetida, agotarían la memoria: por encima de esto ya no se leen.
                     if (type == 3 && room <= 0) { ImagesLeftOut++; return; }
-                    if (type == 3 && ReadImage(page, o, depth) is { } image)
+                    if (type == 3 && ReadImage(page, o, depth, whole: wanted is null) is { } image)
                     {
                         room -= Weight(image);
                         found.Add(depth == 0 ? Clipped(o, image) : image);
@@ -524,16 +563,19 @@ public sealed class PdfiumDocument : IDisposable
         return (l, b, r, t);
     }
 
-    private PdfiumImage? ReadImage(IntPtr page, IntPtr o, int depth = 0)
+    /// <summary>Una imagen sin sus puntos: dónde está y cómo.</summary>
+    private static PdfiumImage Outline(IntPtr o, int depth)
     {
         if (Native.FPDFPageObj_GetBounds(o, out float l, out float b, out float r, out float t) == 0) (l, b, r, t) = (0, 0, 0, 0);
-        IntPtr shown = Native.FPDFImageObj_GetRenderedBitmap(_doc, page, o);
-        PageBitmap? pixels = shown == IntPtr.Zero ? null : Pixels(shown);
-        IntPtr plain = Native.FPDFImageObj_GetBitmap(o);
-        PageBitmap? own = plain == IntPtr.Zero ? null : Pixels(plain);
+        return new PdfiumImage(depth, l, b, r, t, null, null)
+            { Upright = Native.FPDFPageObj_GetMatrix(o, out Native.MatrixF m) == 0 || m.A > 0 && m.D > 0 && Math.Abs(m.B) + Math.Abs(m.C) < 0.02 * (m.A + m.D) };
+    }
+
+    private unsafe PdfiumImage? ReadImage(IntPtr page, IntPtr o, int depth = 0, bool whole = true)
+    {
         // La pintada lleva la transparencia, pero sale al tamaño de la página: si no tiene, vale más la suya.
-        bool clear = pixels is not null && Transparent(pixels);
-        PageBitmap? best = clear || own is null ? pixels : own;
+        IntPtr shown = Native.FPDFImageObj_GetRenderedBitmap(_doc, page, o);
+        bool clear = shown != IntPtr.Zero && Transparent(shown);
         byte[]? jpeg = null;
         if (!clear && Native.FPDFImageObj_GetImageFilterCount(o) == 1 && Filter(o) == "DCTDecode")
         {
@@ -542,10 +584,25 @@ public sealed class PdfiumDocument : IDisposable
             try { if (Native.FPDFImageObj_GetImageDataRaw(o, buffer, size) == size && size > 0) { jpeg = new byte[size]; Marshal.Copy(buffer, jpeg, 0, (int)size); } }
             finally { Marshal.FreeHGlobal(buffer); }
         }
-        return best is null && jpeg is null ? null : new PdfiumImage(depth, l, b, r, t, best, jpeg)
-            { Upright = Native.FPDFPageObj_GetMatrix(o, out Native.MatrixF m) == 0 || m.A > 0 && m.D > 0 && Math.Abs(m.B) + Math.Abs(m.C) < 0.02 * (m.A + m.D) };
+        PageBitmap? best = null;
+        if (whole || jpeg is null)
+        {
+            IntPtr plain = clear ? IntPtr.Zero : Native.FPDFImageObj_GetBitmap(o);
+            best = plain == IntPtr.Zero ? null : Pixels(plain);
+            if (best is null && shown != IntPtr.Zero) (best, shown) = (Pixels(shown), IntPtr.Zero);
+        }
+        if (shown != IntPtr.Zero) Native.FPDFBitmap_Destroy(shown);
+        return best is null && jpeg is null ? null : Outline(o, depth) with { Pixels = best, Jpeg = jpeg };
 
-        static bool Transparent(PageBitmap p) { for (int i = 3; i < p.Bgra.Length; i += 4) if (p.Bgra[i] < 250) return true; return false; }
+        static bool Transparent(IntPtr bitmap)
+        {
+            int w = Native.FPDFBitmap_GetWidth(bitmap), h = Native.FPDFBitmap_GetHeight(bitmap), stride = Native.FPDFBitmap_GetStride(bitmap);
+            if (Native.FPDFBitmap_GetFormat(bitmap) != 4 || w <= 0 || h <= 0 || (long)w * h > 60_000_000) return false;
+            byte* data = (byte*)Native.FPDFBitmap_GetBuffer(bitmap);
+            for (int y = 0; y < h; y++)
+                for (byte* at = data + (long)y * stride + 3, end = at + 4L * w; at < end; at += 4) if (*at < 250) return true;
+            return false;
+        }
         static string Filter(IntPtr o)
         {
             IntPtr name = Marshal.AllocHGlobal(64);
@@ -560,18 +617,16 @@ public sealed class PdfiumDocument : IDisposable
                 if (w <= 0 || h <= 0 || (long)w * h > 60_000_000) return null;
                 int from = format switch { 1 => 1, 2 => 3, 3 or 4 => 4, _ => 0 };
                 if (from == 0) return null;
-                byte[] row = new byte[stride], pixels = new byte[w * h * 4];
-                IntPtr data = Native.FPDFBitmap_GetBuffer(bitmap);
-                for (int y = 0; y < h; y++)
-                {
-                    Marshal.Copy(data + y * stride, row, 0, stride);
-                    for (int x = 0, at = y * w * 4; x < w; x++, at += 4)
+                byte[] pixels = new byte[w * h * 4];
+                byte* data = (byte*)Native.FPDFBitmap_GetBuffer(bitmap);
+                fixed (byte* made = pixels)
+                    for (int y = 0; y < h; y++)
                     {
-                        int i = x * from;
-                        (pixels[at], pixels[at + 1], pixels[at + 2]) = from == 1 ? (row[i], row[i], row[i]) : (row[i], row[i + 1], row[i + 2]);
-                        pixels[at + 3] = format == 4 ? row[i + 3] : (byte)255;
+                        byte* row = data + (long)y * stride, to = made + (long)y * w * 4;
+                        if (format == 4) { Buffer.MemoryCopy(row, to, w * 4L, w * 4L); continue; }
+                        for (int x = 0; x < w; x++, row += from, to += 4)
+                            (to[0], to[1], to[2], to[3]) = from == 1 ? (row[0], row[0], row[0], (byte)255) : (row[0], row[1], row[2], (byte)255);
                     }
-                }
                 return new PageBitmap(w, h, pixels);
             }
             finally { Native.FPDFBitmap_Destroy(bitmap); }
@@ -579,7 +634,7 @@ public sealed class PdfiumDocument : IDisposable
     }
 
     /// <summary>Lo dibujado en la página que no es texto, en su orden: trazos e imágenes, con su recorte. Los degradados van como imagen.</summary>
-    public IReadOnlyList<VectorShape> GetShapes(int index, bool images = true)
+    public IReadOnlyList<VectorShape> GetShapes(int index, bool images = true, Action? other = null)
     {
         var shapes = new List<VectorShape>();
         long room = ImageRoom;
@@ -611,7 +666,7 @@ public sealed class PdfiumDocument : IDisposable
                 var all = Times((m.A, m.B, m.C, m.D, m.E, m.F), outer);
                 if (type == 5) { for (uint i = 0, n = (uint)Math.Max(0, Native.FPDFFormObj_CountObjects(o)); i < n; i++) Visit(Native.FPDFFormObj_GetObject(o, i), all, own, depth + 1); return; }
                 string matrix = string.Join(' ', new[] { all.A, all.B, all.C, all.D, all.E, all.F }.Select(v => Math.Round(v, 5).ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)));
-                if (!images && type != 2) return;
+                if (!images && type != 2) { other?.Invoke(); return; }
                 if (type == 3) { if (room <= 0) ImagesLeftOut++; else if (ReadImage(page, o) is { } image) { room -= Weight(image); shapes.Add(new VectorShape(matrix) { Image = image, Clips = own }); } return; }
                 if (type == 4)
                 {
@@ -631,7 +686,7 @@ public sealed class PdfiumDocument : IDisposable
                 if (count > 0) Native.FPDFPageObj_GetDashArray(o, dashes, (nuint)count);
                 shapes.Add(new VectorShape(matrix)
                 {
-                    Path = path, Clips = own, Parts = Parts(o, all), EvenOdd = fill == 1, Width = width, Dashes = dashes, FillOpacity = fa / 255.0, StrokeOpacity = sa / 255.0,
+                    Path = path, Clips = own, Parts = Parts(o, all), Thick = width * Math.Max(1, Math.Max(Math.Abs(all.A) + Math.Abs(all.B), Math.Abs(all.C) + Math.Abs(all.D))) > 1.6, EvenOdd = fill == 1, Width = width, Dashes = dashes, FillOpacity = fa / 255.0, StrokeOpacity = sa / 255.0,
                     Fill = fill == 0 ? null : $"#{fr:X2}{fg:X2}{fb:X2}", Stroke = stroke == 0 ? null : $"#{sr:X2}{sg:X2}{sb:X2}"
                 });
             }
@@ -855,9 +910,49 @@ public sealed class PdfiumDocument : IDisposable
         }
     }
 
-    /// <summary>Los trazos de la página, en su orden y con sus colores: rectángulos, líneas y rellenos.</summary>
-    public IReadOnlyList<(PdfiumObject Object, string? Fill, string? Stroke, double Width)> GetPaths(int index)
+    /// <summary>Las líneas rectas dibujadas en la página, también dentro de los bloques. De una curva, solo sus extremos. Para engancharse a ellas al medir.</summary>
+    public IReadOnlyList<(double X0, double Y0, double X1, double Y1)> GetLines(int index, int most = 400_000)
     {
+        var lines = new List<(double, double, double, double)>();
+        lock (Native.Lock)
+        {
+            IntPtr page = Load(index);
+            if (page == IntPtr.Zero) return lines;
+            try { for (int i = 0, n = Native.FPDFPage_CountObjects(page); i < n && lines.Count < most; i++) Visit(Native.FPDFPage_GetObject(page, i), (1, 0, 0, 1, 0, 0), 0); }
+            finally { Native.FPDF_ClosePage(page); }
+        }
+        return lines;
+
+        void Visit(IntPtr o, (double A, double B, double C, double D, double E, double F) by, int depth)
+        {
+            if (o == IntPtr.Zero || depth > 8 || Native.FPDFPageObj_GetType(o) is var type && type is not (2 or 5)) return;
+            Native.FPDFPageObj_GetMatrix(o, out Native.MatrixF n);
+            var m = (A: n.A * by.A + n.B * by.C, B: n.A * by.B + n.B * by.D, C: n.C * by.A + n.D * by.C, D: n.C * by.B + n.D * by.D, E: n.E * by.A + n.F * by.C + by.E, F: n.E * by.B + n.F * by.D + by.F);
+            if (type == 5) { for (uint i = 0, k = (uint)Math.Max(0, Native.FPDFFormObj_CountObjects(o)); i < k && lines.Count < most; i++) Visit(Native.FPDFFormObj_GetObject(o, i), m, depth + 1); return; }
+            (double X, double Y) start = default, last = default;
+            for (int i = 0, k = Native.FPDFPath_CountSegments(o), curve = 0; i < k && lines.Count < most; i++)
+            {
+                IntPtr s = Native.FPDFPath_GetPathSegment(o, i);
+                if (s == IntPtr.Zero || Native.FPDFPathSegment_GetPoint(s, out float px, out float py) == 0) continue;
+                (double X, double Y) at = (px * m.A + py * m.C + m.E, px * m.B + py * m.D + m.F);
+                int kind = Native.FPDFPathSegment_GetType(s);
+                // Una curva son tres puntos, y solo el último está en ella.
+                if (kind == 1 && ++curve % 3 != 0) continue;
+                if (kind != 1) curve = 0;
+                if (kind == 2) start = at;
+                else if (kind == 1) lines.Add((at.X, at.Y, at.X, at.Y));
+                else lines.Add((last.X, last.Y, at.X, at.Y));
+                last = at;
+                if (Native.FPDFPathSegment_GetClose(s) != 0 && (Math.Abs(last.X - start.X) > 1e-6 || Math.Abs(last.Y - start.Y) > 1e-6)) { lines.Add((last.X, last.Y, start.X, start.Y)); last = start; }
+            }
+        }
+    }
+
+    /// <summary>Los trazos de la página, en su orden y con sus colores: rectángulos, líneas y rellenos.</summary>
+    /// <param name="unseen">Si se da, se llena con los que parecen no verse: del mismo color que lo que tienen debajo.</param>
+    public IReadOnlyList<(PdfiumObject Object, string? Fill, string? Stroke, double Width)> GetPaths(int index, Unseen? unseen = null)
+    {
+        Undercoat? under = unseen is null ? null : new Undercoat();
         lock (Native.Lock)
         {
             IntPtr page = Load(index);
@@ -868,17 +963,58 @@ public sealed class PdfiumDocument : IDisposable
                 for (int i = 0, n = Native.FPDFPage_CountObjects(page); i < n; i++)
                 {
                     IntPtr o = Native.FPDFPage_GetObject(page, i);
-                    if (Native.FPDFPageObj_GetType(o) != 2) continue;
+                    int type = Native.FPDFPageObj_GetType(o);
+                    if (type != 2 && under is null) continue;
                     if (Native.FPDFPageObj_GetBounds(o, out float l, out float b, out float r, out float t) == 0) (l, b, r, t) = (0, 0, 0, 0);
+                    if (type != 2) { var other = Clip(o, l, b, r, t); under!.Add(other, null); unseen!.Others.Add(other); continue; }
                     if (Native.FPDFPath_GetDrawMode(o, out int fill, out int stroke) == 0) (fill, stroke) = (0, 0);
-                    Native.FPDFPageObj_GetFillColor(o, out uint fr, out uint fg, out uint fb, out _);
+                    Native.FPDFPageObj_GetFillColor(o, out uint fr, out uint fg, out uint fb, out uint fa);
                     Native.FPDFPageObj_GetStrokeColor(o, out uint sr, out uint sg, out uint sb, out _);
                     Native.FPDFPageObj_GetStrokeWidth(o, out float width);
-                    paths.Add((new PdfiumObject(2, l, b, r, t, 0, 0) { Seen = Clip(o, l, b, r, t) }, fill == 0 ? null : $"#{fr:X2}{fg:X2}{fb:X2}", stroke == 0 ? null : $"#{sr:X2}{sg:X2}{sb:X2}", width));
+                    var seen = Clip(o, l, b, r, t);
+                    if (under is not null && (fill != 0 || stroke != 0))
+                    {
+                        uint? color = stroke == 0 && fa == 255 ? fr << 16 | fg << 8 | fb : null;
+                        if (color is { } same && under.Matches(seen, same)) unseen!.Paths.Add(paths.Count);
+                        else { under.Add(seen, color is not null && Native.FPDFPath_CountSegments(o) is >= 4 and <= 5 ? color : null); unseen!.Others.Add(seen); }
+                    }
+                    paths.Add((new PdfiumObject(2, l, b, r, t, 0, 0) { Seen = seen }, fill == 0 ? null : $"#{fr:X2}{fg:X2}{fb:X2}", stroke == 0 ? null : $"#{sr:X2}{sg:X2}{sb:X2}", width));
                 }
                 return paths;
             }
             finally { Native.FPDF_ClosePage(page); }
+        }
+    }
+
+    /// <summary>Los trazos que parecen no verse, por su puesto, y la zona de todo lo demás.</summary>
+    public sealed class Unseen
+    {
+        public HashSet<int> Paths { get; } = [];
+        public List<(double Left, double Bottom, double Right, double Top)> Others { get; } = [];
+    }
+
+    /// <summary>Lo ya dibujado en la página, para saber sobre qué cae lo siguiente.</summary>
+    private sealed class Undercoat
+    {
+        private readonly List<((double Left, double Bottom, double Right, double Top) Box, uint? Color)> _drawn = [];
+        private int _room = 4_000_000;
+
+        /// <param name="color">El de un rectángulo relleno y sin borde; de lo demás, nada.</param>
+        public void Add((double Left, double Bottom, double Right, double Top) box, uint? color) => _drawn.Add((box, color));
+
+        /// <summary>Todo lo que hay debajo de esa zona es de ese color: el papel, o un relleno que la cubre entera.</summary>
+        public bool Matches((double Left, double Bottom, double Right, double Top) box, uint color)
+        {
+            // Dos líneas de texto seguidas se rozan: solo cuenta lo que entra más de un punto, o la mitad si el trazo es más fino.
+            double w = Math.Min(1, (box.Right - box.Left) / 2), h = Math.Min(1, (box.Top - box.Bottom) / 2);
+            for (int i = _drawn.Count - 1; i >= 0; i--)
+            {
+                if (--_room < 0) return false;
+                var (d, paint) = _drawn[i];
+                if (Math.Min(d.Right, box.Right) - Math.Max(d.Left, box.Left) <= w || Math.Min(d.Top, box.Top) - Math.Max(d.Bottom, box.Bottom) <= h) continue;
+                return paint == color && d.Left <= box.Left + 0.2 && d.Bottom <= box.Bottom + 0.2 && d.Right >= box.Right - 0.2 && d.Top >= box.Top - 0.2;
+            }
+            return color == 0xFFFFFF;
         }
     }
 

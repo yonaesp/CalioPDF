@@ -40,6 +40,6 @@ Usa estas piezas de terceros, cada una con su licencia (los ficheros de esta car
   Se compila con scripts/compilar-ocr.sh; a Tesseract se le añade docker/ocr/puente.cpp.
 - Avalonia $AVALONIA (MIT), SkiaSharp $SKIA y HarfBuzzSharp $HARF (MIT)$([ $NATIVO != win32 ] || echo ", ANGLE (BSD)"): la interfaz y las imágenes.
 - .NET $NET (MIT): el entorno de ejecución. System.Drawing.Common $DRAWING (MIT): imprimir. OnnxRuntime $ONNX (MIT), solo su parte .NET.
-- Markdig $(v Markdig) (BSD-2): Markdown. LibTiff.NET $(v BitMiracle.LibTiff.NET) (BSD-3): TIFF. ZXing.Net $(v ZXing.Net) (Apache-2.0): códigos QR y de barras. MimeKitLite $(v MimeKitLite) (MIT): correos.
+- Markdig $(v Markdig) (BSD-2): Markdown. LibTiff.NET $(v BitMiracle.LibTiff.NET) (BSD-3): TIFF. ZXing.Net $(v ZXing.Net) (Apache-2.0): códigos QR y de barras. MimeKitLite $(v MimeKitLite) (MIT): correos. ACadSharp $(v ACadSharp) (MIT): planos DWG y DXF.
 - Fuentes Liberation (SIL OFL 1.1), dentro del motor: fuente de último recurso.
 TXT

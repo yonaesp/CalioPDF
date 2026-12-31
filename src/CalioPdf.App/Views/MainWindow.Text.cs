@@ -155,7 +155,7 @@ public sealed partial class MainWindow
         var marks = ranges.Select(r => (r.Page, Boxes: session.Render.GetText(r.Page).Boxes(r.From, r.To))).Where(m => m.Boxes.Count > 0).ToList();
         if (marks.Count == 0) return;
         var rotations = marks.ToDictionary(m => m.Page, m => _pages[m.Page].Geometry.Rotation);
-        string author = Environment.UserName;
+        string author = AuthorName;
         await RunEditAsync(bytes =>
         {
             foreach (var (page, boxes) in marks)
@@ -183,6 +183,7 @@ public sealed partial class MainWindow
 
     private Border BuildSearchBar()
     {
+        MakeSearchToggles();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
         timer.Tick += (_, _) => { timer.Stop(); _ = SearchAsync(); };
         _searchBox.TextChanged += (_, _) => { timer.Stop(); timer.Start(); };
@@ -197,6 +198,8 @@ public sealed partial class MainWindow
                 else StepHit((e.Held() & KeyModifiers.Shift) != 0 ? -1 : 1);
             }
         };
+        // La lista, tan ancha como la fila de botones: si no, una línea larga estira la barra entera.
+        _searchCount.LayoutUpdated += (_, _) => { if (_searchCount.Parent is Control { Bounds.Width: > 100 } row && Math.Abs(_searchList.Width - row.Bounds.Width) is not < 0.5) _searchList.Width = row.Bounds.Width; };
         return _searchBar = new Border
         {
             IsVisible = false, Background = Paleta.Chrome, BorderBrush = Paleta.Divider, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
@@ -212,14 +215,14 @@ public sealed partial class MainWindow
                         Orientation = Orientation.Horizontal, Spacing = 4,
                         Children =
                         {
-                            _searchBox, _searchCount,
+                            _searchBox, _searchCount, _matchCase, _wholeWord, _listToggle,
                             ToolButton(Icons.Replace, T("Reemplazar (Ctrl+H)"), () => ShowReplace(!_replaceRow.IsVisible)),
                             ToolButton(Icons.Close, T("Cerrar (Esc)"), HideSearch),
                             ToolButton(Icons.Prev, T("Anterior (Mayús+Intro)"), () => StepHit(-1)),
                             ToolButton(Icons.Next, T("Siguiente (Intro)"), () => StepHit(1))
                         }
                     },
-                    BuildReplaceRow()
+                    BuildReplaceRow(), BuildSearchList()
                 }
             }
         };
@@ -244,6 +247,7 @@ public sealed partial class MainWindow
         _hit = -1;
         _searchedFor = "";
         ShowHits();
+        FillSearchList([], []);
         _scroll.Focus();
     }
 
@@ -260,13 +264,16 @@ public sealed partial class MainWindow
         _searchedVersion = version;
         _hits = [];
         _hit = -1;
-        if (query.Trim().Length == 0) { _searchCount.Text = ""; ShowHits(); return; }
+        if (query.Trim().Length == 0) { _searchCount.Text = ""; ShowHits(); FillSearchList([], []); return; }
         var hits = new List<(int, IReadOnlyList<PdfContentBounds>)>();
+        var around = new List<Found>();
+        bool exact = _matchCase.IsChecked == true, word = _wholeWord.IsChecked == true;
         bool anyText = false;
         // Primero, tal cual: un «?» puede ser una interrogación. Si así no está, vale por una letra, y «*» por varias.
         foreach (bool wild in PageText.HasWildcards(query) ? new[] { false, true } : [false])
         {
             if (hits.Count > 0) break;
+            around.Clear();
             _wildSearch = wild;
             for (int p = 0; p < session.PageCount; p++)
             {
@@ -276,11 +283,27 @@ public sealed partial class MainWindow
                 catch (ObjectDisposedException) { return; }
                 if (cancel.IsCancellationRequested || session != _session || version != session.Version) return;
                 anyText |= text.Letters.Count > 0;
-                hits.AddRange((wild ? text.FindWild(query) : text.Find(query, _wholeWord.IsChecked == true)).Select(f => (page, text.Boxes(f.From, f.To))).Where(h => h.Item2.Count > 0));
+                foreach (var (from, to) in wild ? text.FindWild(query) : text.Find(query, word, exact))
+                {
+                    var boxes = text.Boxes(from, to);
+                    if (boxes.Count == 0) continue;
+                    hits.Add((page, boxes));
+                    around.Add(new Found(page, Around(text, from - 40, from), Around(text, from, to + 1), Around(text, to + 1, to + 71)));
+                }
                 if (p % 50 == 49) _searchCount.Text = T($"pág. {p + 1}…");
             }
         }
         _hits = hits;
+        List<Found> aside = FoundAside(session, query, word, exact);
+        FillSearchList(around, aside);
+        if (hits.Count == 0 && aside.Count > 0)
+        {
+            _searchCount.Text = "0";
+            ShowSearchList(true);
+            if (!keep) SetStatus(T($"«{query}» no está en las páginas, pero sí en los comentarios o en los marcadores."));
+            ShowHits();
+            return;
+        }
         if (hits.Count == 0)
         {
             _searchCount.Text = "0";
@@ -317,6 +340,7 @@ public sealed partial class MainWindow
             page.Redraw();
         }
         if (_hits.Count > 0) _searchCount.Text = T($"{_hit + 1} de {_hits.Count}");
+        MarkInList();
         if (scroll && current is { } box) ScrollTo(_pages[_hits[_hit].Page], box);
     }
 

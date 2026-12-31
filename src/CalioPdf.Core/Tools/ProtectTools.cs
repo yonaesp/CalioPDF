@@ -137,6 +137,9 @@ public static partial class ProtectTools
         return id[8] == '0' + control || id[8] == "JABCDEFGHI"[control];
     }
 
+    /// <summary>Tiene forma de cuenta o de tarjeta, aunque esté mal copiada: no se recuerda nunca. Las cuentas solas no bastan: 1 de cada 97 textos corrientes las cumple.</summary>
+    public static bool IsBankData(string text) => Regex.IsMatch(Regex.Replace(text, @"[\s.\-]", ""), @"^[A-Za-z]{2}\d{2}[A-Za-z0-9]{11,}$") || text.Count(char.IsAsciiDigit) >= 13;
+
     /// <summary>Lo que se va a tachar, para enseñarlo antes.</summary>
     public static IReadOnlyList<(int Page, string Text, IReadOnlyList<PdfContentBounds> Areas)> Find(ToolInput i) => Find(i, out _, out _);
 
@@ -163,7 +166,7 @@ public static partial class ProtectTools
         PdfDocument document = TextEditService.OpenDocument(i.Bytes);
         var reader = new PdfPageContentReader(document);
         var wanted = new HashSet<int>(i.Pages(reader.PageCount));
-        var pages = Enumerable.Range(0, reader.PageCount).Select(p => wanted.Contains(p) ? reader.Read(p) : null).ToList();
+        var pages = EachPage.Read([.. Enumerable.Range(0, reader.PageCount)], p => wanted.Contains(p) ? reader.Read(p) : null, i.Cancel).ToList();
         var found = new List<(int, string, IReadOnlyList<PdfContentBounds>)>();
         var covered = new Dictionary<int, List<PdfContentBounds>>();
         foreach (var (options, valid) in Wanted(i))
@@ -195,7 +198,12 @@ public static partial class ProtectTools
         return found;
     }
 
-    private static ToolResult RedactFound(ToolInput i)
+    private static ToolResult RedactFound(ToolInput i) => RedactFound(i, null, []);
+
+    /// <summary>Lo mismo, después de revisar la lista: se tachan esas zonas, y fuera de la página todo lo buscado menos los textos que se han perdonado.</summary>
+    public static ToolResult RedactChosen(ToolInput i, IReadOnlyList<(int Page, PdfContentBounds Area)> zones, IReadOnlyCollection<string> spared) => RedactFound(i, zones, spared);
+
+    private static ToolResult RedactFound(ToolInput i, IReadOnlyList<(int Page, PdfContentBounds Area)>? chosen, IReadOnlyCollection<string> spared)
     {
         if (i.Text("texto").Trim().Length == 0 && !new[] { "dni", "iban", "tarjeta", "teléfono", "correo" }.Any(i.On))
             throw new ToolError(T("escribe un texto o marca qué datos se tachan."));
@@ -204,21 +212,22 @@ public static partial class ProtectTools
         int outside = 0, hard = 0;
         bool whole = i.Pages(PdfAccess.Pages(TextEditService.OpenDocument(source)).Count).Count() == PdfAccess.Pages(TextEditService.OpenDocument(source)).Count;
         // El mismo dato suele estar también en el título, en un marcador o en la descripción de una imagen.
-        if (whole) (source, outside, hard) = HiddenData.RewriteTexts(source, Struck(i), i.Cancel);
+        if (whole) (source, outside, hard) = HiddenData.RewriteTexts(source, Struck(i, spared), i.Cancel);
         string left = unread.Count == 0 ? "" : T($" Ojo: no se ha podido mirar {Named(unread)}, porque {(unread.Count == 1 ? T("es una imagen o casi no tiene") : T("son imágenes o casi no tienen"))} texto: pasa antes «Reconocer texto (OCR)».");
         if (badNotes.Count > 0) left += T($" Hay anotaciones mal escritas que no se han podido mirar en {Named(badNotes)}.");
         if (hard > 0) left += T(" Hay partes del fichero mal escritas que no se han podido mirar.");
         if (InfoTools.HasAttachments(TextEditService.OpenDocument(source))) left += T(" Los ficheros adjuntos no se han mirado.");
         if (!whole) left += T(" Lo que haya fuera de esas páginas (propiedades, marcadores) sigue igual.");
-        if (found.Count == 0 && outside == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, T("No se ha encontrado nada que tachar.") + left) { NothingDone = true };
+        int count = chosen?.Count ?? found.Count;
+        if (count == 0 && outside == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, T("No se ha encontrado nada que tachar.") + left) { NothingDone = true };
         string note = "";
         byte[] done = source;
-        if (found.Count > 0) done = Redact(source, [.. found.SelectMany(f => f.Areas.Select(a => (f.Page, a)))], i.Text("rótulo"), i.Cancel, out note);
-        if (outside > 0) note += found.Count > 0 ? T(" También estaba en las propiedades, los marcadores u otros textos que no se ven, y se ha tapado.") : "";
-        string count = found.Count switch { 0 => T("Solo estaba en las propiedades, los marcadores u otros textos que no se ven: se ha tapado"), 1 => T("Tachado 1 dato"), _ => T($"Tachados {found.Count} datos") };
+        if (count > 0) done = Redact(source, chosen ?? [.. found.SelectMany(f => f.Areas.Select(a => (f.Page, a)))], i.Text("rótulo"), i.Cancel, out note);
+        if (outside > 0) note += count > 0 ? T(" También estaba en las propiedades, los marcadores u otros textos que no se ven, y se ha tapado.") : "";
+        string said = count switch { 0 => T("Solo estaba en las propiedades, los marcadores u otros textos que no se ven: se ha tapado"), 1 => T("Tachado 1 dato"), _ => T($"Tachados {count} datos") };
         // Al cambiar solo los textos de fuera, lo de antes sigue en el fichero, detrás de lo nuevo: se rehace entero.
-        if (found.Count == 0) done = Rebuilt(done);
-        return ToolResult.Of(done, $"{count}.{note}{left}") with { NothingDone = unread.Count > 0 || badNotes.Count > 0 };
+        if (count == 0) done = Rebuilt(done);
+        return ToolResult.Of(done, $"{said}.{note}{left}") with { NothingDone = unread.Count > 0 || badNotes.Count > 0 };
     }
 
     /// <summary>El fichero escrito de nuevo, sin nada de sus versiones anteriores.</summary>
@@ -234,7 +243,7 @@ public static partial class ProtectTools
         : pages.Count <= 20 ? T($"las páginas {string.Join(", ", pages.SkipLast(1).Select(p => p + 1))} y {pages[^1] + 1}") : T($"{pages.Count} páginas ({string.Join(", ", pages.Take(20).Select(p => p + 1))}…)");
 
     /// <summary>Un texto con lo buscado tapado.</summary>
-    private static Func<string, string> Struck(ToolInput i)
+    private static Func<string, string> Struck(ToolInput i, IReadOnlyCollection<string> spared)
     {
         var wanted = Wanted(i);
         var known = new Dictionary<string, string>();
@@ -245,7 +254,7 @@ public static partial class ProtectTools
             // Todo se busca en el texto de verdad: tras tapar «Juan», «Juan Pérez» ya no aparecería.
             char[]? made = null;
             foreach (var (options, valid) in wanted)
-                foreach (var (start, length, _) in PdfRedactionSearch.FindInText(text, options, i.Cancel).Where(m => valid is null || valid(m.Value)))
+                foreach (var (start, length, _) in PdfRedactionSearch.FindInText(text, options, i.Cancel).Where(m => (valid is null || valid(m.Value)) && !spared.Contains(m.Value, StringComparer.OrdinalIgnoreCase)))
                     (made ??= text.ToCharArray()).AsSpan(start, length).Fill('█');
             string done = made is null ? text : new string(made);
             if (known.Count < 50_000 && text.Length < 500) known[text] = done;

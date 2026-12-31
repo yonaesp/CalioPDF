@@ -72,7 +72,7 @@ public sealed class ToolForm : Window
             form.Children.Add(row);
         }
         _cancel = new Button { Content = T("Cancelar"), Padding = new Thickness(14, 6), IsCancel = true };
-        _ok = new Button { Content = tool.Accept, Padding = new Thickness(14, 6), IsDefault = true, Background = Paleta.AccentBrush, Foreground = Brushes.White };
+        _ok = new Button { Content = tool.Id == "tachar-datos" && session is not null ? T("Buscar") : tool.Accept, Padding = new Thickness(14, 6), IsDefault = true, Background = Paleta.AccentBrush, Foreground = Brushes.White };
         _cancel.Click += (_, _) => Close();
         _ok.Click += async (_, _) =>
         {
@@ -162,7 +162,7 @@ public sealed class ToolForm : Window
                 none.Click += (_, _) => { name.Text = T("Sin elegir"); Set(field.Key, ""); };
                 DockPanel.SetDock(none, Avalonia.Controls.Dock.Right);
                 return Labelled(new DockPanel { Children = { choose, none, name } });
-            case FieldKind.Files: return Labelled(FileList(this, field.Label, field.Extensions, Values[field.Key].Split(['\n', '*'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), paths => Set(field.Key, string.Join('\n', paths))));
+            case FieldKind.Files: return Labelled(FileList(this, field.Label, field.Extensions, Values[field.Key].Split(['\n', '*'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), paths => Set(field.Key, string.Join('\n', paths)), pages: _tool.Id is "combinar" or "crear-desde-ficheros"));
             case FieldKind.Table: return Table(field);
             default:
                 var box = new TextBox { Text = value, PlaceholderText = field.Hint ?? (field.Kind == FieldKind.Pages ? T("Todas. O, por ejemplo: 1-3, 7, 10-") : null), FontSize = 13 };
@@ -216,16 +216,37 @@ public sealed class ToolForm : Window
         return new StackPanel { Spacing = 6, Children = { list, add } };
     }
 
-    /// <summary>Varios ficheros: se añaden, se quitan y se cambian de orden.</summary>
-    internal static Control FileList(Window owner, string title, IReadOnlyList<string> extensions, IEnumerable<string> start, Action<IReadOnlyList<string>> changed)
+    /// <summary>Un fichero de la lista y qué páginas se cogen de él; vacío, todas.</summary>
+    private sealed class Piece(string entry)
     {
-        var paths = new System.Collections.ObjectModel.ObservableCollection<string>(start);
-        var list = new ListBox { Height = 150, FontSize = 12.5, ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<string>((p, _) =>
+        public string Path { get; } = entry.Split('\t')[0];
+        public string Pages { get; set; } = entry.Contains('\t') ? entry.Split('\t')[1] : "";
+        public string Entry => Pages.Trim().Length > 0 ? $"{Path}\t{Pages.Trim()}" : Path;
+    }
+
+    /// <summary>Varios ficheros: se añaden, se quitan y se cambian de orden. Se ve la primera página de cada uno.</summary>
+    /// <param name="pages">Se puede decir qué páginas de cada uno.</param>
+    internal static Control FileList(Window owner, string title, IReadOnlyList<string> extensions, IEnumerable<string> start, Action<IReadOnlyList<string>> changed, bool pages = false)
+    {
+        var paths = new System.Collections.ObjectModel.ObservableCollection<Piece>(start.Select(s => new Piece(s)));
+        var list = new ListBox { Height = pages ? 210 : 150, FontSize = 12.5, ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<Piece>((p, scope) =>
         {
-            var line = new Label { Text = Path.GetFileName(p), TextTrimming = TextTrimming.CharacterEllipsis };
-            ToolTip.SetTip(line, p);
-            return line;
+            if (p is null) return null;
+            var name = new Label { Text = Path.GetFileName(p.Path), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            ToolTip.SetTip(name, p.Path);
+            if (!pages) return name;
+            var picture = new Image { Width = 30, Height = 38, Stretch = Stretch.Uniform };
+            var count = new Label { FontSize = 11.5, Foreground = Paleta.TextMuted };
+            var range = new TextBox { Text = p.Pages, PlaceholderText = T("todas", "páginas"), Width = 86, FontSize = 12, MinHeight = 26, Padding = new Thickness(6, 3), VerticalAlignment = VerticalAlignment.Center };
+            ToolTip.SetTip(range, T("Qué páginas: 1-3, 5, 8-"));
+            Avalonia.Automation.AutomationProperties.SetName(range, T("Páginas") + ": " + Path.GetFileName(p.Path));
+            range.TextChanged += (_, _) => { if (p.Pages == (range.Text ?? "")) return; p.Pages = range.Text ?? ""; Changed(); };
+            _ = ShowFirstPageAsync(p.Path, picture, count);
+            DockPanel.SetDock(picture, Dock.Left);
+            DockPanel.SetDock(range, Dock.Right);
+            return new DockPanel { Children = { new Border { Child = picture, Margin = new Thickness(0, 0, 8, 0), [DockPanel.DockProperty] = Dock.Left }, range, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), Children = { name, count } } } };
         }), ItemsSource = paths, Background = Paleta.Workspace };
+        list.Styles.Add(new Avalonia.Styling.Style(x => Avalonia.Styling.Selectors.OfType<ListBoxItem>(x)) { Setters = { new Avalonia.Styling.Setter(PaddingProperty, new Thickness(8, pages ? 3 : 6)) } });
         Button Act(string icon, string tip, Action act)
         {
             var button = new Button { Content = Icons.Make(icon, 14), Background = Brushes.Transparent, Padding = new Thickness(8, 5) };
@@ -233,7 +254,7 @@ public sealed class ToolForm : Window
             button.Click += (_, _) => act();
             return button;
         }
-        void Changed() => changed([.. paths]);
+        void Changed() => changed([.. paths.Select(p => p.Entry)]);
         void Shift(int step)
         {
             int at = list.SelectedIndex, to = at + step;
@@ -246,14 +267,14 @@ public sealed class ToolForm : Window
         add.Click += async (_, _) =>
         {
             var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = true, FileTypeFilter = [new FilePickerFileType(T("Ficheros que se pueden usar")) { Patterns = [.. extensions.Select(e => "*." + e)] }] });
-            foreach (var f in files) if (f.TryGetLocalPath() is { } path) paths.Add(path);
+            foreach (var f in files) if (f.TryGetLocalPath() is { } path) paths.Add(new Piece(path));
             Changed();
         };
         DragDrop.SetAllowDrop(list, true);
         list.AddHandler(DragDrop.DropEvent, (_, e) =>
         {
             foreach (string path in (e.DataTransfer.TryGetFiles() ?? []).Select(f => f.TryGetLocalPath()).OfType<string>())
-                if (extensions.Contains(Path.GetExtension(path).TrimStart('.').ToLowerInvariant())) paths.Add(path);
+                if (extensions.Contains(Path.GetExtension(path).TrimStart('.').ToLowerInvariant())) paths.Add(new Piece(path));
             Changed();
         });
         var side = new StackPanel { Orientation = Orientation.Horizontal, Children = { Act(Icons.Up, T("Subir"), () => Shift(-1)), Act(Icons.Down, T("Bajar"), () => Shift(1)), Act(Icons.Trash, T("Quitar"), () => { if (list.SelectedIndex >= 0) { paths.RemoveAt(list.SelectedIndex); Changed(); } }), add } };
@@ -337,5 +358,29 @@ public sealed class ToolForm : Window
         // Lo que falta por rellenar no es un error mientras se rellena: se dice en gris.
         if (!_running) Say(problem is null ? "" : char.ToUpper(problem[0]) + problem[1..], Paleta.TextMuted);
         Settled = true;
+    }
+
+    private static async Task ShowFirstPageAsync(string path, Image picture, Label count)
+    {
+        try
+        {
+            var (first, pages) = await Task.Run<(PageBitmap?, int)>(() =>
+            {
+                if (new FileInfo(path) is not { Exists: true, Length: < 300_000_000 }) return (null, 0);
+                if (Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+                {
+                    using PdfiumDocument document = PdfiumDocument.Open(File.ReadAllBytes(path));
+                    (double w, double h) = document.GetGeometry(0).Displayed;
+                    return (document.Render(0, Math.Min(90 / w, 114 / h)), document.PageCount);
+                }
+                return (null, 0);
+            });
+            if (first is not null) { picture.Source = PageView.ToBitmap(first); count.Text = pages == 1 ? T("1 página") : T($"{pages} páginas"); return; }
+            if (Core.Creation.PictureReader.Extensions.Contains(Path.GetExtension(path).ToLowerInvariant()))
+                picture.Source = await Task.Run(() => { using var file = File.OpenRead(path); return Avalonia.Media.Imaging.Bitmap.DecodeToWidth(file, 90); });
+            count.Text = Path.GetExtension(path).TrimStart('.').ToUpperInvariant();
+        }
+        // Con contraseña, dañado o de un formato que aquí no se dibuja: se queda con su nombre, y al combinar dirá qué pasa.
+        catch (Exception e) when (e is not OutOfMemoryException) { count.Text = Path.GetExtension(path).TrimStart('.').ToUpperInvariant(); }
     }
 }

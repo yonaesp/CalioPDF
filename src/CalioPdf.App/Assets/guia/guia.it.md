@@ -48,6 +48,7 @@ Un esame, un modulo stampato o un elenco: un segno dopo l’altro.
 > Se cambi la misura di un segno, i successivi escono uguali. Lo stesso vale per i timbri e le firme.
 > Se il PDF è un modulo, fai clic sul primo campo: [[Tab]] passa al successivo.
 > Un modulo stampato senza campi? **Strumenti › Riconosci i campi** li mette per te.
+> Quello che scrivi in un modulo ti viene proposto nel prossimo che lo chiede: nome, indirizzo, codice fiscale. Resta solo sul tuo computer, e si disattiva in **Modifica › Preferenze**.
 
 # Firmare
 @icono Signature
@@ -58,6 +59,7 @@ A mano per le carte di tutti i giorni; con un certificato quando deve valere dav
 1. **Firma › Nuova firma a mano**: disegnala, scrivila o prendila da una foto.
 2. Fai clic dove va messa. Resta salvata per la prossima volta.
 3. Per firmare con un certificato digitale, **Firma › Firma con certificato**.
+> Molti documenti? **Firma › Firma più PDF** li firma tutti scrivendo la password una sola volta, nello stesso punto di ognuno.
 > Firma per ultimo: una modifica successiva invalida la firma con certificato.
 > **Firma › Controlla le firme del documento** dice chi ha firmato e se poi è stato toccato qualcosa.
 
@@ -70,7 +72,8 @@ Un rettangolo nero sopra non cancella nulla: il testo è ancora sotto. Qui si to
 1. **Strumenti › Oscura zone**, o [[Maiusc+Y]].
 2. Trascina su ogni dato. Puoi segnarne diversi.
 3. Premi **Oscura** e salva il documento.
-> **Cerca e oscura dati** trova solo i nomi che gli dici, i documenti d’identità, le e-mail o i telefoni.
+> **Cerca e oscura dati** trova i nomi che indichi, i numeri di documento, gli indirizzi e-mail o i telefoni. Prima ti mostra l’elenco: togli il segno a quello che vuoi lasciare.
+> Lo stesso dato nello stesso punto di tutte le pagine? Segnane uno e premi **Ripeti l’ultima su tutte le pagine**.
 > Prima di inviarlo, **Togli i dati nascosti** toglie l’autore, le date e ciò che non si vede.
 
 # Commentare e rivedere
@@ -81,10 +84,9 @@ Un rettangolo nero sopra non cancella nulla: il testo è ancora sotto. Qui si to
 Seleziona un testo con il mouse e accanto compare una barra con le azioni più comuni.
 1. Scegli copiare, evidenziare, sottolineare, barrare o commentare.
 2. Per una nota sciolta, [[S]] e un clic. Per indicare con una freccia, **Commenta › Didascalia**.
-3. Ai commenti si risponde, e si segnano come risolti, nel pannello di destra.
+3. Ai commenti si risponde, e si segnano come risolti, nel pannello di destra. Per vederli tutti insieme, cercarli e ordinarli, apri la scheda dei commenti a sinistra.
 > [[U]] evidenzia; [[Maiusc+U]] passa a sottolineare e a barrare.
 > **Copia il formato** ([[Ctrl+Maiusc+C]]) porta il colore e il carattere da un elemento aggiunto a un altro.
-> Su una planimetria, **Commenta › Misura una distanza**: imposta prima la scala. Misura anche perimetri, aree e angoli.
 
 # Pagine: ordinare, unire e dividere
 @icono Pages
@@ -94,8 +96,9 @@ Seleziona un testo con il mouse e accanto compare una barra con le azioni più c
 Le pagine, come carte sul tavolo.
 1. **Organizza pagine**: trascinale per cambiare l’ordine.
 2. Ruota, elimina, duplica o estrai quelle che scegli.
-3. **File › Unisci file** unisce più PDF in uno, nell’ordine che vuoi. Può mettere davanti una copertina e un indice: con un clic su un titolo vai alla sua pagina.
+3. **File › Unisci file** unisce più PDF, documenti Word e immagini in uno solo. Di ognuno scegli quali pagine entrano. Può mettere davanti una copertina e un indice: un clic su un titolo porta alla sua pagina.
 > Puoi anche trascinare un PDF da Esplora file e lasciarlo tra due pagine.
+> Con il clic destro estrai le pagine scelte, le estrai e le togli, o salvi ognuna nel suo PDF.
 > [[Ctrl+Maiusc+D]] elimina la pagina che stai guardando; [[Ctrl+Maiusc+T]] ne mette una vuota dopo.
 
 # Scansioni, Word ed Excel
@@ -107,6 +110,29 @@ Dalla foto di un foglio a qualcosa che si può cercare, copiare o modificare.
 3. **File › Converti** lo trasforma in Word, Excel, PowerPoint o testo.
 > **File › Apri** trasforma in PDF un file Word, una foto del telefono o un’e-mail salvata (.eml o .msg), con i suoi allegati dentro.
 > Le tabelle arrivano in Excel con gli importi come numeri, pronti da sommare.
+> Solo una tabella: **Modifica › Copia una tabella per Excel**, trascina intorno e incollala nel tuo foglio.
+
+# Stampare
+@icono Print
+@slug stampare
+Quello che vedi nell’anteprima è quello che esce dalla stampante.
+1. [[Ctrl+P]]. In “Carta”, **In base alla pagina** sceglie A3 per un disegno A3 e A4 per una lettera, se la stampante li ha.
+2. In “Dimensione”, **Riduci solo le grandi** lascia alla sua misura quello che ci sta. **Dimensione reale** non la cambia mai.
+3. Scegli le pagine, le copie e se stampare fronte retro.
+> **Opuscolo** ordina le pagine per piegare i fogli a metà e pinzarli.
+> **Poster su più fogli** divide un disegno grande in fogli da incollare, con i segni di taglio.
+> **Solo i dati compilati** stampa i dati sopra un modulo che hai già su carta.
+
+# Disegni tecnici
+@icono Ruler
+@slug disegni-tecnici
+Si aprono, si misurano e si stampano in scala, anche quelli di AutoCAD.
+1. **File › Apri** trasforma in PDF un disegno DWG o DXF: ogni layout nel suo foglio, con i suoi livelli.
+2. **Commenta › Misura una distanza**. Se il disegno ha già la sua scala, si usa da sola; altrimenti sceglila in **Commenta › Scala per misurare**.
+3. Trascina da un punto all’altro. La calamita porta il puntatore alle estremità e agli incroci delle linee; con [[Alt]] si stacca.
+> Misura anche perimetri, aree e angoli. **Commenta › Esporta le misure in Excel** li mette in un elenco, con i totali.
+> I livelli si accendono e si spengono nel pannello di sinistra ([[F4]]), e si stampa quello che vedi.
+> Quando converti un disegno, ti viene detto che cosa non è stato possibile disegnare, come i solidi 3D. Le foto compaiono se sono nella stessa cartella.
 
 # Farlo su molti file in una volta
 @icono Magic
@@ -129,6 +155,9 @@ Le piccole cose che si usano cento volte al giorno.
 2. [[Z]] e trascina: quella zona riempie la finestra.
 3. Trascina con la rotellina del mouse premuta per muoverti nella pagina, con qualsiasi strumento. Senza rotellina, tieni premuto [[Spazio]] e trascina.
 > [[G]] copia una zona come immagine, pronta da incollare in un’e-mail, o il suo testo, anche da una scansione.
+> Con molto zoom, un riquadro nella miniatura mostra quale parte stai vedendo: trascinalo per andare altrove.
+> In [[Ctrl+F]] puoi chiedere la parola intera o distinguere le maiuscole, e vedere tutti i risultati in un elenco.
+> Ogni documento si apre dove l’hai lasciato. In **File › Apri recente**, la puntina ne tiene uno sempre in alto.
 > Sempre gli stessi documenti? In **Modifica › Preferenze**, “Riapri ciò che c’era l’ultima volta” li riapre all’avvio, alla pagina in cui eri.
 > **Vista › Due documenti alla volta** mette un altro PDF accanto e li muove insieme; l’anello li separa. Un clic sull’altro, ed è quello che modifichi.
 > Preferisci la finestra scura? **Modifica › Preferenze**, “Aspetto della finestra”. La modalità notte, in **Vista**, scurisce anche la pagina.

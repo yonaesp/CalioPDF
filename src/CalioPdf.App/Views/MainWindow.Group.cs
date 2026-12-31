@@ -172,10 +172,15 @@ public sealed partial class MainWindow
         var language = new ComboBox { ItemsSource = (string[])[T("El del equipo"), .. Texts.Languages.Select(l => l.Name)], SelectedIndex = Math.Max(0, Array.IndexOf(codes, _prefs.Language)), MinWidth = 150 };
         Avalonia.Automation.AutomationProperties.SetName(language, T("Idioma"));
         form.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 12), Children = { Docked(language, Dock.Right), new TextBlock { Text = T("Idioma"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center } } });
+        var author = new TextBox { Text = _prefs.Author, PlaceholderText = Environment.UserName, FontSize = 13, MinHeight = 28, Width = 200, MaxLength = 80 };
+        Avalonia.Automation.AutomationProperties.SetName(author, T("Tu nombre en los comentarios"));
+        form.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 12), Children = { Docked(author, Dock.Right), new TextBlock { Text = T("Tu nombre en los comentarios"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center } } });
         CheckBox way = Box(T("Elegir con el marco como en AutoCAD"), T("Coge textos, recuadros, líneas e imágenes, también lo de detrás. Hacia la derecha, lo que queda entero dentro. Hacia la izquierda, todo lo que toca. Sin marcar: solo textos, y con Ctrl todo."), _prefs.FrameByDirection, form);
         CheckBox keys = Box(T("Elegir herramientas con una sola tecla"), T("V seleccionar, H mano, T editar, U resaltar, S nota, K sello… La lista entera, en Ayuda › Atajos de teclado."), _prefs.SingleKeys, form);
         CheckBox outlines = Box(T("Mostrar los recuadros al editar"), T("Sin ellos se marca solo lo que hay bajo el ratón."), _prefs.ShowOutlines, form);
         CheckBox again = Box(T("Volver a abrir lo de la última vez"), T("Al abrir el programa, los mismos documentos, por la página donde estabas. Solo se apunta dónde están, nunca lo que dicen."), _prefs.Reopen, form);
+        CheckBox places = Box(T("Abrir cada documento por donde lo dejaste"), T("La misma página, el mismo tamaño y la misma escala de medir."), _prefs.KeepPlaces, form);
+        CheckBox written = Box(T("Recordar lo que escribo en los formularios"), T("Lo propone en casillas parecidas. Se queda en este equipo. Nunca recuerda contraseñas, cuentas ni tarjetas. Al quitarlo, se borra."), _prefs.KeepWritten, form);
         if (!await Dialogs.FormAsync(this, T("Preferencias"), 460, form, T("Guardar"))) { Paleta.Set(Application.Current!, _prefs.Theme); return; }
         _prefs.Theme = themes[Math.Max(0, theme.SelectedIndex)];
         string spoken = codes[Math.Max(0, language.SelectedIndex)];
@@ -184,7 +189,12 @@ public sealed partial class MainWindow
         _prefs.FrameByDirection = way.IsChecked == true;
         _prefs.SingleKeys = keys.IsChecked == true;
         _prefs.Reopen = again.IsChecked == true;
+        _prefs.KeepPlaces = places.IsChecked == true;
+        _prefs.Author = (author.Text ?? "").Trim();
         // Al quitarlo, la lista se borra ya.
+        if (!_prefs.KeepPlaces) _prefs.Places = [];
+        _prefs.KeepWritten = written.IsChecked == true;
+        if (!_prefs.KeepWritten) _prefs.Written = [];
         _prefs.LeftOpen = OpenNow();
         _prefs.Save();
         ShowOutlines(outlines.IsChecked == true);
@@ -300,6 +310,7 @@ public sealed partial class MainWindow
         switch (key)
         {
             case Key.Delete or Key.Back: _ = DeleteGroupAsync(); return true;
+            case Key.C when ctrl && _group.Any(p => p.Overlay is not null): _ = CopyPickedAsync(); return true;
             case Key.C when ctrl && GroupText() is { Length: > 0 } text: _ = CopyToClipboardAsync(text); return true;
             case Key.Left: NudgeGroup(-step, 0); return true;
             case Key.Right: NudgeGroup(step, 0); return true;

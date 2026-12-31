@@ -153,16 +153,10 @@ internal sealed class SecondView : DockPanel
                 foreach (PageView page in Near(_scroll.Viewport.Height * 0.5).ToList())
                 {
                     if (_gone) return;
-                    double scale = page.Scale * _density, density = _density;
-                    int version = Session.Version;
                     try
                     {
-                        if (page.BitmapVersion != version || Math.Abs(page.BitmapScale - scale) > 0.001 || page.Bitmap is null)
-                        {
-                            PageBitmap made = await Task.Run(() => Session.Render.Render(page.PageIndex, scale));
-                            if (_gone) return;
-                            if (version == Session.Version) page.SetBitmap(made, version, scale, density); else _again = true;
-                        }
+                        if (!await PagePainter.PaintAsync(page, Session, _density, () => MainWindow.SeenOf(_scroll, page), () => !_gone)) _again = true;
+                        if (_gone) return;
                         await MarkAsync(page);
                     }
                     catch (Exception e) when (e is InvalidDataException or ObjectDisposedException) { }

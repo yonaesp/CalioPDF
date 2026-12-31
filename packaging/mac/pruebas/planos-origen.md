@@ -1,0 +1,1 @@
+`sample_AC1032.dwg` y `export_sample.dwg` son muestras de ACadSharp (https://github.com/DomCR/ACadSharp), con licencia MIT, © 2021 Albert Domenech. Los demás ficheros de esta carpeta son de este proyecto.

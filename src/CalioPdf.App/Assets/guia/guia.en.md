@@ -48,6 +48,7 @@ A test, a printed form or a checklist: one mark after another.
 > Resize one mark and the next ones come out the same size. Stamps and signatures do that too.
 > If the PDF is a form, click the first field: [[Tab]] moves to the next.
 > A printed form with no fields? **Tools › Recognize fields** adds them for you.
+> What you type in a form is offered in the next one that asks for it: name, address, tax number. It is kept only on your computer, and you can turn it off in **Edit › Preferences**.
 
 # Sign
 @icono Signature
@@ -58,6 +59,7 @@ By hand for everyday papers; with a certificate when it has to stand up to other
 1. **Sign › New signature**: draw it, type it or take it from a photo.
 2. Click where it goes. It is kept for next time.
 3. To sign with a digital certificate, **Sign › Sign with a certificate**.
+> Many documents? **Sign › Sign several PDFs** signs them all, typing the password just once, in the same place on each one.
 > Sign last: any later change breaks a certificate signature.
 > **Sign › Check the document’s signatures** says who signed and whether anything changed afterwards.
 
@@ -70,7 +72,8 @@ A black rectangle on top deletes nothing: the text is still there. This takes it
 1. **Tools › Redact areas**, or [[Shift+Y]].
 2. Drag over each piece of data. You can mark several.
 3. Press **Redact** and save the document.
-> **Find and redact data** looks only for the names you give it, identity numbers, emails or phone numbers.
+> **Find and redact data** finds the names you give it, ID numbers, email addresses or phone numbers. It shows you the list first: clear whatever you want to keep.
+> The same item in the same place on every page? Mark one and click **Repeat the last one on every page**.
 > Before sending it, **Remove hidden data** clears the author, the dates and what cannot be seen.
 
 # Comment and review
@@ -81,10 +84,9 @@ A black rectangle on top deletes nothing: the text is still there. This takes it
 Select some text and a small bar appears next to it with the usual actions.
 1. Choose copy, highlight, underline, strike through or comment.
 2. For a loose note, press [[S]] and click. To point with an arrow, **Comment › Callout**.
-3. Reply to comments and mark them as resolved in the panel on the right.
+3. Reply to comments and mark them as resolved in the panel on the right. To see them all together, search them and sort them, use the comments tab on the left.
 > [[U]] highlights; [[Shift+U]] moves on to underline and strike through.
 > **Copy the format** ([[Ctrl+Shift+C]]) carries the color and font from one added item to another.
-> On a plan, **Comment › Measure a distance**: set the scale first. It also measures perimeters, areas and angles.
 
 # Pages: reorder, combine and split
 @icono Pages
@@ -94,8 +96,9 @@ Select some text and a small bar appears next to it with the usual actions.
 Pages, like cards on a table.
 1. **Organize pages**: drag them to change the order.
 2. Rotate, delete, duplicate or extract the ones you pick.
-3. **File › Combine files** joins several PDFs into one, in the order you choose. It can add a cover and a table of contents at the front: click a title to go to its page.
+3. **File › Combine files** joins several PDFs, Word documents and images into one. For each, you choose which pages go in. It can add a cover and a table of contents at the front: click a title to go to its page.
 > You can also drag a PDF from File Explorer and drop it between two pages.
+> Right-click to extract the selected pages, extract and remove them, or save each one as its own PDF.
 > [[Ctrl+Shift+D]] deletes the page you are on; [[Ctrl+Shift+T]] adds a blank one after it.
 
 # Scans, Word and Excel
@@ -107,6 +110,29 @@ From a photo of a page to something you can search, copy or edit.
 3. **File › Convert** turns it into Word, Excel, PowerPoint or text.
 > **File › Open** turns a Word file, a phone photo or a saved email (.eml or .msg) into a PDF, with the attachments inside.
 > Tables reach Excel with amounts as numbers, ready to add up.
+> Just one table: **Edit › Copy a table for Excel**, drag around it and paste it into your spreadsheet.
+
+# Printing
+@icono Print
+@slug print
+What you see in the preview is what comes out of the printer.
+1. [[Ctrl+P]]. Under “Paper”, **Match the page** picks A3 for an A3 drawing and A4 for a letter, if the printer has them.
+2. Under “Size”, **Shrink large pages only** leaves whatever fits at its own size. **Actual size** never changes it.
+3. Choose the pages, the copies and whether to print on both sides.
+> **Booklet** orders the pages so you can fold the sheets in half and staple them.
+> **Poster on several sheets** splits a large drawing into sheets you stick together, with cutting marks.
+> **Only what is filled in** prints the data on top of a form you already have on paper.
+
+# Drawings and plans
+@icono Ruler
+@slug drawings
+Open them, measure them and print them to scale, AutoCAD ones too.
+1. **File › Open** turns a DWG or DXF drawing into a PDF: each layout on its own sheet, with its layers.
+2. **Comment › Measure a distance**. If the drawing carries its scale, it is used automatically; if not, choose it in **Comment › Measuring scale**.
+3. Drag from one point to another. The pointer snaps to line ends and crossings; hold [[Alt]] to release it.
+> It also measures perimeters, areas and angles. **Comment › Export the measurements to Excel** puts them in a list, with totals.
+> Turn layers on and off in the panel on the left ([[F4]]); what you see is what gets printed.
+> When a drawing is converted, you are told what could not be drawn, such as 3D solids. Photos appear if they are in the same folder.
 
 # Do it to many files at once
 @icono Magic
@@ -129,6 +155,9 @@ The small things you use a hundred times a day.
 2. [[Z]] and drag: that area fills the window.
 3. Drag with the mouse wheel held down to move around the page, with any tool. No wheel? Hold [[Space]] and drag.
 > [[G]] copies an area as an image, ready to paste into an email, or its text, even from a scan.
+> When zoomed in, a box on the thumbnail shows which part you are looking at: drag it to go elsewhere.
+> In [[Ctrl+F]] you can ask for the whole word or match case, and see all the results in a list.
+> Each document opens where you left it. In **File › Open recent**, the pin keeps one always at the top.
 > Always the same documents? In **Edit › Preferences**, “Reopen what was open last time” brings them back at start-up, on the page where you were.
 > **View › Two documents at once** puts another PDF alongside and scrolls both together; the link button lets them go. Click the other one, and that is the one you edit.
 > Prefer a dark window? **Edit › Preferences**, “Window appearance”. Night mode, under **View**, darkens the page too.

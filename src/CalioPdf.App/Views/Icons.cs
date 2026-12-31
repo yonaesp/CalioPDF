@@ -8,6 +8,7 @@ namespace CalioPdf.App.Views;
 /// <summary>Iconos propios, de trazo, en una rejilla de 24×24.</summary>
 public static class Icons
 {
+    public const string Results = "M4 6H5.5 M8.5 6H20 M4 12H5.5 M8.5 12H20 M4 18H5.5 M8.5 18H20";
     public const string FieldText = "M3 7H21V17H3Z M6.5 10V14 M5.5 10H7.5 M5.5 14H7.5";
     public const string FieldCheck = "M5 5H19V19H5Z M8.5 12L11 14.5L15.5 9.5";
     public const string FieldRadio = "M12 4A8 8 0 1 1 12 20A8 8 0 1 1 12 4Z M12 9.5A2.5 2.5 0 1 1 12 14.5A2.5 2.5 0 1 1 12 9.5Z";

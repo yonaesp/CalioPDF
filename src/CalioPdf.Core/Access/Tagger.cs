@@ -42,8 +42,7 @@ public static class Tagger
         using PdfiumDocument render = PdfiumDocument.Open(source);
         IReadOnlyList<PageNode> pages = Pages(document);
         progress?.Invoke(T("Entendiendo las páginas"));
-        var flow = new FlowPage[pages.Count];
-        for (int p = 0; p < pages.Count; p++) { cancel.ThrowIfCancellationRequested(); flow[p] = PageLayout.Read(document, render, p, cancel); }
+        FlowPage[] flow = Tools.EachPage.Read([.. Enumerable.Range(0, pages.Count)], p => PageLayout.Read(document, render, p, cancel), cancel);
         var styles = new FlowStyles(flow);
         HashSet<string> repeated = FlowStyles.Repeated(flow);
 

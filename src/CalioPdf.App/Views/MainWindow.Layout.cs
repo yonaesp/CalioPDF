@@ -35,7 +35,7 @@ public sealed partial class MainWindow
         SizeChanged += (_, _) => AdaptLayout();
         Opened += (_, _) => AdaptLayout();
         // La barra de buscar flota sobre el documento: con los paneles abiertos en una ventana pequeña, se acorta la casilla.
-        _scroll.SizeChanged += (_, e) => _searchBox.Width = _replaceBox.Width = Math.Clamp(e.NewSize.Width - 270, 80, 220);
+        _scroll.SizeChanged += (_, e) => _searchBox.Width = _replaceBox.Width = Math.Clamp(e.NewSize.Width - 385, 80, 220);
     }
 
     private void AdaptLayout()
@@ -234,7 +234,11 @@ public sealed partial class MainWindow
     {
         var forget = new Button { Content = Icons.Make(Icons.Close, 10, Paleta.TextMuted), Background = Brushes.Transparent, Padding = new Thickness(7), VerticalAlignment = VerticalAlignment.Center };
         ToolTip.SetTip(forget, T("Quitar de la lista"));
-        forget.Click += (_, e) => { e.Handled = true; _prefs.Recent.Remove(path); _prefs.Save(); RefreshRecent(); };
+        forget.Click += (_, e) => { e.Handled = true; _prefs.Recent.Remove(path); _prefs.Pinned.Remove(path); _prefs.Save(); RefreshRecent(); };
+        bool kept = _prefs.Pinned.Contains(path);
+        var pin = new Button { Content = Icons.Make(Icons.Pin, 13, kept ? Paleta.AccentInk : Paleta.TextMuted), Background = Brushes.Transparent, Padding = new Thickness(6), VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(pin, kept ? T("Dejar de fijarlo") : T("Fijarlo arriba"));
+        pin.Click += (_, e) => { e.Handled = true; if (!_prefs.Pinned.Remove(path)) _prefs.Pinned.Add(path); _prefs.Save(); RefreshRecent(); };
         var row = new Button
         {
             Background = Brushes.Transparent, Padding = new Thickness(10, 7), CornerRadius = new CornerRadius(8), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -262,7 +266,7 @@ public sealed partial class MainWindow
         row.Classes.Add("row");
         ToolTip.SetTip(row, path);
         row.Click += (_, _) => _ = OpenPathAsync(path);
-        return new DockPanel { Children = { Docked(forget, Dock.Right), row } };
+        return new DockPanel { Children = { Docked(forget, Dock.Right), Docked(pin, Dock.Right), row } };
     }
 
     /// <summary>Desde la portada: primero se elige el documento y luego se abre la herramienta.</summary>

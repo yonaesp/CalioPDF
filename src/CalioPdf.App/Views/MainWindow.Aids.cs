@@ -40,7 +40,7 @@ public sealed partial class MainWindow
     private MenuItem _loupeItem = null!;
     private readonly Image _loupeImage = new() { Stretch = Stretch.None };
     private Border? _loupe;
-    private (PageView Page, int Version, double Scale, Bitmap Bitmap)? _loupeSource;
+    private (PageView Page, int Version, double Scale, Bitmap Bitmap, PixelRect At, PixelSize All)? _loupeSource;
     private bool _loupeBusy;
 
     private Border BuildLoupe()
@@ -68,31 +68,39 @@ public sealed partial class MainWindow
     {
         if (!_loupeItem.IsChecked || _loupe is null || _session is not { } session) return;
         Point at = e.GetPosition(page), outside = e.GetPosition(_loupe.Parent as Visual);
+        // Si lo que hay pintado llega a todo lo que enseña la lupa en ese punto.
+        bool Covers(PixelRect part, PixelSize all)
+        {
+            double x = at.X / page.Bounds.Width * all.Width, y = at.Y / page.Bounds.Height * all.Height, dx = LoupeWidth * RenderScaling / 2, dy = LoupeHeight * RenderScaling / 2;
+            return part.X <= Math.Max(0, x - dx) && part.Y <= Math.Max(0, y - dy) && part.Right >= Math.Min(all.Width, x + dx) && part.Bottom >= Math.Min(all.Height, y + dy);
+        }
         double scale = page.Scale * RenderScaling * LoupeZoom;
-        if (_loupeSource is not { } source || source.Page != page || source.Version != session.Version || Math.Abs(source.Scale - scale) > 0.001)
+        if (_loupeSource is not { } source || source.Page != page || source.Version != session.Version || Math.Abs(source.Scale - scale) > 0.001 || !Covers(source.At, source.All))
         {
             if (_loupeBusy) return;
             _loupeBusy = true;
             int version = session.Version;
             try
             {
-                // Una página muy grande no se amplía del todo: serían cientos de MB.
-                (double w, double h) = page.Geometry.Displayed;
-                double limited = Math.Min(scale, Math.Sqrt(36e6 / Math.Max(1, w * h)));
-                PageBitmap drawn = await Task.Run(() => session.Render.Render(page.PageIndex, limited));
-                _loupeSource = source = (page, version, scale, PageView.ToBitmap(drawn));
+                // De una página muy grande, solo lo de alrededor del puntero: entera serían cientos de MB.
+                (int all, int high) = Core.Rendering.PdfiumDocument.SizeAt(page.Geometry, scale);
+                bool whole = (long)all * high <= 16_000_000;
+                int wide = whole ? all : Math.Min(all, (int)(LoupeWidth * RenderScaling * 4)), tall = whole ? high : Math.Min(high, (int)(LoupeHeight * RenderScaling * 4));
+                int left0 = Math.Clamp((int)(at.X / page.Bounds.Width * all) - wide / 2, 0, all - wide), top0 = Math.Clamp((int)(at.Y / page.Bounds.Height * high) - tall / 2, 0, high - tall);
+                PageBitmap drawn = await Task.Run(() => session.View.RenderPart(page.PageIndex, scale, left0, top0, wide, tall));
+                _loupeSource = source = (page, version, scale, PageView.ToBitmap(drawn), new PixelRect(left0, top0, wide, tall), new PixelSize(all, high));
             }
             catch (Exception x) when (x is InvalidDataException or ObjectDisposedException) { return; }
             finally { _loupeBusy = false; }
             if (!_loupeItem.IsChecked || session != _session) return;
         }
         _loupeImage.Source = source.Bitmap;
-        double k = page.Bounds.Width * LoupeZoom / source.Bitmap.PixelSize.Width;
+        double k = page.Bounds.Width * LoupeZoom / source.All.Width;
         _loupeImage.Width = source.Bitmap.PixelSize.Width;
         _loupeImage.Height = source.Bitmap.PixelSize.Height;
         _loupeImage.RenderTransform = new ScaleTransform(k, k);
-        Canvas.SetLeft(_loupeImage, LoupeWidth / 2 - at.X * LoupeZoom);
-        Canvas.SetTop(_loupeImage, LoupeHeight / 2 - at.Y * LoupeZoom);
+        Canvas.SetLeft(_loupeImage, LoupeWidth / 2 - at.X * LoupeZoom + source.At.X * k);
+        Canvas.SetTop(_loupeImage, LoupeHeight / 2 - at.Y * LoupeZoom + source.At.Y * k);
         // Al lado del puntero, sin taparlo ni salirse.
         Size room = (_loupe.Parent as Control)?.Bounds.Size ?? default;
         double left = outside.X + 24 + LoupeWidth > room.Width ? outside.X - 24 - LoupeWidth : outside.X + 24;

@@ -108,7 +108,7 @@ public sealed partial class MainWindow
                     (double w, double h) = g.Displayed;
                     double scale = Math.Min(OrganizeView.TileWidth / Math.Max(1, w), OrganizeView.TileWidth * 1.3 / Math.Max(1, h)) * RenderScaling;
                     PageBitmap bitmap;
-                    try { bitmap = await Task.Run(() => session.Render.Render(i, scale)); }
+                    try { bitmap = await Task.Run(() => session.View.Render(i, scale)); }
                     catch (Exception e) when (e is InvalidDataException or ObjectDisposedException) { continue; }
                     if (session == _session && version == session.Version) _organizer.SetThumbnail(i, bitmap, version);
                 }
@@ -225,15 +225,35 @@ public sealed partial class MainWindow
         return ExtractAsync(pages);
     }
 
-    private async Task ExtractAsync(IReadOnlyList<int> pages)
+    /// <param name="remove">Al terminar se quitan de este documento. Se puede deshacer.</param>
+    private async Task ExtractAsync(IReadOnlyList<int> pages, bool remove = false)
     {
         if (_session is null) { SetStatus(T("Abre antes un PDF.")); return; }
         if (!await CommitAllAsync() || _session is null || !await UnprotectedOutAsync(_session, T("lo que se extrae"))) return;
         if (await PickSaveAsync(pages.Count == 1 ? T("Extraer la página a un PDF nuevo") : T("Extraer páginas a un PDF nuevo"),
-                $"{Path.GetFileNameWithoutExtension(_session.DisplayName)}_{PageRange(pages)}.pdf", (T("Documento PDF"), "pdf")) is { } path) await ExtractToAsync(pages, path);
+                $"{Path.GetFileNameWithoutExtension(_session.DisplayName)}_{PageRange(pages)}.pdf", (T("Documento PDF"), "pdf")) is { } path) await ExtractToAsync(pages, path, remove);
     }
 
-    private async Task<bool> ExtractToAsync(IReadOnlyList<int> pages, string path)
+    private async Task ExtractEachAsync(IReadOnlyList<int> pages, string? folder = null)
+    {
+        if (_session is null || !await CommitAllAsync() || _session is not { } session || !await UnprotectedOutAsync(session, T("cada página"))) return;
+        if (folder is null)
+        {
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T("Carpeta para las páginas") });
+            if (folders.Count == 0 || (folder = folders[0].TryGetLocalPath()) is null) return;
+        }
+        byte[] source = session.Bytes;
+        string stem = Path.GetFileNameWithoutExtension(session.DisplayName), digits = "D" + $"{session.PageCount}".Length;
+        try
+        {
+            SetStatus(T("Extrayendo…"));
+            await Task.Run(() => { foreach (int page in pages) File.WriteAllBytes(Free(Path.Combine(folder, $"{stem}_{(page + 1).ToString(digits)}.pdf")), session.Locked(PageOperations.Extract(source, [page]))); });
+            SetStatus(T($"{Plural(pages.Count, T("página extraída"), T("páginas extraídas"))}, cada una en su PDF, en {folder}."), Paleta.Good);
+        }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is IOException or UnauthorizedAccessException) { SetStatus(T($"No se pudo extraer: {Reason.Of(e)}"), Paleta.Bad); }
+    }
+
+    private async Task<bool> ExtractToAsync(IReadOnlyList<int> pages, string path, bool remove = false)
     {
         if (_session is not { } session) return false;
         byte[] source = session.Bytes;
@@ -241,7 +261,9 @@ public sealed partial class MainWindow
         {
             byte[] extracted = await Task.Run(() => session.Locked(PageOperations.Extract(source, pages)));
             await File.WriteAllBytesAsync(path, extracted);
-            SetStatus(T($"{Plural(pages.Count, T("página extraída"), T("páginas extraídas"))} a {Path.GetFileName(path)}."), Paleta.Good);
+            string said = T($"{Plural(pages.Count, T("página extraída"), T("páginas extraídas"))} a {Path.GetFileName(path)}.");
+            if (remove && session == _session && pages.Count < session.PageCount) await RunPageOperationAsync(b => PageOperations.Delete(b, pages), said + T(" Ya no están en este documento."), [Math.Max(0, Math.Min(pages[0], session.PageCount - pages.Count - 1))]);
+            else SetStatus(said, Paleta.Good);
             return true;
         }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is IOException or UnauthorizedAccessException)
@@ -293,9 +315,9 @@ public sealed partial class MainWindow
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = T("Combinar archivos: elige dos o más PDF"),
+            Title = T("Combinar archivos: elige dos o más"),
             AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType(T("Documentos PDF")) { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] }]
+            FileTypeFilter = [new FilePickerFileType(T("PDF, Word, imágenes…")) { Patterns = ["*.pdf", .. Core.Creation.Importer.Extensions.Select(e => "*" + e)] }, new FilePickerFileType(T("Documentos PDF")) { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] }]
         });
         var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().OrderBy(p => Path.GetFileName(p), StringComparer.CurrentCultureIgnoreCase).ToList();
         if (paths.Count == 0 || ToolCatalog.Find("combinar") is not { } tool) return;

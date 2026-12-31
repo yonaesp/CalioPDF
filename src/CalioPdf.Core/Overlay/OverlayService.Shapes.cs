@@ -58,7 +58,7 @@ public sealed partial class OverlayService
     }
 
     /// <summary>El diccionario con la escala, para que Acrobat siga midiendo igual.</summary>
-    private static PdfDictionary MeasureDictionary(MeasureScale scale)
+    internal static PdfDictionary MeasureDictionary(MeasureScale scale)
     {
         PdfDictionary Unit(string name, double factor) => Dict(("Type", N("NumberFormat")), ("U", Text(name)), ("C", new PdfReal(factor)), ("D", new PdfInteger((long)Math.Pow(10, scale.Decimals))));
         double perMm = scale.PerPoint * 72 / 25.4;

@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     private readonly List<string> _arriving = [];
     private DispatcherTimer? _arrival;
 
-    /// <summary>Los argumentos de esta apertura o de otra: ficheros para abrir, <c>--juntar</c> o <c>--con herramienta</c>.</summary>
+    /// <summary>Los argumentos de esta apertura o de otra: ficheros para abrir, <c>--juntar</c>, <c>--imprimir</c>, <c>--firmar</c> o <c>--con herramienta</c>.</summary>
     public void Receive(string[] args) => Dispatcher.UIThread.Post(() =>
     {
         string[] files = [.. args.Where(a => !a.StartsWith("--", StringComparison.Ordinal) && File.Exists(a)).Select(Path.GetFullPath)];
@@ -45,7 +45,7 @@ public sealed partial class MainWindow
             return;
         }
         // Lo que se pide para un fichero solo se hace si ese fichero se ha abierto: con otro delante, firmaría o cambiaría el que no es.
-        Func<Task>? next = args.Contains("--firmar") ? () => SignWithCertificateAsync() : with >= 0 && with + 1 < args.Length && ToolCatalog.Find(args[with + 1]) is { } tool ? () => OpenToolAsync(tool) : null;
+        Func<Task>? next = args.Contains("--firmar") ? () => SignWithCertificateAsync() : args.Contains("--imprimir") ? () => PrintAsync() : with >= 0 && with + 1 < args.Length && ToolCatalog.Find(args[with + 1]) is { } tool ? () => OpenToolAsync(tool) : null;
         _ = ArriveAsync(files, next);
     }, DispatcherPriority.Background);
 
