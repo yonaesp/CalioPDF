@@ -7,6 +7,7 @@ using Avalonia;
 using CalioPdf.App.Views;
 using CalioPdf.App.Windows;
 using CalioPdf.Core.Rendering;
+using PrintJob = CalioPdf.App.Views.PrintJob;
 
 namespace CalioPdf.App.Linux;
 
@@ -234,7 +235,7 @@ internal static partial class LinuxServices
         internal static (string[] Sources, string[] Modes, bool Sized) Read(string options)
         {
             string[] Of(string name) => options.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith($"--{name} ", StringComparison.Ordinal)) is { } line
-                ? [.. Regex.Replace(line[(name.Length + 3)..], @"\s*\[[^\]]*\](\s*\[[^\]]*\])*$", "").Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)] : [];
+                ? [.. Regex.Replace(line[(name.Length + 3)..], @"\s+\[.*$", "").Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)] : [];
             return (Of("source"), Of("mode"), Regex.IsMatch(options, @"^\s*-x ", RegexOptions.Multiline) && Regex.IsMatch(options, @"^\s*-y ", RegexOptions.Multiline));
         }
 

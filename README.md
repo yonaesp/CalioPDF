@@ -1,8 +1,8 @@
 <p align="center"><img src="docs/icono.svg" width="88" alt=""></p>
 <h1 align="center">Calio PDF</h1>
-<p align="center">Editor de PDF para Windows y Mac, gratis y de código abierto.<br>
+<p align="center">Editor de PDF para Windows, Mac y Linux, gratis y de código abierto.<br>
 Pinchas en una palabra, la cambias y sigue con la letra del original.</p>
-<p align="center"><b><a href="https://github.com/yonaesp/CalioPDF/releases/latest">Descargar para Windows 10 y 11 (64 bits) o para Mac con chip de Apple</a></b> · <a href="https://caliopdf.com">caliopdf.com</a> · <a href="README.en.md">English</a></p>
+<p align="center"><b><a href="https://github.com/yonaesp/CalioPDF/releases/latest">Descargar para Windows 10 y 11 (64 bits), Mac con chip de Apple o Linux</a></b> · <a href="https://caliopdf.com">caliopdf.com</a> · <a href="README.en.md">English</a></p>
 
 ![Calio PDF con un programa de cursos abierto: cada texto tiene un recuadro que se puede editar](docs/capturas/editar.png)
 
@@ -12,7 +12,7 @@ Pinchas en una palabra, la cambias y sigue con la letra del original.</p>
 - **Comenta**: resalta, subraya, dibuja, pone notas, sellos y medidas, y exporta los comentarios.
 - **Tacha datos de verdad**: el texto se borra del fichero, no se tapa. Encuentra por su cuenta los DNI, IBAN, teléfonos, tarjetas y correos.
 - **Formularios**: los rellena, los crea y reconoce las casillas de los que no las tenían. Rellena uno por cada fila de un CSV.
-- **Firma** a mano o con un certificado digital instalado en Windows (PAdES), con sello de tiempo y validez a largo plazo. Comprueba las firmas de otros.
+- **Firma** a mano o con un certificado digital instalado en Windows o en el Mac, o en un fichero `.p12` (PAdES), con sello de tiempo y validez a largo plazo. Comprueba las firmas de otros.
 - **Reconoce el texto escaneado** (OCR) en 17 idiomas, sin enviar nada a ningún sitio.
 - **Organiza páginas**: juntar, dividir, girar, extraer, numerar, recortar, varias por hoja, folleto y póster.
 - **Convierte** a Word, Excel, PowerPoint, imágenes, HTML, EPUB, Markdown y PDF/A, y crea PDF desde imágenes (también las HEIC del iPhone), texto, documentos y correos guardados (`.eml` y `.msg`), con sus adjuntos.
@@ -48,6 +48,24 @@ Hace falta un Mac con chip de Apple y macOS 14 o posterior.
 2. Ábrelo. El Mac lo parará, porque no lleva firma de pago de Apple.
 3. Ve a *Ajustes del Sistema* › *Privacidad y seguridad*, baja hasta «Seguridad» y pulsa *Abrir igualmente*. Solo hace falta una vez.
 
+### En Linux
+
+Hace falta un Linux de 64 bits (x64) con escritorio, de 2022 o posterior. Está probado en Ubuntu 22.04, 24.04 y 26.04, Debian 12 y 13, Fedora, openSUSE y Arch.
+
+- **Ubuntu, Debian, Mint**: baja `CalioPDF-…-linux-x64.deb` de la [última versión](https://github.com/yonaesp/CalioPDF/releases/latest) y ábrelo, o instálalo desde el terminal:
+
+  ```bash
+  sudo apt install ./CalioPDF-1.3.0-linux-x64.deb
+  ```
+
+- **Las demás**: baja el `.AppImage`, dale permiso para ejecutarse y ábrelo. No hay que instalar nada.
+
+  ```bash
+  chmod +x CalioPDF-1.3.0-linux-x64.AppImage && ./CalioPDF-1.3.0-linux-x64.AppImage
+  ```
+
+Para firmar se usa el certificado en un fichero `.p12` o `.pfx`; el DNI electrónico no se puede usar todavía. Imprimir necesita `cups-client`; escanear, `sane-utils`; y leer en voz alta, `speech-dispatcher` o `espeak-ng`. Casi todos los escritorios los traen, y si falta uno el programa te dice cuál.
+
 ## Lo que conviene saber
 
 - Es un programa nuevo. Guarda una copia de los documentos importantes antes de editarlos.
@@ -55,7 +73,7 @@ Hace falta un Mac con chip de Apple y macOS 14 o posterior.
 - Si algo falla o echas algo de menos, *Ayuda › Sugerencias y fallos…* prepara un correo o un aviso en GitHub, y lo envías tú. También puedes escribir a soporte@caliopdf.com.
 - Las firmas se han comprobado con herramientas libres (`pdfsig`, `qpdf`). Si Adobe Reader te da por no válida una firma hecha con tu certificado, [cuéntalo](https://github.com/yonaesp/CalioPDF/issues).
 - Para pasar un Word, un Excel o un PowerPoint a PDF usa el Office o el LibreOffice que tengas instalado.
-- La impresora virtual y el escáner son solo de Windows, y usan lo que ya trae. La impresora pide permiso de administrador una vez, al ponerla. Lo impreso se abre en el programa o se guarda solo en una carpeta.
+- La impresora virtual es solo de Windows, y el escáner, de Windows y Linux. La impresora pide permiso de administrador una vez, al ponerla. Lo impreso se abre en el programa o se guarda solo en una carpeta.
 - Hace presupuestos, albaranes y recibos. No hace facturas: en España, para facturar hace falta un programa adaptado a Veri\*factu.
 
 ## Línea de órdenes

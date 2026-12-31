@@ -1,8 +1,8 @@
 <p align="center"><img src="docs/icono.svg" width="88" alt=""></p>
 <h1 align="center">Calio PDF</h1>
-<p align="center">A free, open source PDF editor for Windows and Mac.<br>
+<p align="center">A free, open source PDF editor for Windows, Mac and Linux.<br>
 Click a word, change it, and it keeps the original typeface.</p>
-<p align="center"><b><a href="https://github.com/yonaesp/CalioPDF/releases/latest">Download for Windows 10 and 11 (64-bit) or for Macs with Apple silicon</a></b> · <a href="https://caliopdf.com/en/">caliopdf.com</a> · <a href="README.md">Español</a></p>
+<p align="center"><b><a href="https://github.com/yonaesp/CalioPDF/releases/latest">Download for Windows 10 and 11 (64-bit), Macs with Apple silicon or Linux</a></b> · <a href="https://caliopdf.com/en/">caliopdf.com</a> · <a href="README.md">Español</a></p>
 
 ![Calio PDF with a course programme open: every piece of text has a box you can edit](docs/capturas/editar.png)
 
@@ -14,7 +14,7 @@ In English, Spanish, French, German, Italian and Portuguese. It follows the lang
 - **Comments**: highlight, underline, draw, add notes, stamps and measurements, and export the comments.
 - **Redacts for real**: the text is removed from the file, not covered. It finds Spanish ID numbers, IBANs, phone numbers, cards and email addresses for you.
 - **Forms**: fill them in, create them, and detect the fields of forms that had none. Fill one per row of a CSV file.
-- **Signs** by hand or with a digital certificate installed in Windows (PAdES), with a timestamp and long-term validation. It also checks other people's signatures.
+- **Signs** by hand or with a digital certificate installed in Windows or on your Mac, or in a `.p12` file (PAdES), with a timestamp and long-term validation. It also checks other people's signatures.
 - **Recognizes scanned text** (OCR) in 17 languages, without sending anything anywhere.
 - **Organises pages**: merge, split, rotate, extract, number, crop, several per sheet, booklet and poster.
 - **Converts** to Word, Excel, PowerPoint, images, HTML, EPUB, Markdown and PDF/A, and creates PDFs from images (iPhone HEIC photos too), text, documents and saved emails (`.eml` and `.msg`) with their attachments.
@@ -50,13 +50,31 @@ You need a Mac with Apple silicon and macOS 14 or later.
 2. Open it. macOS will stop it, because it has no paid Apple signature.
 3. Go to *System Settings* › *Privacy & Security*, scroll down to “Security” and click *Open Anyway*. You only need to do this once.
 
+### On Linux
+
+You need 64-bit Linux (x64) with a desktop, from 2022 or later. It is tested on Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13, Fedora, openSUSE and Arch.
+
+- **Ubuntu, Debian, Mint**: download `CalioPDF-…-linux-x64.deb` from the [latest release](https://github.com/yonaesp/CalioPDF/releases/latest) and open it, or install it from the terminal:
+
+  ```bash
+  sudo apt install ./CalioPDF-1.3.0-linux-x64.deb
+  ```
+
+- **Others**: download the `.AppImage`, allow it to run and open it. There is nothing to install.
+
+  ```bash
+  chmod +x CalioPDF-1.3.0-linux-x64.AppImage && ./CalioPDF-1.3.0-linux-x64.AppImage
+  ```
+
+To sign, use your certificate as a `.p12` or `.pfx` file; smart cards are not supported yet. Printing needs `cups-client`; scanning, `sane-utils`; and reading aloud, `speech-dispatcher` or `espeak-ng`. Most desktops include them, and if one is missing the program tells you which.
+
 ## Good to know
 
 - This is a new program. Keep a copy of important documents before editing them.
 - If something breaks or you miss something, *Help › Suggestions and problems…* prepares an email or a GitHub issue for you to send. You can also write to soporte@caliopdf.com.
 - Signatures have been checked with free tools (`pdfsig`, `qpdf`). If Adobe Reader rejects a signature made with your certificate, [please report it](https://github.com/yonaesp/CalioPDF/issues).
 - Turning Word, Excel or PowerPoint files into PDF uses the Office or LibreOffice you have installed.
-- The virtual printer and the scanner are Windows only, and rely on what it already includes. The printer asks for administrator rights once, when you add it.
+- The virtual printer is Windows only. The scanner works on Windows and Linux. The printer asks for administrator rights once, when you add it.
 - It makes quotes, delivery notes and receipts. It does not make invoices: in Spain, invoicing needs a program certified for Veri\*factu.
 
 ## Build

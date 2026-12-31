@@ -10,7 +10,7 @@ They are opened, changed and saved on your computer. They are never sent to a se
 
 ## What is stored on your computer
 
-In the folder `%LOCALAPPDATA%\CalioPDF` (on a Mac, `~/Library/Application Support/CalioPDF`), only so that the program can work:
+In the folder `%LOCALAPPDATA%\CalioPDF` (on a Mac, `~/Library/Application Support/CalioPDF`; on Linux, `~/.local/share/CalioPDF`), only so that the program can work:
 
 - your settings, the last values used in each tool (for example, your name and address if you make a quote) and the list of recent documents;
 - the handwritten signatures you save, and the fonts and languages you add;
@@ -44,7 +44,7 @@ Once a day, to see whether there is a new version, and when you ask for somethin
 
 ## Suggestions and problems
 
-Nothing is sent on its own. "Help › Suggestions and problems…" shows you a report and opens your email program, or GitHub, with it already written: you complete it and send it yourself, or not. It has the program's version, the Windows or macOS version and, if something failed that week, the date, the type of error and the program's functions it went through. It does not have your documents, their names or their folders.
+Nothing is sent on its own. "Help › Suggestions and problems…" shows you a report and opens your email program, or GitHub, with it already written: you complete it and send it yourself, or not. It has the program's version, the version of your system and, if something failed that week, the date, the type of error and the program's functions it went through. It does not have your documents, their names or their folders.
 
 If you write to soporte@caliopdf.com, Cloudflare forwards the email to the mailbox of the person who makes the program, on Gmail. Your address and what you write are used only to answer you and fix the problem; you can ask for them to be deleted. What you write on GitHub is public.
 
