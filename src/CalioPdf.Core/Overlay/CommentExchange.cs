@@ -11,6 +11,8 @@ namespace CalioPdf.Core.Overlay;
 public static class CommentExchange
 {
     private static readonly XNamespace Ns = "http://ns.adobe.com/xfdf/";
+    /// <summary>Lo nuestro que XFDF no sabe decir: la escala, los huecos, la partida. Los demás programas no lo miran.</summary>
+    private static readonly XNamespace Own = "https://caliopdf.com/xfdf/";
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     public sealed record Comment(int Page, PdfContentBounds Box, OverlaySpec Spec, string Author, IReadOnlyList<CommentReply> Replies);
@@ -24,11 +26,13 @@ public static class CommentExchange
         int written = 0, left = 0;
         foreach (OverlayItem item in items)
         {
-            if (item.Spec is not { } spec || Element(item, spec) is not { } element) { left++; continue; }
+            // En XFDF los puntos van sobre el papel, y la ficha los lleva como se ve la página.
+            if (item.Spec?.Framed(0) is not { } spec || Element(item, spec) is not { } element) { left++; continue; }
             string name = $"c{item.PageIndex + 1}-{item.Index}";
             Common(element, item.PageIndex, item.Bounds, name, item.Author, item.Modified);
             element.SetAttributeValue("color", spec.Color);
             if (spec.Opacity < 1) element.SetAttributeValue("opacity", F(spec.Opacity));
+            if (spec.IsMeasure) element.SetAttributeValue(Own + "medida", Clean(spec.ToJson()));
             string text = spec.IsMeasure || spec.Kind == OverlayKind.Callout ? spec.Text : item.Contents.Length > 0 ? item.Contents : spec.Text;
             if (text.Length > 0) element.Add(new XElement(Ns + "contents", Clean(text)));
             list.Add(element);
@@ -43,7 +47,7 @@ public static class CommentExchange
                 list.Add(answer);
             }
         }
-        var root = new XElement(Ns + "xfdf", new XAttribute(XNamespace.Xml + "space", "preserve"), list, new XElement(Ns + "f", new XAttribute("href", file)));
+        var root = new XElement(Ns + "xfdf", new XAttribute(XNamespace.Xml + "space", "preserve"), new XAttribute(XNamespace.Xmlns + "calio", Own.NamespaceName), list, new XElement(Ns + "f", new XAttribute("href", file)));
         using var memory = new MemoryStream();
         using (var writer = XmlWriter.Create(memory, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = false })) new XDocument(root).Save(writer);
         return (memory.ToArray(), written, left);
@@ -72,6 +76,7 @@ public static class CommentExchange
         {
             XElement e = Make(name, content);
             e.SetAttributeValue("width", F(spec.Stroke));
+            if (spec is { Dash: { } dash, HasDash: true }) { e.SetAttributeValue("style", "dash"); e.SetAttributeValue("dashes", string.Join(",", OverlayService.DashOf(dash, spec.Stroke).Select(v => F(Math.Max(0.5, v))))); }
             if (spec.Fill is { } fill) e.SetAttributeValue("interior-color", fill);
             return e;
         }
@@ -90,16 +95,16 @@ public static class CommentExchange
                     text.SetAttributeValue("fringe", string.Join(",", new[] { f[0] * box.Width, (1 - f[3]) * box.Height, (1 - f[2]) * box.Width, f[1] * box.Height }.Select(F))); }
                 return text;
             case OverlayKind.Rectangle: return Shape("square");
-            case OverlayKind.Ellipse: return Shape("circle");
+            case OverlayKind.Ellipse or OverlayKind.Circle: return Shape("circle");
             case OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Distance when first.Length >= 4:
                 var ends = Points(first);
-                return Shape("line", spec.IsMeasure ? new XAttribute("IT", "LineDimension") : null, new XAttribute("start", Pair(ends[0])), new XAttribute("end", Pair(ends[1])), new XAttribute("head", "None"), new XAttribute("tail", spec.Kind == OverlayKind.Arrow ? "ClosedArrow" : "None"));
+                return Shape("line", spec.IsMeasure ? new XAttribute("IT", "LineDimension") : null, new XAttribute("start", Pair(ends[0])), new XAttribute("end", Pair(ends[1])), new XAttribute("head", OverlayService.EndName(spec.Ends.Tail)), new XAttribute("tail", OverlayService.EndName(spec.Ends.Head)));
             case OverlayKind.Polygon or OverlayKind.Area or OverlayKind.Cloud when first.Length >= 4:
                 XElement polygon = Shape("polygon", Make("vertices", string.Join(";", Points(first).Select(Pair))));
                 if (spec.IsMeasure) polygon.SetAttributeValue("IT", "PolygonDimension");
                 if (spec.Kind == OverlayKind.Cloud) { polygon.SetAttributeValue("style", "cloudy"); polygon.SetAttributeValue("intensity", "1"); }
                 return polygon;
-            case OverlayKind.PolyLine or OverlayKind.Perimeter when first.Length >= 4: return Shape("polyline", spec.IsMeasure ? new XAttribute("IT", "PolyLineDimension") : null, Make("vertices", string.Join(";", Points(first).Select(Pair))));
+            case OverlayKind.PolyLine or OverlayKind.Perimeter when first.Length >= 4: return Shape("polyline", spec.IsMeasure ? new XAttribute("IT", "PolyLineDimension") : null, spec.HasEnds ? new XAttribute("head", OverlayService.EndName(spec.Ends.Tail)) : null, spec.HasEnds ? new XAttribute("tail", OverlayService.EndName(spec.Ends.Head)) : null, Make("vertices", string.Join(";", Points(first).Select(Pair))));
             case OverlayKind.Angle when first.Length >= 6: return Shape("polyline", new XAttribute("IT", "PolyLineAngle"), Make("vertices", string.Join(";", Points(first).Select(Pair))));
             case OverlayKind.Ink: return Shape("ink", Make("inklist", (spec.Strokes ?? []).Select(s => Make("gesture", string.Join(";", Points(s).Select(Pair))))));
             default: return null;
@@ -143,6 +148,7 @@ public static class CommentExchange
                 Stroke = List(Attribute("width")) is [var width, ..] ? Math.Clamp(width, 0, 100) : 1, Opacity = List(Attribute("opacity")) is [var opacity, ..] ? Math.Clamp(opacity, 0.05, 1) : 1
             };
             bool cloudy = Attribute("style") == "cloudy";
+            if (Attribute("style") == "dash") spec = spec with { Dash = OverlayService.DashLike(List(Attribute("dashes")), spec.Stroke) };
             OverlaySpec? made = e.Name.LocalName switch
             {
                 "text" => spec with { Kind = OverlayKind.Note, Color = Color(Attribute("color")) ?? "#FFD54A" },
@@ -168,13 +174,15 @@ public static class CommentExchange
                 "square" => spec with { Kind = OverlayKind.Cloud, Strokes = [[0, 0, 1, 0, 1, 1, 0, 1]] },
                 "circle" => spec with { Kind = OverlayKind.Ellipse },
                 "line" when List(Attribute("start") + "," + Attribute("end")) is { Length: 4 } l =>
-                    Attribute("head").Contains("Arrow") && !Attribute("tail").Contains("Arrow") ? spec with { Kind = OverlayKind.Arrow, Strokes = [Unit([l[2], l[3], l[0], l[1]])] }
-                    : spec with { Kind = Attribute("tail").Contains("Arrow") ? OverlayKind.Arrow : OverlayKind.Line, Strokes = [Unit(l)] },
+                    OverlayService.WithEnds(spec with { Kind = OverlayKind.Line, Strokes = [Unit(l)] }, Attribute("head"), Attribute("tail")) ?? spec with { Kind = Attribute("tail").Contains("Arrow") ? OverlayKind.Arrow : OverlayKind.Line, Strokes = [Unit(l)] },
+                "polyline" when List(Child("vertices")) is { Length: >= 4 } v && OverlayService.WithEnds(spec with { Kind = OverlayKind.PolyLine, Strokes = [Unit(v)] }, Attribute("head"), Attribute("tail")) is { } tipped => tipped,
                 "polygon" or "polyline" when List(Child("vertices")) is { Length: >= 4 } v => spec with
                     { Kind = e.Name.LocalName == "polyline" ? OverlayKind.PolyLine : cloudy ? OverlayKind.Cloud : OverlayKind.Polygon, Strokes = [Unit(v)] },
                 "ink" => spec with { Kind = OverlayKind.Ink, Strokes = [.. e.Descendants().Where(x => x.Name.LocalName == "gesture").Select(g => Unit(List(g.Value))).Where(g => g.Length >= 2)] },
                 _ => null
             };
+            // Una medida nuestra viene entera, si nadie la ha tocado por el camino.
+            if (OverlaySpec.FromJson((string?)e.Attribute(Own + "medida")) is { IsMeasure: true } whole && whole.Text == contents) made = whole;
             if (made is null or { Kind: OverlayKind.Ink, Strokes.Length: 0 }) continue;
             // Lo mismo que se le exige a la ficha de un PDF: medidas con sentido y todo lo que hace falta para dibujarlo.
             if (OverlaySpec.FromJson(made.ToJson()) is null) continue;
@@ -206,13 +214,16 @@ public static class CommentExchange
     public static (byte[] Document, int Added, int Skipped) Apply(OverlayService overlays, byte[] source, IReadOnlyList<Comment> comments, CancellationToken cancel = default)
     {
         byte[] current = source;
-        int pages = new PdfPageContentReader(TextEditService.OpenDocument(source)).PageCount, added = 0, skipped = 0;
+        PdfDocument document = TextEditService.OpenDocument(source);
+        int[] turns = [.. Pdf.PdfAccess.Pages(document).Select(p => OverlayService.TurnOf(document, p))];
+        int pages = turns.Length, added = 0, skipped = 0;
         foreach (Comment comment in comments)
         {
             cancel.ThrowIfCancellationRequested();
             if (comment.Page >= pages) { skipped++; continue; }
-            // Sin girar: las notas y formas se ven igual, y el texto sale según la página.
-            current = overlays.Add(current, comment.Page, 0, comment.Box, comment.Spec, null, comment.Author.Length > 0 ? comment.Author : null);
+            // Derecho como se ve la página. Lo que va pegado al texto no gira: sus zonas ya están sobre el papel.
+            int turn = comment.Spec.Quads is null ? turns[comment.Page] : 0;
+            current = overlays.Add(current, comment.Page, turn, comment.Box, (comment.Spec with { Turn = comment.Spec.Turn ?? 0 }).Framed(turn), null, comment.Author.Length > 0 ? comment.Author : null);
             added++;
             if (comment.Replies.Count == 0) continue;
             OverlayItem item = OverlayService.Read(TextEditService.OpenDocument(current)).Last(i => i.PageIndex == comment.Page);

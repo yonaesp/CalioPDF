@@ -79,7 +79,7 @@ public sealed partial class MainWindow
         try
         {
             if (!await Task.Run(session.ChangedOutside) || tab != _tab || Busy) return;
-            if (session.Dirty || session.WasProtected || _editorBox is not null || _textEditor is not null || _drag is not null)
+            if (session.Dirty || session.WasProtected || _editorBox is not null || _textEditor is not null || CountPending || _drag is not null)
             {
                 if (!tab.Told) SetStatus(T($"Otro programa ha cambiado «{session.DisplayName}» en el disco. Aquí sigues con lo tuyo; al guardar se te preguntará."), Paleta.Warn);
                 tab.Told = true;
@@ -89,7 +89,7 @@ public sealed partial class MainWindow
             // A medio escribir por el otro programa: se mira otra vez la próxima.
             try { fresh = await Task.Run(() => DocumentSession.Open(path)); }
             catch (Exception e) when (e is not OutOfMemoryException) { return; }
-            if (tab != _tab || !_tabs.Contains(tab) || session.Dirty || Busy) { fresh.Dispose(); return; }
+            if (tab != _tab || !_tabs.Contains(tab) || session.Dirty || CountPending || Busy) { fresh.Dispose(); return; }
             await SettledAsync();
             Reload(tab, fresh);
             SetStatus(T($"«{fresh.DisplayName}» había cambiado en el disco: ya ves lo nuevo."), Paleta.Good);
@@ -101,8 +101,9 @@ public sealed partial class MainWindow
     {
         double page = Math.Min(MainPosition, Math.Max(0, fresh.PageCount - 1));
         bool same = fresh.PageCount == old.Session.PageCount;
-        var tab = new DocTab(fresh) { Zoom = _zoom, FitWidth = _fitWidth, FitPage = _fitPage, Offset = _scroll.Offset, Visited = same, Placed = true, StartAt = same ? null : page, Scale = old.Scale, OldScale = old.OldScale, Thumbs = fresh.PageCount > 1 && _leftPanel.IsVisible };
+        var tab = new DocTab(fresh) { Zoom = _zoom, FitWidth = _fitWidth, FitPage = _fitPage, Offset = _scroll.Offset, Visited = same, Placed = true, StartAt = same ? null : page, Turn = old.Turn, Scale = old.Scale, OldScale = old.OldScale, Thumbs = fresh.PageCount > 1 && _leftPanel.IsVisible };
         foreach (PageScale one in ScalesByPage(old)) if (one.Page < fresh.PageIds.Count) tab.PageScales[fresh.PageIds[one.Page]] = one.Scale;
+        for (int i = 0; i < Math.Min(old.Session.PageIds.Count, fresh.PageIds.Count); i++) if (old.Guides.TryGetValue(old.Session.PageIds[i], out List<Guide>? kept)) tab.Guides[fresh.PageIds[i]] = kept;
         _tabs[_tabs.IndexOf(old)] = tab;
         if (old == _secondTab) { DropSecond(); ArrangeHalves(); }
         ShowTab(tab);

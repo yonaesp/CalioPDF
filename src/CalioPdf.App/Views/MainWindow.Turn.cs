@@ -128,16 +128,17 @@ public partial class MainWindow
                 ZoneMode? mode = _zone;
                 var (index, area) = zones[^1];
                 PageView page = _pages[index];
+                int turn = page.Turn;
                 Rect box = page.FromUser(area);
                 var zone = (Left: box.Left / page.Width, Top: box.Top / page.Height, Right: box.Right / page.Width, Bottom: box.Bottom / page.Height);
                 try
                 {
-                    if (_snapshotKind == SnapshotKind.Text) await CopyZoneTextAsync(session, index, area, zone);
+                    if (_snapshotKind == SnapshotKind.Text) await CopyZoneTextAsync(session, index, area, PartOf(page, area));
                     else if (_snapshotKind == SnapshotKind.Table) await CopyTableAsync(session, index, area);
                     else
                     {
                         // A 200 ppp, más nítida que la pantalla.
-                        PageBitmap part = await Task.Run(() => session.View.Render(index, 200.0 / 72).Crop(zone.Left, zone.Top, zone.Right, zone.Bottom));
+                        PageBitmap part = await Task.Run(() => session.View.Render(index, 200.0 / 72, turn: turn).Crop(zone.Left, zone.Top, zone.Right, zone.Bottom));
                         if (await ToClipboardAsync(part, AlphaFormat.Opaque)) SetStatus(T($"Zona copiada como imagen ({part.Width} × {part.Height}). Marca otra, o Esc para terminar."), Paleta.Good);
                     }
                 }
@@ -184,8 +185,7 @@ public partial class MainWindow
         if (read)
         {
             SetStatus(T("Leyendo el texto de la imagen…"));
-            var chosen = _prefs.Tools.GetValueOrDefault("ocr");
-            string[] languages = [.. new[] { chosen?.GetValueOrDefault("idioma") ?? OcrLanguages.Usual, chosen?.GetValueOrDefault("otro") ?? "" }.Where(l => l.Length > 0).Distinct()];
+            string[] languages = ReadingLanguages();
             text = await Task.Run(() => OcrService.ReadArea(session.Render, index, zone, languages, CancellationToken.None));
         }
         if (text.Length == 0) { SetStatus(T("En esa zona no hay texto que copiar."), Paleta.Bad); return; }
@@ -200,12 +200,27 @@ public partial class MainWindow
 
     // ───────────────────────── Orden y formato ─────────────────────────
 
-    private async Task ReorderAsync(bool front)
+    private MenuItem OrderMenu() => MenuGroup(T("Orden"),
+        Item(T("Traer al frente"), "", () => _ = ReorderAsync(true)), Item(T("Un paso adelante"), "", () => _ = ReorderAsync(true, step: true)),
+        Item(T("Un paso atrás"), "", () => _ = ReorderAsync(false, step: true)), Item(T("Enviar atrás"), "", () => _ = ReorderAsync(false)));
+
+    /// <summary>Con <paramref name="step"/>, un paso: por encima, o por debajo, de lo siguiente que toca. Pasar por encima de algo que está en otra parte no se vería.</summary>
+    private async Task ReorderAsync(bool front, bool step = false)
     {
         PageView? page = _groupPage ?? _picked?.Page;
         if (page is null) return;
         List<OverlayItem> items = [.. PiecesOf(page).Where(p => p.Overlay is not null).Select(p => p.Overlay!).OrderBy(i => i.Index)];
-        if (items.Count == 0 || !await RunEditAsync(b => OverlayService.Reorder(b, items, front), front ? T("Delante de lo demás.") : T("Detrás de lo demás."))) return;
+        if (items.Count == 0) return;
+        OverlayItem? beside = null;
+        if (step)
+        {
+            List<Rect> own = [.. items.Select(i => page.FromUser(i.Bounds))];
+            IEnumerable<OverlayItem> met = _items.Where(i => i.PageIndex == page.PageIndex && items.All(o => o.ObjectNumber != i.ObjectNumber) && own.Any(r => PageView.Touches(r, page.FromUser(i.Bounds))));
+            beside = front ? met.Where(i => i.Index > items[^1].Index).MinBy(i => i.Index) : met.Where(i => i.Index < items[0].Index).MaxBy(i => i.Index);
+            if (beside is null) { SetStatus(front ? T("Ya está delante de todo lo que toca.") : T("Ya está detrás de todo lo que toca.")); return; }
+        }
+        string done = step ? front ? T("Un paso adelante.") : T("Un paso atrás.") : front ? T("Delante de lo demás.") : T("Detrás de lo demás.");
+        if (!await RunEditAsync(b => OverlayService.Reorder(b, items, front, beside), done)) return;
         string said = _status.Text ?? "";
         SetGroup(page, _items.Where(i => items.Any(o => o.ObjectNumber == i.ObjectNumber)).Select(i => new Piece(Overlay: i)));
         SetStatus(said, Paleta.Good);
@@ -227,8 +242,11 @@ public partial class MainWindow
         static bool Written(OverlaySpec s) => s.Kind is OverlayKind.Text or OverlayKind.Callout or OverlayKind.Stamp;
         static bool Filled(OverlaySpec s) => s.Kind is OverlayKind.Text or OverlayKind.Callout or OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Polygon or OverlayKind.Cloud or OverlayKind.Area;
         spec = spec with { Color = like.Color, Opacity = like.Opacity };
-        if (Written(spec) && Written(like)) spec = spec with { Family = like.Family, Bold = like.Bold, Italic = like.Italic, Underlined = like.Underlined, Size = like.Size, Align = like.Align };
+        if (Written(spec) && Written(like)) spec = spec with { Family = like.Family, Bold = like.Bold, Italic = like.Italic, Underlined = like.Underlined, Size = like.Size, Align = like.Align, Leading = like.Leading };
         if (!Written(spec) && !Written(like)) spec = spec with { Stroke = like.Stroke };
+        if (spec.HasDash && like.HasDash) spec = spec with { Dash = like.Dash };
+        if (spec.HasHatch && like.HasHatch) spec = spec with { Hatch = like.Hatch };
+        if (spec.HasEnds && like.HasEnds) spec = spec with { Tail = like.Ends.Tail is LineEnd.None ? null : like.Ends.Tail, Head = like.Ends.Head };
         return Filled(spec) && Filled(like) ? spec with { Fill = like.Fill } : spec;
     }
 

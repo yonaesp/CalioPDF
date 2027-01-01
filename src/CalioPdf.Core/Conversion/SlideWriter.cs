@@ -26,6 +26,7 @@ public static class SlideWriter
             int id = 1;
             string Place(PdfContentBounds b, string tag = "a:xfrm") => $"<{tag}><a:off x=\"{E(dx + b.Left * k)}\" y=\"{E(dy + (page.Height - b.Top) * k)}\"/><a:ext cx=\"{E(Math.Max(1, b.Width * k))}\" cy=\"{E(Math.Max(0, b.Height * k))}\"/></{tag}>";
             Draw(page.Items);
+            Draw(page.Dashes);
             zip.Add($"ppt/slides/slide{n + 1}.xml", Xml + $"<p:sld {Ns}><p:cSld><p:spTree>{EmptyTree}{shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>");
             zip.Add($"ppt/slides/_rels/slide{n + 1}.xml.rels", Xml + $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{rels}</Relationships>");
 

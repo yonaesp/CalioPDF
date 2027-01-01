@@ -23,8 +23,8 @@ public sealed partial class OverlayService
         return (Around(back, part), matrix, part);
     });
 
-    /// <summary>Pone lo elegido por delante, o por detrás, de todo lo demás que se ha añadido a su página.</summary>
-    public static byte[] Reorder(byte[] source, IReadOnlyList<OverlayItem> items, bool front)
+    /// <summary>Pone lo elegido por delante, o por detrás, de todo lo demás que se ha añadido a su página; con <paramref name="beside"/>, solo de eso.</summary>
+    public static byte[] Reorder(byte[] source, IReadOnlyList<OverlayItem> items, bool front, OverlayItem? beside = null)
     {
         PdfDocument document = TextEditService.OpenDocument(source);
         var update = new PdfIncrementalUpdateBuilder(document);
@@ -35,6 +35,14 @@ public sealed partial class OverlayService
             var chosen = group.Select(i => i.ObjectNumber).ToHashSet();
             var moved = annots.Where(a => a is PdfIndirectReference r && chosen.Contains(r.ObjectNumber)).ToList();
             var rest = annots.Except(moved).ToList();
+            if (beside is not null)
+            {
+                int mark = Here(document, beside).ObjectNumber, at = rest.FindIndex(a => a is PdfIndirectReference r && r.ObjectNumber == mark);
+                if (at < 0) continue;
+                rest.InsertRange(front ? at + 1 : at, moved);
+                update.ReplaceObject(page.Reference.ObjectNumber, With(page.Dictionary, ("Annots", new PdfArray(rest))));
+                continue;
+            }
             update.ReplaceObject(page.Reference.ObjectNumber, With(page.Dictionary, ("Annots", new PdfArray(front ? [.. rest, .. moved] : [.. moved, .. rest]))));
         }
         return update.Build();

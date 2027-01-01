@@ -96,6 +96,7 @@ public sealed partial class MainWindow
             Item(T("Carpeta _vigilada…"), "", () => _ = WatchFormAsync()),
             new Separator(),
             Item(T("_Imprimir…"), "Ctrl+P", () => _ = PrintAsync()),
+            Item(T("Imprimir varios PDF…"), "", () => _ = PrintManyAsync()),
             Item(T("_Escanear…"), "", () => _ = ScanAsync()),
             Item(T("Enviar por co_rreo…"), "", () => _ = SendByMailAsync()),
             new Separator(),
@@ -143,8 +144,10 @@ public sealed partial class MainWindow
             Item(T("_Ir a la página…"), "Ctrl+G", FocusPageBox),
             Item(T("Vista an_terior"), "Alt+Left", () => StepView(back: true)),
             Item(T("Vista si_guiente"), "Alt+Right", () => StepView(back: false)),
+            Item(T("Girar la vista a la _derecha"), "", () => _ = TurnViewAsync(1)),
+            Item(T("Girar la vista a la i_zquierda"), "", () => _ = TurnViewAsync(-1)),
             new Separator(),
-            OutlinesItem(), RulersItem(), GridItem(), MagnetItem(), LoupeItem(), NightItem(),
+            OutlinesItem(), RulersItem(), GridItem(), GridStepItem(), SnapItem(), MagnetItem(), LoupeItem(), NightItem(),
             Item(T("Leer en _voz alta"), "", () => _ = ReadAloudAsync()),
             Item(T("Pantalla _completa"), "F11", ToggleFullScreen)));
         MenuItem help = MenuGroup(T("Ay_uda"), Item(T("_Guía"), "F1", () => ShowGuide()), Item(T("A_tajos de teclado"), "", ShowKeys), new Separator(), Item(T($"_Acerca de {Brand.Name}"), "", () => _ = ShowAboutAsync()));
@@ -196,10 +199,13 @@ public sealed partial class MainWindow
         IconItem(Icons.Cloud, T("Nube"), () => _ = PlaceAsync(OverlayKind.Cloud)),
         IconItem(Icons.Polygon, T("Polígono"), () => _ = PlaceAsync(OverlayKind.Polygon)),
         IconItem(Icons.PolyLine, T("Línea quebrada"), () => _ = PlaceAsync(OverlayKind.PolyLine)),
+        IconItem(Icons.Number, T("Marca numerada"), () => _ = PlaceAsync(OverlayKind.Number)),
         new Separator(),
         IconItem(Icons.Ruler, T("Medir una distancia"), () => _ = PlaceAsync(OverlayKind.Distance)),
         IconItem(Icons.PolyLine, T("Medir un perímetro"), () => _ = PlaceAsync(OverlayKind.Perimeter)),
         IconItem(Icons.Polygon, T("Medir un área"), () => _ = PlaceAsync(OverlayKind.Area)),
+        IconItem(Icons.Circle, T("Medir un círculo"), () => _ = PlaceAsync(OverlayKind.Circle)),
+        IconItem(Icons.Count, T("Contar"), () => _ = PlaceAsync(OverlayKind.Count)),
         IconItem(Icons.Angle, T("Medir un ángulo"), () => _ = PlaceAsync(OverlayKind.Angle)),
         IconItem(Icons.Tools, T("Escala para medir…"), () => _ = AskScaleAsync()),
         IconItem(Icons.Download, T("Exportar las medidas a Excel…"), () => _ = ExportMeasuresAsync()),
@@ -399,6 +405,7 @@ public sealed partial class MainWindow
             tint.IsCheckedChanged += (_, _) => { _prefs.FieldHighlight = tint.IsChecked == true; _prefs.Save(); foreach (PageView page in _pages) page.Redraw(); };
             panel.Children.Add(tint);
         }
+        BuildKeptSection(panel);
         panel.Children.Add(Heading(T("Añadir")));
         panel.Children.Add(ToolGrid(
             (Icons.Text, T("Texto"), () => _ = PlaceAsync(OverlayKind.Text)), (Icons.Image, T("Imagen"), () => _ = AddImageAsync()), (Icons.Calendar, T("Fecha"), () => _ = AddDateAsync()),
@@ -433,7 +440,7 @@ public sealed partial class MainWindow
         if (comments.Count > FewComments) panel.Children.Add(WideButton(Icons.Note, T($"Ver los {comments.Count} en la lista"), () => ShowSide(Side.Comments)));
     }
 
-    private static bool IsComment(OverlayItem i) => i.Spec is { IsComment: true } || i.Subtype is "Text" or "Highlight" or "Underline" or "StrikeOut" or "Squiggly" or "FileAttachment" || i.Contents.Length > 0 && i.Spec is { IsMeasure: false, Kind: not (OverlayKind.Text or OverlayKind.Stamp) };
+    private static bool IsComment(OverlayItem i) => i.Spec is { IsComment: true } || i.Subtype is "Text" or "Highlight" or "Underline" or "StrikeOut" or "Squiggly" or "FileAttachment" || i.Contents.Length > 0 && i.Spec is { IsMeasure: false, Kind: not (OverlayKind.Text or OverlayKind.Stamp or OverlayKind.Number or OverlayKind.Image) };
 
     /// <summary>Lo que hay debajo de una marca sin comentario, para reconocerla en la lista.</summary>
     private string MarkedText(OverlayItem item)
@@ -470,7 +477,8 @@ public sealed partial class MainWindow
 
     // ───────────────────────── Acciones sueltas ─────────────────────────
 
-    private async Task AddImageAsync(string? path = null)
+    /// <param name="below">Lo que se escribe debajo de la imagen.</param>
+    private async Task AddImageAsync(string? path = null, string below = "")
     {
         if (_session is null) { SetStatus(T("Abre antes un PDF.")); return; }
         if (path is null)
@@ -482,7 +490,7 @@ public sealed partial class MainWindow
         {
             string file = path;
             var (image, aspect) = await Task.Run(() => Pictures.ForPdf(file));
-            await PlaceAsync(OverlayKind.Image, new OverlaySpec { Kind = OverlayKind.Image }, image, aspect);
+            await PlaceAsync(OverlayKind.Image, new OverlaySpec { Kind = OverlayKind.Image, Text = below }, image, aspect / OverlayService.CaptionGrowth(below));
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { SetStatus(T($"No se pudo abrir la imagen: {Reason.Of(e)}"), Paleta.Bad); }
     }
@@ -533,15 +541,20 @@ public sealed partial class MainWindow
         };
         Fill(0);
         var own = new TextBox { PlaceholderText = T("O escribe el tuyo: se guarda para otra vez"), MaxLength = 60 };
-        var date = new CheckBox { Content = T("Con la fecha de hoy debajo") };
-        var name = new CheckBox { Content = T("Con mi nombre debajo") };
-        var form = new StackPanel { Spacing = 10, Children = { list, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, forget } }, own, date, name } };
+        CheckBox Below(char what, string text) => new() { Content = text, IsChecked = _prefs.StampBelow.Contains(what), FontSize = 13, MinHeight = 28 };
+        CheckBox name = Below('n', T("Mi nombre")), date = Below('f', T("La fecha")), hour = Below('h', T("La hora")), file = Below('d', T("El nombre del fichero"));
+        var form = new StackPanel { Spacing = 10, Children = { list, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, forget } }, own,
+            new TextBlock { Text = T("Debajo, en pequeño:"), FontSize = 12.5, Foreground = Paleta.TextMain }, new WrapPanel { ItemSpacing = 14, Children = { name, date, hour, file } } } };
         if (!await Dialogs.FormAsync(this, T("Sello"), 380, form, T("Poner sello"))) return;
         string text = own.Text?.Trim() ?? "";
         if (text.Length > 0) { if (!all.Contains(text)) KeepStamp(text); }
         else text = (list.SelectedItem as ListBoxItem)?.Tag as string ?? StampTexts[0];
-        if (Picture(text) is { } image) { await AddImageAsync(image); return; }
-        string below = string.Join(" · ", new[] { name.IsChecked == true ? AuthorName : "", date.IsChecked == true ? Day(DateTime.Now) : "" }.Where(s => s.Length > 0));
+        string kept = string.Concat(new[] { (name, "n"), (date, "f"), (hour, "h"), (file, "d") }.Where(c => c.Item1.IsChecked == true).Select(c => c.Item2));
+        if (kept != _prefs.StampBelow) { _prefs.StampBelow = kept; _prefs.Save(); }
+        DateTime now = DateTime.Now;
+        string when = string.Join(" ", new[] { kept.Contains('f') ? Day(now) : "", kept.Contains('h') ? now.ToString("t", Texts.Culture) : "" }.Where(s => s.Length > 0));
+        string below = string.Join("\n", new[] { string.Join(" · ", new[] { kept.Contains('n') ? AuthorName : "", when }.Where(s => s.Length > 0)), kept.Contains('d') && _session?.FilePath is { } path ? Path.GetFileName(path) : "" }.Where(s => s.Length > 0));
+        if (Picture(text) is { } image) { await AddImageAsync(image, below); return; }
         if (below.Length > 0) text += "\n" + below;
         await PlaceAsync(OverlayKind.Stamp, _prefs.Default(OverlayKind.Stamp) with { Text = text });
     }

@@ -12,6 +12,7 @@ namespace CalioPdf.App.Views;
 public sealed partial class MainWindow
 {
     private Task<PrintJob?>? _printAsked;
+    private readonly List<string> _printedMany = [];
 
     private static PrinterFacts TestFacts(string printer) => printer.StartsWith("Otra", StringComparison.Ordinal)
         ? new([PrinterFacts.A4], PrinterFacts.A4) { Duplex = false, Color = false }
@@ -44,6 +45,19 @@ public sealed partial class MainWindow
                 else if (found is ComboBox box && box.Items.IndexOf(value) is >= 0 and var at) box.SelectedIndex = at;
                 else log($"  FALLO «{label}» no tiene «{value}»");
                 await Settle(700);
+                return true;
+            }
+            // printmany a.pdf|b.pdf: la lista ya puesta. Cada trabajo se apunta en vez de mandarse, y manyis <n>|<cómo> mira el enésimo
+            case "printmany":
+                _printedMany.Clear();
+                _ = PrintManyAsync(arg.Split('|'), (_, job, name) => { lock (_printedMany) _printedMany.Add($"{name} {Described(job)}"); });
+                await Settle(900);
+                return true;
+            case "manyis":
+            {
+                string[] w = arg.Split('|');
+                string got = _printedMany.ElementAtOrDefault(int.Parse(w[0]) - 1) ?? "(nada)";
+                log(w[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).All(x => (got + " ").Contains(x + " ", StringComparison.Ordinal)) ? $"  bien {got}" : $"  FALLO {got}: se esperaba {w[1]}");
                 return true;
             }
             case "realprint": _ = PrintAsync(); await Settle(500); return true;

@@ -15,7 +15,15 @@ public static class ConvertTools
 
     public static IEnumerable<DocumentTool> All() =>
     [
-        new("a-word", Group, T("A Word"), "Word", T("Un .docx editable, con sus párrafos, tablas e imágenes"), ToWord) { Words = T("docx documento office convertir exportar"), Accept = T("Convertir"), Fields = [Pages] },
+        new("a-word", Group, T("A Word"), "Word", T("Un .docx editable, con sus párrafos, tablas e imágenes"), ToWord)
+        {
+            Words = T("docx documento office convertir exportar"), Accept = T("Convertir"),
+            Fields =
+            [
+                new("forma", T("Cómo queda"), FieldKind.Choice, "fluye") { Choices = [("fluye", T("Cómodo para seguir escribiendo")), ("igual", T("Igual que la página, cada cosa en su sitio"))] },
+                new("imágenes", T("Con las imágenes"), FieldKind.Check, "sí"), Pages
+            ]
+        },
         new("a-excel", Group, T("A Excel"), "Table", T("Las tablas, en un .xlsx con los importes como números"), ToExcel)
         {
             Words = T("xlsx hoja cálculo tablas exportar"), Accept = T("Convertir"),
@@ -75,8 +83,12 @@ public static class ConvertTools
     private static ToolResult ToWord(ToolInput i)
     {
         List<FlowPage> pages = Read(i);
-        return One(Stem(i) + ".docx", WordWriter.Write(pages, Stem(i)), T($"Word con {Many(pages.Count, T("página"), T("páginas"))}.{Scanned(pages)}"));
+        if (i.Text("imágenes") == "no") pages = [.. pages.Select(p => p with { Items = Unpictured(p.Items) })];
+        return One(Stem(i) + ".docx", WordWriter.Write(pages, Stem(i), i.Text("forma") == "igual"), T($"Word con {Many(pages.Count, T("página"), T("páginas"))}.{Scanned(pages)}"));
     }
+
+    private static List<FlowItem> Unpictured(IReadOnlyList<FlowItem> items) =>
+        [.. items.Where(x => x is not FlowImage).Select(x => x is FlowTable t ? t with { Cells = [.. t.Cells.Select(c => c with { Items = Unpictured(c.Items) })] } : x)];
 
     private static ToolResult ToSlides(ToolInput i)
     {

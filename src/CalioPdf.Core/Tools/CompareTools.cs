@@ -31,6 +31,16 @@ public static class CompareTools
                 new("mayúsculas", T("No distinguir mayúsculas de minúsculas"), FieldKind.Check, "no"),
             ]
         },
+        new("superponer", T("Comprobar"), T("Superponer dos planos"), "Layers", T("La revisión anterior en rojo y esta en azul, una encima de otra: lo que sigue igual sale negro"), Overlay)
+        {
+            Words = T("planos revisión comparar colores encima capas"), Accept = T("Superponer"),
+            Fields =
+            [
+                new("otro", T("Versión anterior"), FieldKind.File) { Extensions = ["pdf"] },
+                new("encajar", T("Si un plano está corrido"), FieldKind.Choice, "sí") { Choices = [("sí", T("Encajarlo solo")), ("no", T("Dejarlo como está"))] },
+                new("leyenda", T("Poner en una esquina qué es cada color"), FieldKind.Check, "sí"),
+            ]
+        },
     ];
 
     private static string Count(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n:N0} {many}";
@@ -45,13 +55,18 @@ public static class CompareTools
         string name = Path.GetFileName(i.Text("otro"));
         Comparison c;
         using PdfiumDocument old = Open(previous), now = PdfiumDocument.Open(current);
-        c = DocumentComparer.Compare(old, now, i.On("mayúsculas"), i.On("aspecto"), i.Cancel, i.Progress);
+        c = DocumentComparer.Compare(old, now, i.On("mayúsculas"), i.On("aspecto"), i.Cancel, i.Progress, previous);
         string scanned = c.OldHasText && c.NewHasText ? "" : T(" No hay texto en ") + (c.OldHasText ? T("este documento") : c.NewHasText ? T("la versión anterior") : T("ninguno de los dos")) + T(": pasa antes «Reconocer texto (OCR)» para compararlo.");
         int added = c.Pages.Count(p => p.Old is null), removed = c.Pages.Count(p => p.New is null);
         if (c.NotLooked.Count > 0) unseen += T($" Ojo: {(c.NotLooked.Count == 1 ? T($"la página {c.NotLooked[0] + 1} ha cambiado de medidas y su aspecto no se ha comparado") : T($"{c.NotLooked.Count} páginas han cambiado de medidas y su aspecto no se ha comparado"))}: solo su texto.");
+        if (c.Shifted.Count > 0)
+        {
+            double far = c.Shifted.Max(s => s.Millimetres ?? 0);
+            unseen += " " + Count(c.Shifted.Count, T("página estaba corrida entera, o a otro tamaño, y se ha comparado ya encajada"), T("páginas estaban corridas enteras, o a otro tamaño, y se han comparado ya encajadas")) + (far > 0 ? T($" (hasta {far:0.0} mm)") : "") + ".";
+        }
         bool same = true;
         if (c.Changes.Count == 0 && added + removed == 0 && !(same = SameUnseen(i.Pdf("otro"), i.Bytes))) unseen += T(" Pero cambia algo que no se ve en ellas: lo que dice una nota, adónde va un enlace, un adjunto o una acción.");
-        if (c.Changes.Count == 0 && added + removed == 0) return new ToolResult(null, (oldFlat && newFlat && same ? T("Los dos documentos son iguales.") : T("No hay diferencias en las páginas.")) + unseen + scanned);
+        if (c.Changes.Count == 0 && added + removed == 0) return new ToolResult(null, (oldFlat && newFlat && same && c.Shifted.Count == 0 ? T("Los dos documentos son iguales.") : T("No hay diferencias en las páginas.")) + unseen + scanned);
         string message = $"{Count(c.Changes.Count, T("cambio"), T("cambios"))}{(added > 0 ? $", {Count(added, T("página nueva"), T("páginas nuevas"))}" : "")}{(removed > 0 ? $", {Count(removed, T("página quitada"), T("páginas quitadas"))}" : "")}.{scanned}" + unseen;
         if (i.Text("resultado") == "marcar") return Mark(i, c, name, message);
         i.Progress?.Invoke(T("Haciendo el informe"));
@@ -66,6 +81,71 @@ public static class CompareTools
                 marks.Add(new() { Title = c.Pages[p] is { Old: null, New: { } q } ? T($"Página {q + 1}: nueva") : c.Pages[p] is { New: null, Old: { } o } ? T($"Página {o + 1} de la anterior: quitada") : T($"Página {c.Pages[p].New + 1}: {Count(c.Changes.Count(x => On(x, c.Pages[p])), T("cambio"), T("cambios"))}"),
                     Level = 0, PageIndex = first + p, Destination = PdfDestination.At(null, null) });
         return new ToolResult(InfoTools.SetBookmarks(all, marks), message) { OpensNew = true, Title = T("Comparación") };
+    }
+
+    private static ToolResult Overlay(ToolInput i)
+    {
+        byte[] previous = i.Pdf("otro");
+        using PdfiumDocument old = Open(previous), now = PdfiumDocument.Open(i.Bytes);
+        i.Progress?.Invoke(T("Emparejando las hojas"));
+        var (pairs, _) = SheetPairs.Match(old, Labels(previous, old.PageCount), now, Labels(i.Bytes, now.PageCount), i.Cancel);
+        var sheets = new List<OverlaySheet>();
+        int moved = 0, unsure = 0;
+        double farthest = 0;
+        foreach (PagePair p in pairs)
+        {
+            i.Cancel.ThrowIfCancellationRequested();
+            Affine fit = Affine.Identity;
+            if (p is { Old: { } o, New: { } n } && i.Text("encajar") != "no")
+            {
+                i.Progress?.Invoke(T($"Encajando las hojas: {sheets.Count + 1} de {pairs.Count}"));
+                (fit, AlignResult how) = Alignment.Find(old, o, now, n, i.Cancel);
+                if (how == AlignResult.Unsure) unsure++;
+                if (how == AlignResult.Moved) { moved++; if (fit.A == 1) farthest = Math.Max(farthest, Math.Sqrt(fit.E * fit.E + fit.F * fit.F) / 72 * 25.4); }
+            }
+            sheets.Add(new OverlaySheet(p.Old, p.New, fit));
+        }
+        i.Progress?.Invoke(T("Haciendo la superposición"));
+        byte[] made = RevisionOverlay.Build(previous, i.Bytes, sheets);
+        if (i.On("leyenda")) made = Legend(made, Path.GetFileName(i.Text("otro")), i.Name, i.Fonts);
+        // Cada hoja, con el nombre de la suya.
+        IReadOnlyList<string>? names = Labels(i.Bytes, now.PageCount), gone = Labels(previous, old.PageCount);
+        if (names is not null) made = PageLabels.Set(made, sheets.Select((s, k) => (k, s)).ToDictionary(s => s.k, s => s.s.New is { } n ? names[n] : gone?[s.s.Old!.Value] ?? T($"Antes {s.s.Old + 1}")));
+        int both = sheets.Count(s => s is { Old: not null, New: not null }), added = sheets.Count(s => s.Old is null), removed = sheets.Count(s => s.New is null);
+        string[] said = [.. new[]
+        {
+            Count(both, T("plano superpuesto"), T("planos superpuestos")),
+            moved > 0 ? farthest > 0 ? T($"{Count(moved, T("estaba corrido y se ha encajado", "plano"), T("estaban corridos y se han encajado", "plano"))} (hasta {farthest:0.0} mm)") : Count(moved, T("estaba corrido y se ha encajado", "plano"), T("estaban corridos y se han encajado", "plano")) : "",
+            unsure > 0 ? T($"{unsure} sin encajar, porque no se parecen lo bastante") : "",
+            added > 0 ? Count(added, T("plano nuevo"), T("planos nuevos")) : "", removed > 0 ? Count(removed, T("plano que ya no está"), T("planos que ya no están")) : ""
+        }.Where(s => s.Length > 0)];
+        return new ToolResult(made, string.Join("; ", said) + "." + (both > 0 ? T(" Si alguno no casa, botón derecho › «Encajar con dos puntos».") : "")) { OpensNew = true, Title = T("Superposición") };
+    }
+
+    private static IReadOnlyList<string>? Labels(byte[] bytes, int count)
+    {
+        try { return PageLabels.Read(TextEditService.OpenDocument(bytes), count); }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return null; }
+    }
+
+    private static byte[] Legend(byte[] made, string oldName, string newName, FontResolver fonts)
+    {
+        TrueTypeFont letter = (fonts.Resolve(new FontRequest("Arial", true, false, "Antes Ahora 0123456789"), null) ?? throw new ToolError(T("no hay ninguna fuente instalada."))).Font;
+        var drawings = PageMarks.Sizes(TextEditService.OpenDocument(made)).Select((size, page) =>
+        {
+            var draw = new PdfContentStreamBuilder();
+            double size1 = Math.Clamp(Math.Min(size.Width, size.Height) / 90, 6, 14), y = size.Height - size1 * 1.6, x = size1;
+            foreach (var (text, color) in new[] { (T($"Antes: {oldName}"), RevisionOverlay.Before), (T($"Ahora: {newName}"), RevisionOverlay.After) })
+            {
+                string shown = text.Length > 70 ? text[..69] + "…" : text;
+                double wide = shown.EnumerateRunes().Sum(r => letter.GetAdvanceWidth(letter.GetGlyphId(r.Value))) * size1 / letter.UnitsPerEm;
+                draw.SetFillGray(1).Rectangle(x - size1 * 0.3, y - size1 * 0.35, wide + size1 * 0.6, size1 * 1.3).Fill()
+                    .SetFillRgb(color.R, color.G, color.B).BeginText().SetFont(letter, size1).SetTextMatrix(1, 0, 0, 1, x, y).ShowUnicodeText(shown).EndText();
+                x += wide + size1 * 1.4;
+            }
+            return new PageMarks.Drawing(page, size.Width, size.Height, draw);
+        }).ToList();
+        return PageMarks.Apply(made, "leyenda", drawings, behind: false);
     }
 
     private static PdfiumDocument Open(byte[] bytes)

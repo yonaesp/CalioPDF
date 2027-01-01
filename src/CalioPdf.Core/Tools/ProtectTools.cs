@@ -93,7 +93,7 @@ public static partial class ProtectTools
         return ToolResult.Of(PdfDocumentEncryptionWriter.EncryptWithPasswords(TextEditService.OpenDocument(i.Bytes), options), T("Protegido con contraseña (AES de 256 bits)."));
     }
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:\d{8}[ \-]?[A-HJ-NP-TV-Z]|\d{2}[. ]\d{3}[. ]\d{3}[ \-]?[A-HJ-NP-TV-Z]|[XYZ][ .\-]?\d\.?\d{3}\.?\d{3}[ .\-]?[A-HJ-NP-TV-Z]|[ABCDEFGHJNPQRSUVW][ .\-]?\d{2}\.?\d{3}\.?\d{2,3}[ .\-]?[0-9A-J])(?![A-Za-z0-9])")]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:\d{8}[ \-]?[A-HJ-NP-TV-Z]|\d{2}[. ]\d{3}[. ]\d{3}[ \-]?[A-HJ-NP-TV-Z]|[XYZ][ .\-]?\d\.?\d{3}\.?\d{3}[ .\-]?[A-HJ-NP-TV-Z]|[KLM][ .\-]?\d\.?\d{3}\.?\d{3}[ .\-]?[A-Z]|[ABCDEFGHJNPQRSUVW][ .\-]?\d{2}\.?\d{3}\.?\d{2,3}[ .\-]?[0-9A-J])(?![A-Za-z0-9])")]
     private static partial Regex SpanishId();
     [GeneratedRegex(@"(?<![\d\w])(?:\(?(?:\+|00)34\)?[ .\-]?)?(?:[6789]\d{2}(?:[ .\-]?\d{3}[ .\-]?\d{3}|[ .\-]?\d{2}[ .\-]?\d{2}[ .\-]?\d{2})|(?<!97[89][ .\-])\(?[89]\d\)?[ .\-]\d{3}[ .\-]?\d{2}[ .\-]?\d{2})(?![\d\w])")]
     private static partial Regex SpanishPhone();
@@ -135,6 +135,8 @@ public static partial class ProtectTools
         string digits = id[0] is >= 'X' and <= 'Z' ? (id[0] - 'X') + id[1..8] : id[..8];
         if (digits.All(char.IsDigit) && int.TryParse(digits, out int n)) return "TRWAGMYFPDXBNJZSQVHLCKE"[n % 23] == id[8];
         if (!char.IsLetter(id[0]) || !id[1..8].All(char.IsDigit)) return false;
+        // K, L y M (menores, residentes fuera y extranjeros sin NIE) llevan la letra del DNI; las antiguas, la de las empresas.
+        if (id[0] is 'K' or 'L' or 'M' && "TRWAGMYFPDXBNJZSQVHLCKE"[int.Parse(id[1..8]) % 23] == id[8]) return true;
         int sum = 0;
         for (int k = 1; k < 8; k++) { int d = id[k] - '0'; sum += k % 2 == 1 ? d * 2 / 10 + d * 2 % 10 : d; }
         int control = (10 - sum % 10) % 10;

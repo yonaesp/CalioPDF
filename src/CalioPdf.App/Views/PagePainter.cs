@@ -18,8 +18,8 @@ internal static class PagePainter
     /// <returns>Falso, si ha cambiado algo mientras se pintaba y hay que repetir.</returns>
     public static async Task<bool> PaintAsync(PageView page, DocumentSession session, double density, Func<Rect> seen, Func<bool> wanted)
     {
-        int version = session.Version, look = session.Look;
-        bool Same() => version == session.Version && look == session.Look;
+        int version = session.Version, look = session.Look, turn = page.Turn;
+        bool Same() => version == session.Version && look == session.Look && turn == page.Turn;
         double scale = page.Scale * density; // píxeles por punto: Scale ya son DIP por punto
         (double w, double h) = page.Geometry.Displayed;
         double small = Math.Min(scale, Math.Sqrt(WholePixels / Math.Max(1, w * h)));
@@ -28,7 +28,7 @@ internal static class PagePainter
         if (parted && page.Bitmap is not null && !await PartAsync()) return false;
         if (page.BitmapVersion != version || Math.Abs(page.BitmapScale - small) > 0.001)
         {
-            PageBitmap whole = await Task.Run(() => session.View.Render(page.PageIndex, small));
+            PageBitmap whole = await Task.Run(() => session.View.Render(page.PageIndex, small, turn: turn));
             if (!wanted() || !Same()) return !wanted();
             page.SetBitmap(whole, version, small);
         }
@@ -48,7 +48,7 @@ internal static class PagePainter
             double room = Math.Clamp((Math.Sqrt(PartPixels / ((double)(x1 - x0) * (y1 - y0))) - 1) / 2, 0.02, 0.35);
             int dx = (int)((x1 - x0) * room), dy = (int)((y1 - y0) * room);
             (x0, y0, x1, y1) = (Math.Max(0, x0 - dx), Math.Max(0, y0 - dy), Math.Min(all, x1 + dx), Math.Min(high, y1 + dy));
-            PageBitmap part = await Task.Run(() => session.View.RenderPart(page.PageIndex, scale, x0, y0, x1 - x0, y1 - y0));
+            PageBitmap part = await Task.Run(() => session.View.RenderPart(page.PageIndex, scale, x0, y0, x1 - x0, y1 - y0, turn: turn));
             if (!wanted() || !Same()) return !wanted();
             page.SetPart(part, new PixelRect(x0, y0, part.Width, part.Height), new PixelSize(all, high), version, scale);
             return true;

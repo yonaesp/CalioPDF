@@ -79,6 +79,7 @@ public sealed partial class MainWindow
         items.Add(On(edit, Icons.RotateLeft, T("Girar a la izquierda"), () => _ = PageOperationAsync(page(), (b, p) => PageOperations.Rotate(b, [p], false), T("Página girada."))));
         items.Add(On(edit, Icons.Rotate, T("Girar a la derecha"), () => _ = PageOperationAsync(page(), (b, p) => PageOperations.Rotate(b, [p], true), T("Página girada."))));
         items.Add(new Separator());
+        items.Add(On(edit, Icons.PageNumbers, T("Etiqueta de la página…"), () => _ = RenameLabelAsync(page())));
         items.Add(On(true, Icons.Info, T("Información de la página…"), () => _ = ShowPageInfoAsync(page())));
         return items;
 
@@ -299,14 +300,13 @@ public sealed partial class MainWindow
 
     private Control BuildPageBox()
     {
-        ToolTip.SetTip(_pageBox, T("Escribe un número de página y pulsa Intro (Ctrl+G)"));
         _pageBox.GotFocus += (_, _) => Dispatcher.UIThread.Post(_pageBox.SelectAll);
         _pageBox.LostFocus += (_, _) => { UpdatePageLabel(); _pageBox.ClearSelection(); };
         _pageBox.KeyDown += (_, e) =>
         {
             if (e.Key is not (Key.Enter or Key.Escape)) return;
             e.Handled = true;
-            if (e.Key == Key.Enter && int.TryParse(_pageBox.Text, out int page)) GoToPage(page - 1);
+            if (e.Key == Key.Enter) GoToWritten();
             _scroll.Focus();
             UpdatePageLabel();
         };
@@ -348,7 +348,14 @@ public sealed partial class MainWindow
     {
         if (page?.TranslatePoint(default, _scroll) is not { } corner) return null;
         Rect seen = new Rect(_scroll.Viewport).Intersect(new Rect(corner, page.Bounds.Size)).Translate(-(Vector)corner);
-        return seen.Width < 4 || seen.Height < 4 ? null : new Rect(seen.X / page.Scale, seen.Y / page.Scale, seen.Width / page.Scale, seen.Height / page.Scale);
+        if (seen.Width < 4 || seen.Height < 4) return null;
+        if (page.Turn != 0)
+        {
+            (double w, double h) = page.Geometry.Turned(-page.Turn).Displayed;
+            var part = PartOf(page, page.ToUser(seen));
+            return new Rect(part.Left * w, part.Top * h, (part.Right - part.Left) * w, (part.Bottom - part.Top) * h);
+        }
+        return new Rect(seen.X / page.Scale, seen.Y / page.Scale, seen.Width / page.Scale, seen.Height / page.Scale);
     }
 
     // ───────────────────────── Pantalla completa ─────────────────────────

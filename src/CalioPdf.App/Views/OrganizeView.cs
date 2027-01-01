@@ -70,8 +70,18 @@ public sealed class OrganizeView : UserControl
         _selected.Clear();
         foreach (int s in select ?? []) if (s >= 0 && s < count) _selected.Add(s);
         _anchor = _selected.Count > 0 ? _selected.Min : -1;
+        SetLabels(_labels);
         RefreshSelection();
     }
+
+    private IReadOnlyList<string>? _labels;
+    public void SetLabels(IReadOnlyList<string>? labels)
+    {
+        _labels = labels;
+        foreach (PageTile tile in _tiles) tile.SetLabel(labels?.Count == _tiles.Count ? labels[tile.Index] : null);
+    }
+
+    public IEnumerable<string> Shown => _tiles.Select(t => t.Shown);
 
     public void SetThumbnail(int index, PageBitmap bitmap, int version)
     {
@@ -275,11 +285,19 @@ internal sealed class PageTile : Border
             Children =
             {
                 new Border { Height = OrganizeView.TileWidth * 1.3 + 4, Child = _frame },
-                new Label { Text = (index + 1).ToString(), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12, Foreground = Paleta.TextMuted }
+                _number
             }
         };
         Selected = false;
     }
+
+    private readonly Label _number = new() { HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12, Foreground = Paleta.TextMuted, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = OrganizeView.TileWidth };
+    public void SetLabel(string? label)
+    {
+        _number.Text = label ?? (Index + 1).ToString();
+        ToolTip.SetTip(_number, label is null ? null : T($"{label} · página {Index + 1}"));
+    }
+    public string Shown => _number.Text ?? "";
 
     public void SetBitmap(PageBitmap page, int version)
     {

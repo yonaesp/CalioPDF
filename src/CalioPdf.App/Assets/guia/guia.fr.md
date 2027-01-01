@@ -87,6 +87,21 @@ Sélectionnez un texte avec la souris : une barre s’affiche à côté avec le
 3. Répondez aux commentaires et marquez-les comme résolus dans le volet de droite. Pour les voir tous ensemble, les rechercher et les trier, ouvrez l’onglet des commentaires à gauche.
 > [[U]] surligne ; [[Maj+U]] passe à souligner et à barrer.
 > **Copier la mise en forme** ([[Ctrl+Maj+C]]) reporte la couleur et la police d’un élément ajouté sur un autre.
+> Quand vous déplacez un élément ajouté, il s’aligne sur les bords et le centre de la page et des autres éléments ; avec [[Alt]], il se libère. Avec les règles affichées (**Affichage › Règles**), faites glisser depuis l’une d’elles pour sortir un repère.
+
+# Répéter des annotations
+@icono Number
+@prueba 3 leer
+@slug repeter-des-annotations
+Ce que vous placez souvent, fait une seule fois.
+1. **Commenter › Repère numéroté** : chaque clic place le numéro suivant. Il peut avoir un préfixe, comme « F-1 », et les lettres marchent aussi.
+2. Clic droit › **Répéter sur d’autres pages** place une annotation, un tampon ou une signature au même endroit des pages que vous indiquez.
+3. Clic droit › **Enregistrer dans Mes outils** la garde dans le volet de droite pour un autre jour. Les neuf premières, avec les touches [[1]] à [[9]].
+> Vous en avez supprimé une et il reste un trou ? Clic droit sur une autre de la même série › **Renuméroter sans trous**.
+> **Grouper** réunit plusieurs annotations pour les déplacer, les copier et les enregistrer comme une seule. Un double-clic en sélectionne une seule du groupe.
+> Les lignes et les formes peuvent être en tirets ou en pointillés, avec une pointe à chaque bout et des hachures à l’intérieur. Leur mesure exacte s’écrit dans le volet.
+> Un tampon peut porter en dessous votre nom, la date, l’heure et le nom du fichier.
+> **Mes outils** s’enregistrent dans un fichier pour les emporter sur un autre ordinateur : là-bas, **Outils › Importer des outils**.
 
 # Pages : ordonner, combiner et diviser
 @icono Pages
@@ -100,6 +115,7 @@ Les pages, comme des cartes sur la table.
 > Vous pouvez aussi faire glisser un PDF depuis l’Explorateur et le déposer entre deux pages.
 > Le clic droit extrait les pages sélectionnées, les extrait et les retire, ou enregistre chacune dans son PDF.
 > [[Ctrl+Maj+D]] supprime la page affichée ; [[Ctrl+Maj+T]] en ajoute une vierge après.
+> Les signets du volet gauche se font glisser pour les ordonner ou les mettre dans un autre, et peuvent être en gras, en italique ou en couleur.
 
 # Numérisations, Word et Excel
 @icono Ocr
@@ -110,7 +126,19 @@ De la photo d’un papier à quelque chose que l’on peut chercher, copier ou m
 3. **Fichier › Convertir** le transforme en Word, Excel, PowerPoint ou texte.
 > **Fichier › Ouvrir** convertit en PDF un fichier Word, une photo du téléphone ou un e-mail enregistré (.eml ou .msg), avec ses pièces jointes dedans.
 > Les tableaux arrivent dans Excel avec les montants sous forme de nombres, prêts à être additionnés.
+> Dans Word, le texte peut s’enchaîner pour continuer à écrire, ou rester identique au PDF, chaque chose à sa place.
 > Un seul tableau : **Édition › Copier un tableau pour Excel**, faites glisser autour et collez-le dans votre feuille.
+
+# Créer un formulaire
+@icono Form
+@slug creer-un-formulaire
+Un document que d’autres remplissent sur leur ordinateur, avec les calculs déjà faits.
+1. **Outils › Reconnaître les champs** place les champs là où il voit un vide. Ceux qui manquent, à la main avec **Outils › Préparer le formulaire** : faites glisser à l’endroit de chacun.
+2. Sélectionnez un champ et, à droite, indiquez son nom, ce qu’il accepte et son aspect : une date, un IBAN, une adresse e-mail, un nombre entre deux valeurs.
+3. Pour un total, écrivez le calcul avec les noms des champs : « quantité * prix ».
+> L’ordre suivi par [[Tab]] se change dans le même volet : cliquez sur les champs l’un après l’autre.
+> Un champ se répète sur d’autres pages, ou en lignes et en colonnes.
+> **Outils › Réunir des formulaires remplis** lit ceux qu’on vous renvoie et fait une feuille de calcul avec une ligne pour chacun.
 
 # Imprimer
 @icono Print
@@ -122,6 +150,7 @@ Ce que vous voyez dans l’aperçu est ce qui sort de l’imprimante.
 > **Livret** ordonne les pages pour plier les feuilles en deux et les agrafer.
 > **Affiche sur plusieurs feuilles** découpe un grand plan en feuilles à coller, avec des repères de coupe.
 > **Seulement les champs remplis** imprime les données sur un formulaire que vous avez déjà sur papier.
+> **Fichier › Imprimer plusieurs PDF** les envoie l’un après l’autre avec les mêmes réglages, chacun sur le papier de ses pages.
 
 # Plans
 @icono Ruler
@@ -130,9 +159,24 @@ Ils s’ouvrent, se mesurent et s’impriment à l’échelle, ceux d’AutoCAD 
 1. **Fichier › Ouvrir** convertit en PDF un plan DWG ou DXF : chaque présentation sur sa feuille, avec ses calques.
 2. **Commenter › Mesurer une distance**. Si le plan contient son échelle, elle est utilisée automatiquement, et s’il en a plusieurs, chaque zone est mesurée avec la sienne. Sinon, choisissez-la dans **Commenter › Échelle de mesure**, pour tout le document ou pour une seule page.
 3. Faites glisser d’un point à l’autre. L’aimant attire le pointeur vers les extrémités et les croisements des lignes ; [[Alt]] le relâche.
-> Cela mesure aussi les périmètres, les surfaces et les angles. **Commenter › Exporter les mesures vers Excel** les met dans une liste, avec les totaux.
+> Il mesure aussi les périmètres, les aires, les cercles et les angles. Choisissez une mesure et faites glisser ses points pour la corriger ; d’une aire, on soustrait les vides.
+> Donnez à chaque mesure son poste et son prix dans le panneau de droite, et sa hauteur, son épaisseur ou sa pente dans « Autres données » : une longueur devient un mur et une aire, un volume.
+> **Commenter › Compter** compte les portes, les prises ou les luminaires d’un clic sur chacun.
+> Le panneau de gauche les réunit par poste, et **Commenter › Exporter les mesures vers Excel** les exporte avec leurs totaux et leur montant.
 > Les calques s’affichent et se masquent dans le volet de gauche ([[F4]]), et l’impression suit ce que vous voyez.
 > Quand un plan est converti, vous êtes informé de ce qui n’a pas pu être dessiné, comme les solides 3D. Les photos apparaissent si elles sont dans le même dossier.
+
+# Jeux de plans
+@icono PageNumbers
+@slug jeux-de-plans
+Beaucoup de feuilles et une révision chaque mois : savoir quel plan est chacune et ce qui a changé.
+1. **Outils › Étiquettes depuis le cartouche** : faites glisser sur le numéro d’un plan, et chaque page prend le nom du sien, « E-03 » au lieu de « 14 ». Vous les vérifiez dans une liste avant de les appliquer.
+2. **Outils › Superposer deux plans** met la révision précédente en rouge et l’actuelle en bleu. Ce qui n’a pas changé reste noir, et un plan décalé est aligné automatiquement.
+3. **Outils › Remplacer les feuilles révisées** remplace chaque feuille par sa révision. Les annotations, les commentaires, les signets et ce qui est rempli dans les champs restent, et les anciennes peuvent être gardées à la fin avec le tampon « ANNULÉ ».
+> [[F2]] change l’étiquette de la page affichée. [[Ctrl+G]] vous mène à une page par son étiquette.
+> Si deux plans ne coïncident pas, faites un clic droit sur la superposition et choisissez **Aligner avec deux points**.
+> « Avant » et « Maintenant » sont deux calques : ils s’affichent et se masquent dans le volet de gauche ([[F4]]).
+> **Outils › Comparer deux PDF** signale les changements un par un, et aligne aussi les feuilles décalées.
 
 # Traiter beaucoup de fichiers à la fois
 @icono Magic
@@ -161,4 +205,5 @@ Les petites choses que l’on fait cent fois par jour.
 > Toujours les mêmes documents ? Dans **Édition › Préférences**, « Rouvrir ce qui l’était la dernière fois » les affiche au démarrage, à la page où vous étiez.
 > **Affichage › Deux documents à la fois** place un autre PDF à côté et les fait défiler ensemble ; le maillon les sépare. Un clic sur l’autre, et c’est lui que vous modifiez.
 > Vous préférez une fenêtre sombre ? **Édition › Préférences**, « Aspect de la fenêtre ». Le mode nuit, dans **Affichage**, assombrit aussi la page.
+> Un plan numérisé de travers ? **Affichage › Tourner la vue à droite** le tourne seulement sur votre écran : le document ne change pas.
 > Le menu **Affichage** contient les deux pages, le mode nuit, la loupe et la lecture à voix haute.

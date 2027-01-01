@@ -20,31 +20,17 @@ public sealed partial class OverlayService
 
     private static CultureInfo Spanish => Culture;
 
-    /// <summary>Lo que mide, ya escrito. Los puntos van en puntos PDF, así que da igual el zoom.</summary>
-    public static string MeasureLabel(OverlayKind kind, IReadOnlyList<(double X, double Y)> points, MeasureScale scale)
+    /// <summary>El centro del rótulo de una medida, en puntos. Vale con la Y hacia arriba o hacia abajo. <paramref name="width"/> y <paramref name="height"/>, lo que ocupa el rótulo.</summary>
+    public static (double X, double Y) LabelSpot(OverlaySpec spec, IReadOnlyList<(double X, double Y)> p, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? holes, double width, double height) => spec.Kind switch
     {
-        double total = 0;
-        if (kind == OverlayKind.Angle) return points.Count < 3 ? "" : Opening(points).ToString("N1", Spanish) + "°";
-        if (kind == OverlayKind.Area)
-        {
-            for (int i = 0; i < points.Count; i++)
-            {
-                var (a, b) = (points[i], points[(i + 1) % points.Count]);
-                total += a.X * b.Y - b.X * a.Y;
-            }
-            total = Math.Abs(total) / 2 * scale.PerPoint * scale.PerPoint;
-        }
-        else
-            for (int i = 1; i < points.Count; i++) total += Math.Sqrt(Math.Pow(points[i].X - points[i - 1].X, 2) + Math.Pow(points[i].Y - points[i - 1].Y, 2)) * scale.PerPoint;
-        return total.ToString("N" + scale.Decimals, Spanish) + " " + scale.Unit + (kind == OverlayKind.Area ? "²" : "");
-    }
-
-    /// <summary>Un ángulo son tres puntos: un lado, el vértice y el otro lado. En grados, de 0 a 180.</summary>
-    private static double Opening(IReadOnlyList<(double X, double Y)> p)
-    {
-        double ax = p[0].X - p[1].X, ay = p[0].Y - p[1].Y, bx = p[2].X - p[1].X, by = p[2].Y - p[1].Y;
-        return Math.Abs(Math.Atan2(ax * by - ay * bx, ax * bx + ay * by)) * 180 / Math.PI;
-    }
+        OverlayKind.Distance when p.Count > 1 => ((p[0].X + p[1].X) / 2, (p[0].Y + p[1].Y) / 2),
+        OverlayKind.Area => Takeoff.Middle(p, holes, height * 0.6),
+        OverlayKind.Circle => p[0],
+        OverlayKind.Angle when p.Count >= 3 && AngleLabel(p, width, height) is var (_, x, y) => (x, y),
+        // Al lado del último, para no taparlo.
+        OverlayKind.Count => (p[^1].X + spec.Size * 0.6 + width / 2, p[^1].Y),
+        _ => p[^1]
+    };
 
     /// <summary>El radio del arco de un ángulo y el centro de su rótulo, que va por dentro, en la mitad. Todo en puntos.</summary>
     public static (double Radius, double X, double Y) AngleLabel(IReadOnlyList<(double X, double Y)> p, double width, double height)
@@ -73,15 +59,17 @@ public sealed partial class OverlayService
         double[] Points(double[] s) => [.. Enumerable.Range(0, s.Length / 2).SelectMany(i => { var (x, y) = at(s[2 * i], s[2 * i + 1]); return new[] { x, y }; })];
         double[] points = Points(spec.Strokes?.FirstOrDefault() ?? []);
         PdfDictionary basic = With(d, ("Name", null), ("C", color), ("BS", border));
-        PdfDictionary? measure = spec.IsMeasure && spec.Kind != OverlayKind.Angle ? MeasureDictionary(spec.Scale ?? MeasureScale.Paper) : null;
+        PdfDictionary? measure = spec.HasScale ? MeasureDictionary(spec.Scale ?? MeasureScale.Paper) : null;
         switch (spec.Kind)
         {
             case OverlayKind.Distance:
                 return With(basic, ("Subtype", N("Line")), ("L", Numbers(points)), ("LE", new PdfArray([N("Butt"), N("Butt")])), ("IT", N("LineDimension")), ("Measure", measure), ("Cap", new PdfBoolean(true)));
             case OverlayKind.PolyLine or OverlayKind.Perimeter:
-                return With(basic, ("Subtype", N("PolyLine")), ("Vertices", Numbers(points)), ("IT", spec.IsMeasure ? N("PolyLineDimension") : null), ("Measure", measure));
+                return With(basic, ("Subtype", N("PolyLine")), ("Vertices", Numbers(points)), ("LE", spec.HasEnds ? EndsOf(spec) : null), ("IT", spec.IsMeasure ? N("PolyLineDimension") : null), ("Measure", measure));
             // La norma no tiene ángulos: para otros programas es una línea quebrada, con los grados dibujados y en su texto.
             case OverlayKind.Angle: return With(basic, ("Subtype", N("PolyLine")), ("Vertices", Numbers(points)), ("IT", N("PolyLineAngle")));
+            // Tampoco tiene círculos medidos: va como un círculo, con lo que mide dibujado y en su texto.
+            case OverlayKind.Circle: return With(basic, ("Subtype", N("Circle")), ("IC", fill));
             case OverlayKind.Callout:
                 PdfRgbColor c = Rgb(spec.Color);
                 double[] f = spec.Frame ?? [0, 0, 1, 1];
@@ -105,24 +93,35 @@ public sealed partial class OverlayService
 
     private void DrawShape(PdfContentStreamBuilder c, OverlaySpec spec, double w, double h)
     {
-        if (spec.Strokes is not [{ Length: >= 4 } s, ..]) return;
-        var p = Enumerable.Range(0, s.Length / 2).Select(i => (X: s[2 * i] * w, Y: h - s[2 * i + 1] * h)).ToList();
+        if (spec.Strokes is not [{ Length: >= 2 } s, ..]) return;
+        List<(double X, double Y)> Points(double[] of) => [.. Enumerable.Range(0, of.Length / 2).Select(i => (of[2 * i] * w, h - of[2 * i + 1] * h))];
+        List<(double X, double Y)> p = Points(s);
+        List<List<(double X, double Y)>> holes = [.. (spec.Kind == OverlayKind.Area ? spec.Holes ?? [] : []).Select(Points)];
         c.SetLineCap(PdfLineCap.Round).SetLineJoin(PdfLineJoin.Round);
         if (spec.Fill is { } fill) { PdfRgbColor f = Rgb(fill); c.SetFillRgb(f.Red, f.Green, f.Blue); }
-        void Outline(bool close)
+        void Outline(List<(double X, double Y)> of, bool close)
         {
-            c.MoveTo(p[0].X, p[0].Y);
-            foreach (var (x, y) in p.Skip(1)) c.LineTo(x, y);
+            c.MoveTo(of[0].X, of[0].Y);
+            foreach (var (x, y) in of.Skip(1)) c.LineTo(x, y);
             if (close) c.ClosePath();
         }
         switch (spec.Kind)
         {
-            case OverlayKind.Cloud: Cloud(c, p, spec); break;
-            case OverlayKind.Polygon or OverlayKind.Area:
-                Outline(true);
-                if (spec.Fill is null) c.Stroke(); else c.FillAndStroke();
+            case OverlayKind.Cloud: if (p.Count > 1) Paint(c, spec, () => Cloud(c, p, spec), w, h); break;
+            case OverlayKind.PolyLine when p.Count > 1: DrawLine(c, spec, p); break;
+            case OverlayKind.Count:
+                double wide = spec.Size;
+                foreach (var (x, y) in p) DrawMark(c, spec.Symbol ?? OverlayKind.Dot, x - wide / 2, y - wide / 2, wide, wide, spec.Stroke);
                 break;
-            default: Outline(false); c.Stroke(); break;
+            case OverlayKind.Circle when p.Count > 1:
+                double radius = Math.Sqrt(Math.Pow(p[1].X - p[0].X, 2) + Math.Pow(p[1].Y - p[0].Y, 2));
+                Paint(c, spec, () => Oval(c, p[0].X, p[0].Y, radius, radius), w, h);
+                break;
+            case OverlayKind.Polygon or OverlayKind.Area:
+                // Con el relleno par, el hueco se ve hueco.
+                Paint(c, spec, () => { Outline(p, true); foreach (var hole in holes) Outline(hole, true); }, w, h, holes.Count > 0);
+                break;
+            default: StartDash(c, spec); Outline(p, false); c.Stroke(); StopDash(c, spec); break;
         }
         if (spec.Kind == OverlayKind.Distance)
         {
@@ -144,17 +143,25 @@ public sealed partial class OverlayService
         if (!spec.IsMeasure || spec.Text.Length == 0) return;
         TrueTypeFont font = FontFor(spec);
         double size = spec.Size, width = Width(font, spec.Text, size) + 4, height = size * LineHeight;
-        var at = spec.Kind switch
-        {
-            OverlayKind.Distance => (X: (p[0].X + p[1].X) / 2, Y: (p[0].Y + p[1].Y) / 2),
-            OverlayKind.Area => (X: p.Average(q => q.X), Y: p.Average(q => q.Y)),
-            OverlayKind.Angle when p.Count >= 3 && AngleLabel(p, width, height) is var (_, x, y) => (X: x, Y: y),
-            _ => p[^1]
-        };
+        var at = spec.LabelAt is [var across, var down] ? (X: across * w, Y: h - down * h) : LabelSpot(spec, p, holes, width, height);
         double left = Math.Clamp(at.X - width / 2, 0, Math.Max(0, w - width)), bottom = Math.Clamp(at.Y - height / 2, 0, Math.Max(0, h - height));
         PdfRgbColor ink = Rgb(spec.Color);
         c.SetFillRgb(1, 1, 1).Rectangle(left, bottom, width, height).Fill().SetFillRgb(ink.Red, ink.Green, ink.Blue)
             .BeginText().SetFont(font, size).MoveText(left + 2, bottom + size * 0.32).ShowUnicodeText(spec.Text).EndText();
+    }
+
+    /// <summary>Una marca (visto, aspa, punto, cuadro o aro) en su caja.</summary>
+    private static void DrawMark(PdfContentStreamBuilder c, OverlayKind kind, double x, double y, double w, double h, double stroke)
+    {
+        double line = Math.Min(w, h) * 0.14;
+        switch (kind)
+        {
+            case OverlayKind.Check: c.SetLineWidth(line).SetLineCap(PdfLineCap.Round).SetLineJoin(PdfLineJoin.Round).MoveTo(x + w * 0.14, y + h * 0.48).LineTo(x + w * 0.40, y + h * 0.18).LineTo(x + w * 0.86, y + h * 0.84).Stroke(); break;
+            case OverlayKind.Cross: c.SetLineWidth(line).SetLineCap(PdfLineCap.Round).MoveTo(x + w * 0.16, y + h * 0.16).LineTo(x + w * 0.84, y + h * 0.84).MoveTo(x + w * 0.16, y + h * 0.84).LineTo(x + w * 0.84, y + h * 0.16).Stroke(); break;
+            case OverlayKind.Rectangle: c.SetLineWidth(Math.Max(0.1, stroke)).Rectangle(x + w * 0.1, y + h * 0.1, w * 0.8, h * 0.8).Stroke(); break;
+            case OverlayKind.Ellipse: c.SetLineWidth(Math.Max(0.1, stroke)); Oval(c, x + w / 2, y + h / 2, w * 0.4, h * 0.4); c.Stroke(); break;
+            default: Oval(c, x + w / 2, y + h / 2, w * 0.36, h * 0.36); c.Fill(); break;
+        }
     }
 
     /// <summary>Arcos hacia fuera a lo largo del contorno, como la nube de revisión de los planos.</summary>
@@ -162,7 +169,7 @@ public sealed partial class OverlayService
     {
         double twice = 0;
         for (int i = 0; i < p.Count; i++) { var (a, b) = (p[i], p[(i + 1) % p.Count]); twice += a.X * b.Y - b.X * a.Y; }
-        if (twice > 0) p.Reverse(); // En el sentido de las agujas del reloj, para que el arco salga hacia fuera.
+        if (twice > 0) p = [.. Enumerable.Reverse(p)]; // En el sentido de las agujas del reloj, para que el arco salga hacia fuera.
         bool started = false;
         int left = MostWaves;
         for (int i = 0; i < p.Count; i++)
@@ -180,9 +187,9 @@ public sealed partial class OverlayService
                 c.CurveTo(sx + nx, sy + ny, ex + nx, ey + ny, ex, ey);
             }
         }
-        if (!started) return;
+        // Con todos los puntos en el mismo sitio no hay contorno, y pintar nada no vale.
+        if (!started) c.MoveTo(p[0].X, p[0].Y).LineTo(p[0].X, p[0].Y);
         c.ClosePath();
-        if (spec.Fill is null) c.Stroke(); else c.FillAndStroke();
     }
 
     /// <summary>Las ondas que puede llevar un objeto entre todos sus lados: con miles de lados larguísimos no cabrían en la memoria.</summary>

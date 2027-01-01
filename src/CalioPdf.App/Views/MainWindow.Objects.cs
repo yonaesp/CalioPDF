@@ -77,9 +77,9 @@ public sealed partial class MainWindow
             return;
         }
         if (session != _session || version != session.Version) return;
-        bool listed = _items.Any(IsComment);
+        bool listed = _items.Any(IsComment), measured = _items.Any(IsMeasured);
         _items = items;
-        if (_side == Side.Comments || listed != items.Any(IsComment)) RefreshSide();
+        if (_side is Side.Comments or Side.Measures || listed != items.Any(IsComment) || measured != items.Any(IsMeasured)) RefreshSide();
         _itemsVersion = version;
         ShowFields(fields);
         // Lo elegido puede haber cambiado (Deshacer) o ya no estar.
@@ -103,11 +103,14 @@ public sealed partial class MainWindow
 
     private void Pick(PageView? page, OverlayItem? overlay = null, PageObject? image = null)
     {
+        _line = null;
+        if (overlay is not null || image is not null) Straighten();
         ClearGroup();
         Picked? next = page is null || overlay is null && image is null ? null : new Picked(page, overlay, image);
         // Las flechas que aún no se han aplicado son de lo que estaba elegido, no de lo que se elige ahora.
         if (_nudge != default && !(next is not null && (_picked ?? _nudging?.What) is { } old && SameThing(old, next))) _ = FlushNudgeAsync();
         _picked = next;
+        _markedPoint = null;
         if (_picked is not null) ClearTextSelection();
         ShowPicked();
         UpdatePanel();
@@ -120,7 +123,9 @@ public sealed partial class MainWindow
             if (_groupPage == page) page.Picks = [.. _group.Select(p => PieceRect(page, p))];
             if (_picked?.Page != page) { if (page.Selection is not null) page.Select(null); continue; }
             Rect rect = PickedRect(_picked);
-            page.Select(rect, HandlesFor(_picked, rect));
+            List<Grip> grips = GripsOf(_picked.Overlay?.Spec, rect);
+            page.Select(rect, grips.Count > 0 ? [.. grips.Select(g => g.At)] : HandlesFor(_picked, rect), grips.Count > 0 ? grips.Count(g => !g.Middle) : -1);
+            if (_markedPoint is { } mark) page.Marked = grips.FindIndex(g => !g.Middle && (g.Ring, g.Index) == mark);
         }
     }
 
@@ -133,7 +138,7 @@ public sealed partial class MainWindow
             if (o.Spec is { IsLine: true, Strokes: [{ Length: >= 4 } s, ..] })
                 return [new(r.X + s[0] * r.Width, r.Y + s[1] * r.Height), new(r.X + s[2] * r.Width, r.Y + s[3] * r.Height)];
             if (o.Spec is { Kind: OverlayKind.Text }) return [new(r.Left, r.Center.Y), new(r.Right, r.Center.Y)];
-            if (o.Spec is { IsMarkup: true } or { Kind: OverlayKind.Note or OverlayKind.Callout or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle } || o.Spec is null && o.Subtype is not ("Stamp" or "Ink" or "Square" or "Circle")) return [];
+            if (o.Spec is { IsMarkup: true } or { Kind: OverlayKind.Note or OverlayKind.Callout or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle or OverlayKind.Count or OverlayKind.Circle } || o.Spec is null && o.Subtype is not ("Stamp" or "Ink" or "Square" or "Circle")) return [];
         }
         return [r.TopLeft, new(r.Center.X, r.Top), r.TopRight, new(r.Right, r.Center.Y), r.BottomRight, new(r.Center.X, r.Bottom), r.BottomLeft, new(r.Left, r.Center.Y)];
     }
@@ -151,7 +156,9 @@ public sealed partial class MainWindow
                 continue;
             }
             if (item.Spec is { Kind: OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Ink or OverlayKind.PolyLine or OverlayKind.Perimeter or OverlayKind.Distance or OverlayKind.Angle, Strokes: { } strokes }
-                && !strokes.Any(s => NearStroke(s, r, point, 7 + item.Spec.Stroke * page.Scale / 2))) continue;
+                && !strokes.Any(s => NearStroke(s, r, point, 7 + item.Spec.Stroke * page.Scale / 2)) && !OnLabel(page, item, point)) continue;
+            // Un área grande deja elegir lo que tiene alrededor y en sus huecos; un recuento, lo que hay entre sus símbolos.
+            if (item.Spec is { Kind: OverlayKind.Area or OverlayKind.Polygon or OverlayKind.Circle or OverlayKind.Count, Strokes: not null } && !OnShape(page, item, r, point) && !OnLabel(page, item, point)) continue;
             if (item.Spec is { Kind: OverlayKind.Rectangle or OverlayKind.Ellipse, Fill: null } && r.Width > 30 && r.Height > 30
                 && r.Deflate(8 + item.Spec.Stroke * page.Scale).Contains(point) && !ReferenceEquals(item, _picked?.Overlay)) continue;
             return item;
@@ -175,7 +182,7 @@ public sealed partial class MainWindow
 
     // ───────────────────────── Ratón ─────────────────────────
 
-    private enum DragMode { Move, Resize, Block, Create, Text, Frame, Group }
+    private enum DragMode { Move, Resize, Block, Create, Text, Frame, Group, Vertex, Label, Guide }
 
     private sealed class Drag
     {
@@ -202,6 +209,15 @@ public sealed partial class MainWindow
         public bool Shift;
         public bool Free;
         public readonly List<Point> Points = [];
+        /// <summary>Al mover un punto de una forma, cómo va quedando: su contorno y sus huecos.</summary>
+        public List<List<Point>>? Rings;
+        /// <summary>A qué se puede enganchar: se mira una vez, al empezar a arrastrar.</summary>
+        public List<Stop>? Stops;
+        /// <summary>Con Alt pulsada el imán se suelta.</summary>
+        public bool Loose;
+        /// <summary>La guía que había al cogerla, si va de arriba abajo y si se ha sacado de la página.</summary>
+        public Guide? Guide;
+        public bool GuideDown, GuideOut;
     }
 
     private Drag? _drag;
@@ -222,6 +238,7 @@ public sealed partial class MainWindow
         e.Handled = true;
         _scroll.Focus();
 
+        if (_zone?.Click is { } click) { _ = click(page, Magnet(page, point, e.Held())); return; }
         if (_zone is not null)
         {
             _drag = new Drag { Page = page, Mode = DragMode.Create, Start = point };
@@ -233,20 +250,30 @@ public sealed partial class MainWindow
         {
             var made = new OverlaySpec { Kind = kind };
             if (made.IsMarkup) { BeginTextSelection(page, point, 1); return; }
-            if (made.IsMeasure) point = Magnet(page, point, e.Held());
+            if (made.Snaps) point = Magnet(page, point, e.Held());
             if (made.IsVertices) { AddVertex(page, point, e.ClickCount); return; }
+            if (Aligns(made) && page.Caught is null) point = Aligned(page, null, point, (e.Held() & KeyModifiers.Alt) != 0);
             _drag = new Drag { Page = page, Mode = DragMode.Create, Start = point };
             _drag.Points.Add(point);
             Pick(null);
             return;
         }
+        // Lo que se puede cambiar, con la vista derecha: el segundo clic ya cae en su sitio.
+        if (ViewTurn != 0 && (OverlayAt(page, point) is not null || _session.CanFill && FieldAt(page, point) is { Kind: FormKind.Signature or FormKind.Button } or { Fillable: true })) { Straighten(); return; }
         if (!_preparing && FillPressed(page, point)) return;
         if (_picked is { } picked && picked.Page == page && page.HandleAt(point) is >= 0 and int handle)
         {
             Rect r = PickedRect(picked);
-            _drag = new Drag { Page = page, Mode = DragMode.Resize, Start = point, From = r, To = r, Handle = handle, HandleCount = page.Handles.Count };
+            _drag = new Drag { Page = page, Mode = page.FirstSmall >= 0 ? DragMode.Vertex : DragMode.Resize, Start = point, From = r, To = r, Handle = handle, HandleCount = page.Handles.Count };
             return;
         }
+        // El rótulo de la medida elegida se lleva a otro sitio. Si no está elegida, el arrastre la mueve entera.
+        if (_picked is { Overlay: { } measured } && _picked.Page == page && LabelRect(page, measured) is { } label && label.Contains(point))
+        {
+            _drag = new Drag { Page = page, Mode = DragMode.Label, Start = point, From = label, To = label };
+            return;
+        }
+        if (PressGuide(page, point)) return;
         if (_preparing)
         {
             if (FieldAt(page, point) is not { } own) { PickField(null); return; }
@@ -263,9 +290,10 @@ public sealed partial class MainWindow
             return;
         }
         if (more && PieceAt(page, point) is { } piece) { TogglePiece(page, piece); return; }
-        if (!more && InGroup(page, point)) { _drag = new Drag { Page = page, Mode = DragMode.Group, Start = point, Owed = page.PicksShift }; return; }
+        if (!more && InGroup(page, point) && !(e.ClickCount == 2 && OverlayAt(page, point) is { } inner && Members(page, inner).Count > 1)) { _drag = new Drag { Page = page, Mode = DragMode.Group, Start = point, Owed = page.PicksShift }; return; }
         if (OverlayAt(page, point) is { } overlay)
         {
+            if (e.ClickCount < 2 && TakeGroup(page, overlay)) { _drag = new Drag { Page = page, Mode = DragMode.Group, Start = point }; return; }
             Pick(page, overlay);
             if (e.ClickCount == 2 && overlay.Spec is { Kind: OverlayKind.Text }) { EditOverlayText(page, overlay); return; }
             if (e.ClickCount == 2 && overlay.Subtype == "FileAttachment") { _ = SaveAttachedAsync(overlay); return; }
@@ -316,11 +344,12 @@ public sealed partial class MainWindow
             if (drag.Mode == DragMode.Text) { ExtendTextSelection(e.GetPosition(_pagesPanel)); return; }
             drag.Free = (e.Held() & KeyModifiers.Shift) != 0;
             drag.All = (e.Held() & KeyModifiers.Control) != 0;
-            if (drag.Mode == DragMode.Create && _placingSpec is { IsMeasure: true }) point = Magnet(page, point, e.Held());
+            drag.Loose = (e.Held() & KeyModifiers.Alt) != 0;
+            if (drag.Mode == DragMode.Create && _placingSpec is { Snaps: true } || Reshaping(drag)) point = Magnet(page, point, e.Held());
             ContinueDrag(drag, point);
             return;
         }
-        if (_drag is null && _placingSpec is { IsMeasure: true }) point = Magnet(page, point, e.Held());
+        if (_drag is null && (_placingSpec is { Snaps: true } || _zone?.Click is not null)) point = Magnet(page, point, e.Held());
         if (_vertices is not null) { MoveVertex(page, point); return; }
         PreviewPlacing(page, point);
         UpdateHover(page, point);
@@ -336,11 +365,14 @@ public sealed partial class MainWindow
         PdfLinkInfo? link = null;
         if (_zone is not null) cursor = StandardCursorType.Cross;
         else if (_placing is { } kind) cursor = new OverlaySpec { Kind = kind }.IsMarkup ? StandardCursorType.Ibeam : StandardCursorType.Cross;
+        else if (_tool is Tool.Select or Tool.EditText && (GuideAt(page, point) is { } guide ? Seen(page, guide).Vertical : RulerAt(point)) is { } upright)
+            cursor = upright ? StandardCursorType.SizeWestEast : StandardCursorType.SizeNorthSouth;
         else if (_tool is Tool.Select or Tool.EditText)
         {
             int handle = _picked?.Page == page ? page.HandleAt(point) : -1;
             if (handle >= 0) cursor = page.Handles.Count switch
             {
+                _ when page.FirstSmall >= 0 => StandardCursorType.Cross,
                 8 => (StandardCursorType[])[StandardCursorType.TopLeftCorner, StandardCursorType.SizeNorthSouth, StandardCursorType.TopRightCorner, StandardCursorType.SizeWestEast,
                     StandardCursorType.BottomRightCorner, StandardCursorType.SizeNorthSouth, StandardCursorType.BottomLeftCorner, StandardCursorType.SizeWestEast] is var all ? all[handle] : cursor,
                 2 when _picked!.Overlay?.Spec is { Kind: OverlayKind.Text } => StandardCursorType.SizeWestEast,
@@ -364,7 +396,7 @@ public sealed partial class MainWindow
         }
         if (!ReferenceEquals(block, page.Hover)) { page.Hover = block; changed = true; }
         if (!ReferenceEquals(image, page.HoverImage)) { page.HoverImage = image; changed = true; }
-        string? tip = link is null ? null : LinkText(link);
+        string? tip = link is not null ? LinkText(link) : cursor is StandardCursorType.SizeWestEast or StandardCursorType.SizeNorthSouth && RulerAt(point) is not null ? T("Arrastra para sacar una guía") : null;
         if (!Equals(ToolTip.GetTip(page), tip)) ToolTip.SetTip(page, tip);
         SetCursor(page, cursor);
         if (changed) page.Redraw();
@@ -392,10 +424,20 @@ public sealed partial class MainWindow
                 Point goal = drag.From.Position + drag.Ahead + by;
                 double x = Math.Clamp(goal.X, 8 - drag.From.Width, area.Width - 8), y = Math.Clamp(goal.Y, 8 - drag.From.Height, area.Height - 8);
                 drag.To = new Rect(x, y, drag.From.Width, drag.From.Height);
+                drag.To = drag.To.Translate(Settled(drag, drag.Mode == DragMode.Block ? drag.To.Deflate(1) : drag.To, drag.Loose));
                 page.Ghost = (drag.From, drag.To);
                 page.Select(drag.To);
                 break;
+            case DragMode.Vertex: DragPoint(drag, point); break;
+            case DragMode.Guide: DragGuide(drag, point, drag.Loose); break;
+            case DragMode.Label:
+                drag.To = Inside(page, drag.From.Translate(by));
+                IPen dashed = new Pen(Paleta.AccentBrush, 1, new DashStyle([4, 3], 0));
+                page.Preview = c => c.DrawRectangle(null, dashed, drag.To);
+                page.Redraw();
+                break;
             case DragMode.Resize when drag.HandleCount == 2 && _picked?.Overlay?.Spec is { IsLine: true } spec:
+                if (!spec.IsMeasure && page.Caught is null) point = Aligned(page, drag, point, drag.Loose);
                 page.Preview = LinePreview(page, spec, drag.Handle == 0 ? point : page.Handles[0], drag.Handle == 0 ? page.Handles[1] : point);
                 drag.Points.Clear();
                 drag.Points.Add(drag.Handle == 0 ? point : page.Handles[0]);
@@ -403,15 +445,20 @@ public sealed partial class MainWindow
                 page.Redraw();
                 break;
             case DragMode.Resize:
-                drag.To = ResizedBox(drag, point);
+                drag.To = ResizedBox(drag, Stretched(drag, point, drag.Loose));
                 if (_picked?.Overlay?.Spec is not { Kind: OverlayKind.Text }) page.Ghost = (drag.From, drag.To);
                 page.Select(drag.To, page.Handles.Count == 0 ? null : HandlesFor(_picked!, drag.To));
                 break;
             case DragMode.Frame: ContinueFrame(drag, point); break;
-            case DragMode.Group: page.PicksShift = drag.Owed + by; page.Redraw(); break;
+            case DragMode.Group:
+                Rect all = _group.Select(p => PieceRect(page, p)).Aggregate((a, b) => a.Union(b)).Translate(drag.Owed + by);
+                page.PicksShift = drag.Owed + by + Settled(drag, all, drag.Loose);
+                page.Redraw();
+                break;
             case DragMode.Create when _erasing: Rub(page, point); break;
             case DragMode.Create:
                 point = new Point(Math.Clamp(point.X, 0, area.Width), Math.Clamp(point.Y, 0, area.Height));
+                if (!drag.Free && page.Caught is null && (_placingSpec is { } making ? Aligns(making) : _zone?.DefaultSize is not null)) point = Aligned(page, drag, point, drag.Loose);
                 if (_placing == OverlayKind.Ink) drag.Points.Add(point);
                 else { drag.Points.RemoveRange(1, drag.Points.Count - 1); drag.Points.Add(Snapped(drag, point)); }
                 page.Preview = CreationPreview(page, drag);
@@ -423,7 +470,7 @@ public sealed partial class MainWindow
     /// <summary>Con Mayúsculas, una línea va recta y una caja sale cuadrada.</summary>
     private Point Snapped(Drag drag, Point p)
     {
-        if (!drag.Free) return p;
+        if (!drag.Free || _placing == OverlayKind.Circle) return p;
         Vector v = p - drag.Start;
         if (_placing is OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Distance)
         {
@@ -433,6 +480,11 @@ public sealed partial class MainWindow
         double side = Math.Max(Math.Abs(v.X), Math.Abs(v.Y));
         return drag.Start + new Vector(v.X < 0 ? -side : side, v.Y < 0 ? -side : side);
     }
+
+    private bool KeepsShape(Drag drag) => _picked?.Field is null && (_picked?.Image is not null || _picked?.Overlay?.Spec is null or { Stretches: true } or { Kind: OverlayKind.Stamp }) != drag.Free;
+
+    /// <summary>Al ponerlo, sus bordes van al imán. Un trazo a mano y lo que marca un texto van por donde va el ratón; lo que mide tiene el suyo.</summary>
+    private static bool Aligns(OverlaySpec spec) => spec is { IsMarkup: false, IsMeasure: false, IsVertices: false } && spec.Kind != OverlayKind.Ink;
 
     private Rect ResizedBox(Drag drag, Point p)
     {
@@ -447,8 +499,7 @@ public sealed partial class MainWindow
         if (north) t = Math.Min(p.Y, b - min);
         if (south) b = Math.Max(p.Y, t + min);
         // Una foto o una firma no se deforman por la esquina; con Mayúsculas, sí. Con las formas, al revés.
-        bool keep = _picked?.Field is null && (_picked?.Image is not null || _picked?.Overlay?.Spec is null or { Stretches: true } or { Kind: OverlayKind.Stamp }) != drag.Free;
-        if (keep && (west || east) && (north || south))
+        if (KeepsShape(drag) && (west || east) && (north || south))
         {
             double k = Math.Max((right - l) / r.Width, (b - t) / r.Height);
             double w = r.Width * k, h = r.Height * k;
@@ -469,8 +520,13 @@ public sealed partial class MainWindow
     private async Task FinishDragAsync(Drag drag)
     {
         PageView page = drag.Page;
+        if (page.Aligned.Count > 0) { page.Aligned = []; page.Redraw(); }
         switch (drag.Mode)
         {
+            case DragMode.Guide:
+                if (!drag.Moved) SetStatus(drag.Guide is null ? T("Arrastra desde la regla para sacar una guía.") : T("Guía elegida: Supr la quita."));
+                else if (drag.GuideOut && drag.Guide is not null) SetStatus(T("Guía quitada."));
+                return;
             case DragMode.Text when drag.Link is { } link && !HasTextSelection: await FollowAsync(link); return;
             case DragMode.Text: await FinishTextSelectionAsync(); return;
             case DragMode.Frame: FinishFrame(drag); return;
@@ -486,6 +542,11 @@ public sealed partial class MainWindow
             case DragMode.Create when _zone is not null: await FinishZoneAsync(drag); return;
             case DragMode.Create when _erasing: await FinishRubAsync(page); return;
             case DragMode.Create: await CreateAsync(drag); return;
+            case DragMode.Vertex: await DropPointAsync(drag); return;
+            case DragMode.Label:
+                page.Preview = null;
+                if (drag.Moved && _picked?.Overlay is { } measured) await MoveLabelAsync(page, measured, drag.To.Center);
+                return;
             case DragMode.Block when !drag.Moved: await OpenEditorAfterCommitAsync(page, drag.Block!); return;
             case DragMode.Block:
             {
@@ -523,8 +584,9 @@ public sealed partial class MainWindow
         OverlayItem item = picked.Overlay!;
         if (item.Spec is { IsLine: true } line && drag.Mode == DragMode.Resize)
         {
-            (Rect box, OverlaySpec spec) = LineBox(page, line, drag.Points[0], drag.Points[1]);
-            await PutOverlayAsync(page, box, spec, null, item, T("Línea cambiada."));
+            DropMagnet();
+            (Rect box, OverlaySpec spec) = line.IsMeasure ? ShapeBox(page, line with { Text = "" }, drag.Points, null, ShapeOf(line, page.FromUser(item.Bounds)).LabelAt) : LineBox(page, line, drag.Points[0], drag.Points[1]);
+            await PutOverlayAsync(page, box, spec, null, item, line.IsMeasure ? $"{item.Label}: {spec.Text}" : T("Línea cambiada."));
             return;
         }
         Rect to2 = drag.To;
@@ -571,39 +633,52 @@ public sealed partial class MainWindow
         if (!_session.CanModify) { SetStatus(LockedMessage, Paleta.Bad); return; }
         if (!await CommitAllAsync()) return;
         StopZone();
+        // Lo que estuviera a medias era de otra forma.
+        CancelVertices();
+        _counts.Clear();
+        _holeOf = null;
         if (Marks.Contains(kind)) _lastMark = kind;
         if (Shapes.Contains(kind)) _lastShape = kind;
-        spec ??= _prefs.Default(kind);
+        spec ??= Carry(_prefs.Default(kind));
         if (spec.IsMarkup && HasTextSelection) { await MarkSelectionAsync(spec); return; }
         if (_tool != Tool.Select) SetTool(Tool.Select);
         Pick(null);
         ClearTextSelection();
+        Straighten();
         _placing = kind;
         _placingSpec = spec;
         _placingImage = image;
         _placingAspect = aspect;
+        (_keptMark, _numberNext) = (null, null);
         SetStatus(kind switch
         {
             OverlayKind.Text => T("Haz clic donde quieras escribir."),
             OverlayKind.Highlight or OverlayKind.Underline or OverlayKind.StrikeOut or OverlayKind.Squiggly => T("Arrastra sobre el texto que quieras marcar. Esc para terminar."),
             OverlayKind.Ink => T("Dibuja con el ratón. Esc para terminar."),
             OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Perimeter or OverlayKind.Area => T("Un clic en cada punto; doble clic para acabar. Retroceso quita el último.") + (kind is OverlayKind.Perimeter or OverlayKind.Area && _magnetOn ? T(" Con Alt, sin imán.") : ""),
+            OverlayKind.Count => T("Un clic en cada uno de los que quieras contar. Encima de uno puesto, lo quita. Esc para acabar."),
+            OverlayKind.Number => T("Un clic en cada sitio pone el número siguiente. Esc para terminar."),
+            OverlayKind.Circle => T("Arrastra del centro al borde del círculo.") + (_magnetOn ? T(" Con Alt, sin imán.") : ""),
             OverlayKind.Angle => T("Tres clics: en un lado, en el vértice y en el otro lado. Retroceso quita el último."),
             OverlayKind.Cloud => T("Arrastra alrededor de lo que quieras rodear."),
             OverlayKind.Callout => T("Arrastra desde lo que quieras señalar hasta donde vaya el texto."),
             OverlayKind.Distance => T("Arrastra de un punto al otro. Con Mayúsculas sale recta.") + (_magnetOn ? T(" Con Alt, sin imán.") : ""),
-            OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Line or OverlayKind.Arrow => T("Arrastra en la página para dibujarlo. Con Mayúsculas sale recto o cuadrado."),
+            OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Line or OverlayKind.Arrow => T("Arrastra en la página para dibujarlo. Con Mayúsculas sale recto o cuadrado.") + (_magnetOn ? T(" Con Alt, sin imán.") : ""),
             OverlayKind.Note or OverlayKind.Seal or OverlayKind.Attachment => T("Haz clic donde quieras ponerlo."),
             _ => T("Haz clic donde quieras ponerlo. Con Mayúsculas pulsada, puedes poner varios.")
         });
         UpdatePanel();
         // Las líneas se van leyendo ya: al llegar el ratón, el imán está listo.
-        if (spec.IsMeasure && _magnetOn && CurrentPage() is var now && now < _pages.Count) LinesOf(_pages[now]);
-        if (spec.IsMeasure && kind != OverlayKind.Angle) await KnowScaleAsync();
+        if (spec.Snaps && _magnetOn && CurrentPage() is var now && now < _pages.Count) LinesOf(_pages[now]);
+        if (spec.HasScale) await KnowScaleAsync();
     }
 
     private void StopPlacing()
     {
+        // Lo contado no se pierde por elegir otra herramienta: son muchos clics.
+        if (_counting) _ = SaveCount();
+        _counts.Clear();
+        _holeOf = null;
         CancelVertices();
         StopErasing();
         DropMagnet();
@@ -613,6 +688,7 @@ public sealed partial class MainWindow
         _attaching = null;
         _placingSpec = null;
         _placingImage = null;
+        (_keptMark, _numberNext) = (null, null);
         _seal = null;
         foreach (PageView page in _pages)
         {
@@ -625,7 +701,19 @@ public sealed partial class MainWindow
     /// <summary>Con el ratón en la página se ve lo que ocupará.</summary>
     private void PreviewPlacing(PageView page, Point point)
     {
-        if (_placing is not (OverlayKind.Check or OverlayKind.Cross or OverlayKind.Dot or OverlayKind.Stamp or OverlayKind.Image or OverlayKind.Signature) || _placingSpec is not { } spec) return;
+        if (_keptMark is { } kept)
+        {
+            Rect at = Inside(page, Around(point, kept.Size * page.Scale));
+            page.Preview = c =>
+            {
+                // El dibujo guardado lleva cuatro puntos de aire alrededor.
+                if (kept.Picture is { } picture) using (c.PushOpacity(0.6)) c.DrawImage(picture, at.Inflate(4 * page.Scale));
+                c.DrawRectangle(null, new Pen(Paleta.AccentBrush, 1, new DashStyle([4, 3], 0)), at);
+            };
+            page.Redraw();
+            return;
+        }
+        if (_placing is not (OverlayKind.Number or OverlayKind.Check or OverlayKind.Cross or OverlayKind.Dot or OverlayKind.Stamp or OverlayKind.Image or OverlayKind.Signature) || _placingSpec is not { } spec) return;
         Rect box = Inside(page, Around(point, SizeFor(page, spec.Kind, spec)));
         IPen dash = new Pen(Paleta.AccentBrush, 1, new DashStyle([4, 3], 0));
         page.Preview = c => c.DrawRectangle(null, dash, box);
@@ -635,7 +723,11 @@ public sealed partial class MainWindow
     private static ISolidColorBrush BrushOf(string hex, double opacity = 1) => new SolidColorBrush(Color.Parse(hex), opacity);
 
     private static IPen PenOf(PageView page, OverlaySpec spec) =>
-        new Pen(BrushOf(spec.Color, spec.Opacity), Math.Max(1, spec.Stroke * page.Scale), lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        new Pen(BrushOf(spec.Color, spec.Opacity), Math.Max(1, spec.Stroke * page.Scale), DashFor(page, spec), lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+
+    /// <summary>Las rayas, en veces el grosor con que se pinta.</summary>
+    private static DashStyle? DashFor(PageView page, OverlaySpec spec) => spec is { Dash: { } dash, HasDash: true }
+        ? new DashStyle(OverlayService.DashOf(dash, spec.Stroke).Select(v => v * page.Scale / Math.Max(1, spec.Stroke * page.Scale)), 0) : null;
 
     private static Action<DrawingContext> LinePreview(PageView page, OverlaySpec spec, Point a, Point b) => context => context.DrawLine(PenOf(page, spec), a, b);
 
@@ -651,6 +743,7 @@ public sealed partial class MainWindow
         {
             OverlayKind.Rectangle => c => c.DrawRectangle(fill, pen, rect),
             OverlayKind.Ellipse => c => c.DrawEllipse(fill, pen, rect),
+            OverlayKind.Circle => c => { double radius = Point.Distance(a, b); c.DrawEllipse(fill, pen, a, radius, radius); c.DrawLine(pen, a, b); },
             OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Distance or OverlayKind.Callout => LinePreview(page, spec, a, b),
             OverlayKind.Ink => c => { for (int i = 1; i < points.Length; i++) c.DrawLine(pen, points[i - 1], points[i]); },
             _ => c => c.DrawRectangle(null, new Pen(Paleta.AccentBrush, 1, new DashStyle([4, 3], 0)), rect)
@@ -660,7 +753,7 @@ public sealed partial class MainWindow
     private (Rect Box, OverlaySpec Spec) LineBox(PageView page, OverlaySpec spec, Point a, Point b)
     {
         if (spec.IsMeasure) return ShapeBox(page, spec, [a, b]);
-        double pad = Math.Max(spec.Kind == OverlayKind.Arrow ? Math.Max(6, spec.Stroke * 4.5) * 0.5 : 0, spec.Stroke) * page.Scale + 1;
+        double pad = Math.Max(spec.Ends == default ? 0 : OverlayService.EndSize(spec.Stroke) * 0.5, spec.Stroke) * page.Scale + 1;
         var box = new Rect(new Point(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y)), new Point(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y))).Inflate(pad);
         double[] Unit(Point p) => [(p.X - box.X) / box.Width, (p.Y - box.Y) / box.Height];
         return (box, spec with { Strokes = [[.. Unit(a), .. Unit(b)]] });
@@ -678,8 +771,10 @@ public sealed partial class MainWindow
 
     private async Task CreateAsync(Drag drag)
     {
-        if (_placing == OverlayKind.Distance) await ReadScalesAsync();
+        if (_placing is OverlayKind.Distance or OverlayKind.Circle) await ReadScalesAsync();
         if (_placing is not { } kind || _placingSpec is not { } spec || !_pages.Contains(drag.Page)) return;
+        if (_keptMark is not null) { await PutKeptAsync(drag.Page, drag.Points[0], drag.Shift); return; }
+        if (kind == OverlayKind.Number) { await PutNumberAsync(drag.Page, drag.Points[0], spec); return; }
         PageView page = drag.Page;
         Point a = drag.Points[0], b = drag.Points[^1];
         bool dragged = drag.Moved && Point.Distance(a, b) > 6;
@@ -717,6 +812,9 @@ public sealed partial class MainWindow
                 break;
             case OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Distance:
                 (rect, spec) = LineBox(page, spec, a, dragged ? b : a + new Vector(90 * s, 0));
+                break;
+            case OverlayKind.Circle:
+                (rect, spec) = ShapeBox(page, spec, [a, dragged ? b : a + new Vector(40 * s, 0)]);
                 break;
             case OverlayKind.Rectangle or OverlayKind.Ellipse:
                 if (!dragged) rect = new Rect(a, SizeFor(page, kind, spec));
@@ -762,6 +860,7 @@ public sealed partial class MainWindow
             OverlayKind.Signature => T("Firma puesta. Muévela o cámbiala de tamaño: al guardar queda fija en la página."),
             OverlayKind.Note or OverlayKind.Callout => T("Escribe el texto en el panel de la derecha."),
             OverlayKind.Distance => T($"Distancia: {spec.Text}") + ScaleNote(page, [a, b]),
+            OverlayKind.Circle => T($"Círculo: {spec.Text}") + ScaleNote(page, [a, b]),
             _ => T("Añadido. Arrástralo para moverlo; Supr lo borra.")
         });
         if (kind is OverlayKind.Note or OverlayKind.Callout) FocusNote();
@@ -773,7 +872,7 @@ public sealed partial class MainWindow
     private static Rect Around(Point at, Size size) => new(at.X - size.Width / 2, at.Y - size.Height / 2, size.Width, size.Height);
 
     /// <summary>Lo que pide un sello por su texto, en puntos.</summary>
-    private Size StampSize(OverlaySpec spec) => new(Math.Max(70, Overlays.Measure(spec with { Size = 20 }).Width + 24), 34 * spec.Text.Split('\n').Length * 0.8);
+    private Size StampSize(OverlaySpec spec) => spec.Text.Contains('\n') && Overlays.StampSize(spec) is var (w, h) ? new(w, h) : new(Math.Max(70, Overlays.Measure(spec with { Size = 20 }).Width + 24), 27.2);
 
     /// <summary>El tamaño con el que sale de un clic: el del último de su clase.</summary>
     private Size SizeFor(PageView page, OverlayKind kind, OverlaySpec spec)
@@ -781,6 +880,7 @@ public sealed partial class MainWindow
         double[]? last = _prefs.Sizes.TryGetValue(kind, out double[]? known) && known is [> 0 and < 5000, > 0 and < 5000] ? known : null;
         Size points = kind switch
         {
+            OverlayKind.Number => Overlays.NumberSize(spec with { Text = NextNumber(spec) }) is var (nw, nh) ? new Size(nw, nh) : default,
             OverlayKind.Check or OverlayKind.Cross or OverlayKind.Dot => last is null ? new Size(14, 14) : new Size(last[0], last[1]),
             OverlayKind.Stamp => StampSize(spec) is var own && last is null ? own : new Size(own.Width * last![0], own.Height * last[1]),
             // Una firma, unos 5 cm; una imagen, lo que quepa en media página. Sin deformarse.
@@ -823,7 +923,7 @@ public sealed partial class MainWindow
         PdfContentBounds box = page.ToUser(rect);
         int index = page.PageIndex, rotation = page.Geometry.Rotation;
         if (!await RunEditAsync(b => Overlays.Add(b, index, rotation, box, spec, image, AuthorName, replaces), done)) return false;
-        _prefs.Remember(spec);
+        RememberLook(spec);
         RememberSize(page, spec, rect);
         if (keepPlacing) return true;
         if (replaces is not null) RepickLike(page, replaces);
@@ -854,8 +954,13 @@ public sealed partial class MainWindow
         {
             Text = item is null ? "" : spec.Text, AcceptsReturn = true, MinHeight = 0, CornerRadius = new CornerRadius(0),
             BorderThickness = new Thickness(1), BorderBrush = Paleta.AccentBrush, VerticalContentAlignment = VerticalAlignment.Top,
-            TextWrapping = width is null ? TextWrapping.NoWrap : TextWrapping.Wrap
+            TextWrapping = width is null ? TextWrapping.NoWrap : TextWrapping.Wrap,
+            ClearSelectionOnLostFocus = false // los botones del panel actúan sobre lo seleccionado
         };
+        box.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key is Key.Enter or Key.Return && e.KeyModifiers == KeyModifiers.None && TextMarks.Enter(new(box.Text ?? "", box.SelectionStart, box.SelectionEnd)) is { } next) { WriteIn(box, next); e.Handled = true; }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         box.Resources["TextControlBorderBrushFocused"] = Paleta.AccentBrush;
         if (width is { } w) box.Width = w * page.Scale + 2;
         _textEditor = new TextEditorState(page, box, at, width, item);
@@ -869,6 +974,12 @@ public sealed partial class MainWindow
         UpdatePanel();
     }
 
+    private static void WriteIn(TextBox box, Written to)
+    {
+        if (box.Text != to.Text) box.Text = to.Text;
+        (box.CaretIndex, box.SelectionStart, box.SelectionEnd) = (to.To, to.From, to.To);
+    }
+
     private void SetOverlayTextStyle(OverlaySpec spec)
     {
         if (_textEditor is not { } t) return;
@@ -878,7 +989,7 @@ public sealed partial class MainWindow
         (box.FontFamily, box.FontWeight, box.FontStyle) = Shelf.Look(spec.Family, spec.Bold, spec.Italic)
             ?? (new FontFamily($"{FontNames.Plain(spec.Family)}, Arial, Liberation Sans, Inter"), spec.Bold ? FontWeight.Bold : FontWeight.Normal, spec.Italic ? FontStyle.Italic : FontStyle.Normal);
         box.FontSize = spec.Size * s;
-        box.LineHeight = spec.Size * OverlayService.LineHeight * s;
+        box.LineHeight = OverlayService.LineOf(spec) * s;
         box.Padding = new Thickness(OverlayService.Padding * s);
         box.MinWidth = Math.Max(60, spec.Size * s * 3);
         box.TextAlignment = spec.Align switch { TextAlign.Center => TextAlignment.Center, TextAlign.Right => TextAlignment.Right, _ => TextAlignment.Left };
@@ -931,7 +1042,7 @@ public sealed partial class MainWindow
         return await CommitWritingAsync();
     }
 
-    private async Task<bool> CommitWritingAsync() => await CommitFieldAsync() && await CommitOverlayTextAsync() && await CommitEditAsync();
+    private async Task<bool> CommitWritingAsync() => await CommitFieldAsync() && await CommitOverlayTextAsync() && await CommitEditAsync() && await SaveCount();
 
     // ───────────────────────── Acciones ─────────────────────────
 
@@ -1030,6 +1141,8 @@ public sealed partial class MainWindow
         _drag = null;
         drag.Page.Ghost = null;
         drag.Page.Preview = null;
+        drag.Page.Aligned = [];
+        if (drag.Mode == DragMode.Guide) UndoGuideDrag(drag);
         drag.Page.PicksShift = drag.Mode == DragMode.Group ? drag.Owed : default;
         if (drag.Mode == DragMode.Group && drag.Owed != default) _groupTimer?.Start();
         drag.Page.Frame = null;
@@ -1063,6 +1176,8 @@ public sealed partial class MainWindow
             if (_zone is not null) { StopZone(); SetStatus(""); return true; }
             if (_placing is not null) { StopPlacing(); SetStatus(""); return true; }
             if (_preparing && _picked is null) { StopPreparing(); return true; }
+            if (_line is not null) { DropGuide(); SetStatus(""); return true; }
+            if (_markedPoint is not null) { _markedPoint = null; ShowPicked(); SetStatus(""); return true; }
             if (_picked is not null || _groupPage is not null || HasTextSelection) { Pick(null); ClearTextSelection(); return true; }
             return false;
         }
@@ -1070,11 +1185,13 @@ public sealed partial class MainWindow
         if (ctrl && !shift && key == Key.X && _picked?.Overlay is not null) { _ = CutPickedAsync(); return true; }
         if (ctrl && shift && key == Key.C && (_picked?.Overlay?.Spec is not null || _groupPage is not null)) { CopyFormat(); return true; }
         if (ctrl && shift && key == Key.V && _dress is not null) { _ = PasteFormatAsync(); return true; }
+        if (_line is not null && key is (Key.Delete or Key.Back)) { RemoveGuide(); return true; }
         double step = shift ? 10 : 1;
         if (GroupKey(key, ctrl, step)) return true;
         if (_picked is null) return false;
         switch (key)
         {
+            case Key.Delete or Key.Back when _markedPoint is { } mark && _picked.Overlay is { } shape: _ = RemovePointAsync(_picked.Page, shape, mark.Ring, mark.Index); return true;
             case Key.Delete or Key.Back: _ = DeletePickedAsync(); return true;
             case Key.C when ctrl: _ = CopyPickedAsync(); return true;
             case Key.Left: Nudge(-step, 0); return true;
@@ -1091,17 +1208,29 @@ public sealed partial class MainWindow
     {
         if (_preparing && FieldAt(page, point) is { } field) { ShowFieldMenu(page, field); return; }
         OverlayItem? overlay = onlyPage ? null : OverlayAt(page, point);
+        // En un hueco del área elegida no hay área, pero de ahí se quita el hueco.
+        if (overlay is null && !onlyPage && _picked is { Overlay: { } area } && _picked.Page == page && HoleAt(page, area, point) >= 0) overlay = area;
         PageObject? image = !onlyPage && overlay is null && _tool == Tool.EditText && page.HitTest(point) is null ? page.ObjectAt(point) : null;
         var menu = new ContextMenu();
+        if (!onlyPage && PageId(page) is { } id && GuideAt(page, point) is { } guide)
+        {
+            _line = (id, guide);
+            page.Redraw();
+            menu.Items.Add(Item(T("Quitar la guía"), "Delete", RemoveGuide));
+            menu.Items.Add(Item(T("Quitar todas las guías"), "", RemoveGuides));
+            Open(menu, page);
+            return;
+        }
+        if (overlay is not null && !InGroup(page, point)) TakeGroup(page, overlay);
         if (!onlyPage && InGroup(page, point))
         {
             if (GroupText().Length > 0) menu.Items.Add(Item(T("Copiar el texto"), "Ctrl+C", () => _ = CopyToClipboardAsync(GroupText())));
             if (_group.All(p => p.Overlay is not null))
             {
-                menu.Items.Add(Item(T("Traer al frente"), "", () => _ = ReorderAsync(true)));
-                menu.Items.Add(Item(T("Enviar atrás"), "", () => _ = ReorderAsync(false)));
+                menu.Items.Add(OrderMenu());
             }
             if (_dress is not null && _group.Any(p => p.Overlay?.Spec is not null)) menu.Items.Add(Item(T("Pegar el formato"), "Ctrl+Shift+V", () => _ = PasteFormatAsync()));
+            RepeatItems(menu);
             menu.Items.Add(new Separator());
             menu.Items.Add(Item(_group.Count == 1 ? T("Eliminar") : T($"Eliminar los {_group.Count}"), "Delete", () => _ = DeleteGroupAsync()));
         }
@@ -1109,6 +1238,7 @@ public sealed partial class MainWindow
         {
             Pick(page, overlay);
             if (overlay.Spec is { Kind: OverlayKind.Text }) menu.Items.Add(Item(T("Editar el texto"), "", () => EditOverlayText(page, overlay)));
+            ShapeItems(menu, page, overlay, point);
             menu.Items.Add(Item(T("Copiar"), "Ctrl+C", () => _ = CopyPickedAsync()));
             if (overlay.Spec is { Kind: OverlayKind.Image or OverlayKind.Signature }) menu.Items.Add(MenuGroup(T("Girar y recortar"), [.. TurnItems()]));
             else if (overlay.Spec is not null)
@@ -1118,17 +1248,17 @@ public sealed partial class MainWindow
             }
             if (_items.Count(i => i.PageIndex == page.PageIndex) > 1)
             {
-                menu.Items.Add(Item(T("Traer al frente"), "", () => _ = ReorderAsync(true)));
-                menu.Items.Add(Item(T("Enviar atrás"), "", () => _ = ReorderAsync(false)));
+                menu.Items.Add(OrderMenu());
             }
+            RepeatItems(menu);
             menu.Items.Add(Item(T("Fijar a la página"), "", () => _ = FixPickedAsync()));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item(T("Eliminar"), "Delete", () => _ = DeletePickedAsync()));
         }
         else if (!onlyPage && _tool == Tool.Select && LinkAt(page, point) is { } link)
         {
-            menu.Items.Add(Item(link.Uri is null ? LinkText(link) : T("Abrir el enlace"), "", () => _ = FollowAsync(link)));
-            if (link.Uri is { } address) menu.Items.Add(Item(T("Copiar la dirección"), "", () => _ = CopyToClipboardAsync(address)));
+            menu.Items.Add(Item(link.Uri is null ? LinkText(link) : CalioPdf.Core.Tools.Links.FileOf(link.Uri) is null ? T("Abrir el enlace") : T("Abrir el fichero"), "", () => _ = FollowAsync(link)));
+            if (link.Uri is { } address && CalioPdf.Core.Tools.Links.FileOf(address) is null) menu.Items.Add(Item(T("Copiar la dirección"), "", () => _ = CopyToClipboardAsync(address)));
             if (_session is { CanModify: true }) menu.Items.Add(Item(T("Cambiar el enlace…"), "", () => _ = ChangeLinkAsync(link)));
             if (_session is { CanModify: true }) menu.Items.Add(Item(T("Quitar el enlace"), "", () => _ = RemoveLinkAsync(link)));
         }
@@ -1167,6 +1297,7 @@ public sealed partial class MainWindow
             if (_session?.CanModify == true)
             {
                 here.Add(Item(T("Pegar"), "Ctrl+V", () => _ = PasteAsync(page, point)));
+                if (_copied is { } copied) here.Add(Item(T("Pegar en el mismo sitio"), "", async () => { Straighten(); await PasteObjectsAsync(page, copied, null, same: true); }));
                 here.Add(IconItem(Icons.Text, T("Añadir texto aquí"), async () =>
                 {
                     if (!await CommitAllAsync()) return;
@@ -1180,6 +1311,7 @@ public sealed partial class MainWindow
                     drag.Points.Add(point);
                     await CreateAsync(drag);
                 }));
+                if (IsOverlaid(page.PageIndex)) here.Add(IconItem(Icons.Layers, T("Encajar con dos puntos"), () => _ = FitByPointsAsync(page.PageIndex)));
                 here.Add(new Separator());
                 if (_tool == Tool.EditText && page.Paths.LastOrDefault(page.IsBackdrop) is { } backdrop)
                     here.Add(Item(T("Elegir el fondo de la página"), "", () => Pick(page, null, backdrop)));
@@ -1219,17 +1351,48 @@ public sealed partial class MainWindow
                     buttons.Add(button);
                     align.Children.Add(button);
                 }
+                if (spec.Kind == OverlayKind.Text)
+                {
+                    Button Act(Control look, string tip, Func<Written, Written> change)
+                    {
+                        Button button = FormatControls.Press(look, tip);
+                        button.Click += (_, _) =>
+                        {
+                            if (_textEditor?.Box is { } box) { WriteIn(box, change(new(box.Text ?? "", box.SelectionStart, box.SelectionEnd))); BackToWriting(); }
+                            else Set(spec with { Text = change(new(spec.Text, 0, spec.Text.Length)).Text });
+                        };
+                        return button;
+                    }
+                    if (_textEditor is not null || spec.Text.Length > 0)
+                    {
+                        align.Children.Add(Act(Icons.Make(Icons.Bullets, 16), T("Viñetas"), w => TextMarks.Listed(w, false)));
+                        align.Children.Add(Act(Icons.Make(Icons.Numbers, 16), T("Numeración"), w => TextMarks.Listed(w, true)));
+                    }
+                    if (_textEditor is not null)
+                    {
+                        row.Children.Add(Act(FormatControls.Letter("x²"), T("Superíndice: lo seleccionado, más pequeño y arriba"), w => TextMarks.Raised(w, true)));
+                        row.Children.Add(Act(FormatControls.Letter("x₂"), T("Subíndice: lo seleccionado, más pequeño y abajo"), w => TextMarks.Raised(w, false)));
+                    }
+                }
                 panel.Children.Add(row);
                 panel.Children.Add(align);
+                if (spec.Kind == OverlayKind.Text)
+                    panel.Children.Add(FormatControls.Row(T("Interlineado"), FormatControls.Number(spec.Leading ?? 1, 0.5, 4, 0.1, "0.##", T("1 es el normal"), v => Set(spec with { Leading = Math.Abs(v - 1) < 0.005 ? null : v }))));
             }
             else panel.Children.Add(row);
         }
+        if (spec.Kind == OverlayKind.Number) NumberFields(panel, spec, change => Set(change(spec)));
+        if (spec.IsMeasure) MeasureFields(panel, spec, change => Set(change(spec)));
+        if (spec.Kind == OverlayKind.Count) panel.Children.Add(FormatControls.Row(T("Marca"), SymbolPicker(spec, kind => Set(spec with { Symbol = kind }))));
+        if (spec.IsMeasure)
+            panel.Children.Add(FormatControls.Row(spec.Kind == OverlayKind.Count ? T("Tamaño") : T("Letra del rótulo"), FormatControls.Number(spec.Size, 4, 300, 1, "0.#", T("En puntos"), v => Set(spec with { Size = v }))));
         if (spec.Kind is not (OverlayKind.Image or OverlayKind.Seal))
             panel.Children.Add(FormatControls.Row(T("Color"), FormatControls.ColorButton(spec.Color, false, T("Color"), c => Set(spec with { Color = c ?? spec.Color }))));
-        if (spec.Kind is OverlayKind.Text or OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Polygon or OverlayKind.Cloud or OverlayKind.Callout or OverlayKind.Area)
+        if (spec.Kind is OverlayKind.Text or OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Polygon or OverlayKind.Cloud or OverlayKind.Callout or OverlayKind.Area or OverlayKind.Circle or OverlayKind.Number)
             panel.Children.Add(FormatControls.Row(T("Fondo"), FormatControls.ColorButton(spec.Fill, true, T("Color de fondo"), c => Set(spec with { Fill = c }))));
-        if (spec.Kind is OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Ink or OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud or OverlayKind.Callout || spec.IsMeasure)
+        if (spec.Kind is OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Ink or OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud or OverlayKind.Callout or OverlayKind.Number || spec.IsMeasure)
             panel.Children.Add(FormatControls.Row(T("Grosor"), FormatControls.Number(spec.Stroke, 0.25, 40, 0.5, "0.##", T("En puntos"), v => Set(spec with { Stroke = v }))));
+        StrokeControls(panel, spec, _placing is null, change => Set(change(spec)));
         if (spec.Kind is not (OverlayKind.Note or OverlayKind.Image or OverlayKind.Signature))
             panel.Children.Add(FormatControls.Row(T("Opacidad (%)"), FormatControls.Number(Math.Round(spec.Opacity * 100), 5, 100, 5, "0", T("100 % tapa lo de debajo"), v => Set(spec with { Opacity = v / 100 }))));
     }
@@ -1259,12 +1422,22 @@ public sealed partial class MainWindow
                     panel.Children.Add(edit);
                 }
                 if (spec.Kind is OverlayKind.Note or OverlayKind.Callout || spec.IsMarkup) AddNoteBox(panel, picked, item, spec);
-                if (spec.IsMeasure) panel.Children.Add(new Label { Text = spec.Text, FontSize = 20, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain });
+                if (spec.IsMeasure) MeasureHeading(panel, picked.Page, item);
+                if (spec.Kind == OverlayKind.Count) panel.Children.Add(WideButton(Icons.Count, T("Seguir contando"), () => _ = CountMoreAsync(picked.Page, item)));
+                if (spec.Kind == OverlayKind.Area) panel.Children.Add(WideButton(Icons.Polygon, T("Restar un hueco"), () => _ = StartHoleAsync(item)));
                 if (spec.IsMeasure) AddOtherScale(panel, item);
                 if (spec.Kind == OverlayKind.Distance) panel.Children.Add(WideButton(Icons.Ruler, T("Ajustar la escala…"), () => _ = AskScaleAsync(item, picked.Page)));
                 if (item.Foreign) panel.Children.Add(Muted(T("Lo añadió otro programa: si cambias algo, se vuelve a dibujar con el estilo de este.")));
-                if (!spec.Stretches) OverlayControls(panel, spec, next => _ = RestyleAsync(picked.Page, item, next));
+                if (!spec.Stretches) OverlayControls(panel, spec, next => _ = spec.IsMeasure ? RemeasureAsync(picked.Page, item, next) : RestyleAsync(picked.Page, item, next));
+                ExactSize(panel, picked.Page, item);
                 if (spec.Kind is OverlayKind.Image or OverlayKind.Signature) panel.Children.Add(TurnRow());
+                if (spec.Kind == OverlayKind.Number)
+                {
+                    panel.Children.Add(WideButton(Icons.Number, T("Seguir numerando"), () => _ = ContinueNumbersAsync(spec)));
+                    panel.Children.Add(WideButton(Icons.Numbers, T("Renumerar sin huecos"), () => _ = RenumberAsync(item)));
+                }
+                // Lo que más se repite de página en página; lo demás lo tiene en su menú.
+                if (spec.Kind is OverlayKind.Stamp or OverlayKind.Image or OverlayKind.Signature && _session?.PageCount > 1) panel.Children.Add(WideButton(Icons.Pages, T("Repetir en otras páginas…"), () => _ = RepeatPickedAsync()));
                 if (spec.Kind == OverlayKind.Signature)
                     panel.Children.Add(Muted(T("Al guardar, la firma queda fija en la página: nadie podrá moverla ni quitarla con un clic. Para que además acredite quién firma, usa «Firmar con certificado».")));
             }
@@ -1300,7 +1473,7 @@ public sealed partial class MainWindow
     private (OverlayItem Item, Rect Box, OverlaySpec Spec)? Restyled(PageView page, OverlayItem item, OverlaySpec next)
     {
         // Varios cambios seguidos (color y luego grosor) van sobre la última versión del objeto.
-        OverlayItem? now = _items.FirstOrDefault(i => i.PageIndex == item.PageIndex && i.Index == item.Index && i.Spec?.Kind == next.Kind);
+        OverlayItem? now = _items.FirstOrDefault(i => i.PageIndex == item.PageIndex && i.Index == item.Index && SameShape(i.Spec?.Kind, next.Kind));
         if (now is null) return null;
         Rect rect = page.FromUser(now.Bounds);
         if (next.Kind == OverlayKind.Text)
@@ -1310,9 +1483,13 @@ public sealed partial class MainWindow
             var (w, h) = Overlays.Measure(next, auto ? null : width);
             rect = new Rect(rect.X, rect.Y, w * page.Scale, h * page.Scale);
         }
+        else if (next.Kind == OverlayKind.Number && (next.Text, next.Size, next.Stroke, next.Family, next.Bold) != (now.Spec!.Text, now.Spec.Size, now.Spec.Stroke, now.Spec.Family, now.Spec.Bold))
+        {
+            var (w, h) = Overlays.NumberSize(next);
+            rect = Around(rect.Center, new Size(w * page.Scale, h * page.Scale));
+        }
         else if (next is { Kind: OverlayKind.Callout, Frame: not null, Strokes: not null }) (rect, next) = CalloutAgain(page, rect, next);
-        else if ((next.IsVertices || next.Kind == OverlayKind.Cloud) && next.Strokes is [{ Length: >= 4 } v, ..])
-            (rect, next) = ShapeBox(page, next, [.. Enumerable.Range(0, v.Length / 2).Select(i => new Point(rect.X + v[2 * i] * rect.Width, rect.Y + v[2 * i + 1] * rect.Height))]);
+        else if ((next.IsVertices || next.IsMeasure || next.Kind == OverlayKind.Cloud) && now.Spec!.Strokes is [{ Length: >= 2 }, ..] && ShapeOf(now.Spec, rect) is var (points, holes, labelAt)) (rect, next) = ShapeBox(page, next, points, holes, labelAt);
         else if (next.IsLine && next.Strokes is [{ Length: >= 4 } s, ..])
             (rect, next) = LineBox(page, next, new Point(rect.X + s[0] * rect.Width, rect.Y + s[1] * rect.Height), new Point(rect.X + s[2] * rect.Width, rect.Y + s[3] * rect.Height));
         return (now, rect, next);

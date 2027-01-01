@@ -14,14 +14,17 @@ public sealed class PlanScale
     private const int MostPerPage = 500, Most = 20_000;
     private readonly ILookup<int, PlanArea> _pages;
 
-    public static readonly PlanScale Nothing = new([]);
+    private readonly IReadOnlyDictionary<int, double> _sizes;
+
+    public static readonly PlanScale Nothing = new([], new Dictionary<int, double>());
 
     public IReadOnlyList<PlanArea> Areas { get; }
     /// <summary>Las que hay, sin repetir.</summary>
     public IReadOnlyList<MeasureScale> Different { get; }
 
-    private PlanScale(IReadOnlyList<PlanArea> areas)
+    private PlanScale(IReadOnlyList<PlanArea> areas, IReadOnlyDictionary<int, double> sizes)
     {
+        _sizes = sizes;
         Areas = areas;
         _pages = areas.ToLookup(a => a.Page);
         var different = new List<MeasureScale>();
@@ -32,18 +35,20 @@ public sealed class PlanScale
     public static PlanScale Read(PdfDocument document)
     {
         var areas = new List<PlanArea>();
+        var sizes = new Dictionary<int, double>();
         int index = -1;
         foreach (PageNode page in PdfAccess.Pages(document))
         {
             index++;
-            if (areas.Count >= Most) break;
+            if (Tools.PageFit.ScaleOf(document, page) is var size && Math.Abs(size - 1) > 1e-6) sizes[index] = size;
+            if (areas.Count >= Most) continue;
             foreach (string where in new[] { "VP", "Annots" })
                 if (PdfAccess.Get(document, page.Dictionary, where) is PdfArray several)
                     foreach (PdfObject one in several.Take(MostPerPage))
                         if (PdfAccess.Resolve(document, one) is PdfDictionary d && PdfAccess.Get(document, d, "Measure") is PdfDictionary measure && Of(document, measure) is { } scale
                             && Box(document, d, where == "VP" ? "BBox" : "Rect") is { } box) areas.Add(new PlanArea(index, box, scale, where == "VP"));
         }
-        return areas.Count == 0 ? Nothing : new PlanScale(areas);
+        return areas.Count == 0 && sizes.Count == 0 ? Nothing : new PlanScale(areas, sizes);
     }
 
     /// <summary>La escala de un punto de la página, en el espacio de usuario del PDF; null si el plano no la dice ahí.</summary>
@@ -56,6 +61,9 @@ public sealed class PlanScale
         // Sin zonas, la de la medida más cercana.
         return here.MinBy(a => Away(a.Box, x, y))?.Scale;
     }
+
+    /// <summary>Cuánto se ha encogido o agrandado lo que hay en la página. Una escala puesta a mano se guarda como si no se hubiera tocado: así sigue bien al cambiar la página de tamaño y al deshacerlo.</summary>
+    public double SizeOf(int page) => _sizes.GetValueOrDefault(page, 1);
 
     public bool HasZones(int page) => _pages[page].Any(a => a.Zone);
 

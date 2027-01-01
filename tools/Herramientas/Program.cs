@@ -70,6 +70,18 @@ if (args[0] == "flujos")
 if (args[0] == "tiempos") return TimeTest.Run(args[1], args.Length > 2 ? args[2] : null);
 if (args[0] == "planos") return DrawingTest.Run(args[1], args.Length > 2 ? args[2] : null);
 if (args[0] == "trozos") return PartTest.Run(args[1]);
+if (args[0] == "textos") return TextsTest.Run(args.Length > 1 ? args[1] : "/workspace/bench-out/marcas");
+if (args[0] == "enlaces") return LinksTest.Run(args.Length > 1 ? args[1] : "/workspace/bench-out/marcas");
+if (args[0] == "pagina")
+    try { Console.WriteLine($"hecha: {CalioPdf.Core.Creation.Programs.Page(args[1], CancellationToken.None).Length} bytes"); return 0; }
+    catch (NotSupportedException e) { Console.WriteLine($"no: {e.Message}"); return 1; }
+if (args[0] == "revision") return ReviewTest.Run(args.Length > 1 ? args[1] : "/workspace/bench-out/revision", args.Length > 2 ? args[2] : null);
+if (args[0] == "repetir") return RepeatTest.Run(args.Length > 1 ? args[1] : "/workspace/bench-out/marcas");
+if (args[0] == "marcadores") return BookmarksTest.Run(args.Length > 1 ? args[1] : "/workspace/bench-out/marcas");
+if (args[0] == "marcas") return MarksTest.Run(args.Length > 1 ? args[1] : "/workspace/bench-out/marcas");
+if (args[0] == "obra") return TakeoffTest.Run();
+if (args[0] == "juego") return SheetSetTest.Run(args.Length > 1 ? args[1] : "/workspace/bench-out/juegos");
+if (args[0] == "juego-corpus") return SheetSetTest.Corpus(args[1], args.Length > 2 ? int.Parse(args[2]) - 1 : 0, args.Length > 3 ? int.Parse(args[3]) : 1);
 if (args[0] == "imprimir") return PrintTest.Run(args.Length > 1 ? args[1] : null);
 if (args[0] == "juntar") return Join(args[1], args[2]);
 if (args[0] == "pdfa") return Archive(args[1], args[2]);

@@ -41,7 +41,11 @@ public sealed record FlowTable(PdfContentBounds Box, IReadOnlyList<double> Colum
 /// <summary>Una raya de lado a lado.</summary>
 public sealed record FlowRule(PdfContentBounds Box) : FlowItem(Box);
 
-public sealed record FlowPage(int Index, double Width, double Height, IReadOnlyList<FlowItem> Items);
+public sealed record FlowPage(int Index, double Width, double Height, IReadOnlyList<FlowItem> Items)
+{
+    /// <summary>Las rayas cortas (un hueco para escribir, un subrayado): en un texto que fluye estorban, y donde cada cosa va en su sitio hacen falta.</summary>
+    public IReadOnlyList<FlowRule> Dashes { get; init; } = [];
+}
 
 /// <summary>Entiende la página para convertirla: párrafos, columnas, tablas, imágenes y dibujos. Es la base de Word, Excel, PowerPoint, HTML…</summary>
 public static partial class PageLayout
@@ -89,12 +93,14 @@ public static partial class PageLayout
         items.AddRange(tables);
         items.AddRange(images);
         items.AddRange(texts.Where(t => !Taken(t.Box)));
+        var dashes = new List<FlowRule>();
         foreach (var (x0, x1, y) in across)
         {
             var box = new PdfContentBounds(x0 - g.CropLeft, y - g.CropBottom - 0.5, x1 - g.CropLeft, y - g.CropBottom + 0.5);
-            if (x1 - x0 > g.Width * 0.35 && !tables.Any(t => box.Bottom > t.Box.Bottom - 3 && box.Top < t.Box.Top + 3) && !items.OfType<FlowImage>().Any(i => Covered(box, i.Box) > 0.5)) items.Add(new FlowRule(box));
+            if (x1 - x0 <= g.Width * 0.35) { if (x1 - x0 > 3 && dashes.Count < 2000 && !tables.Any(t => Covered(box, t.Box with { Bottom = t.Box.Bottom - 1, Top = t.Box.Top + 1 }) > 0.5) && !images.Any(i => Covered(box, i.Box) > 0.5)) dashes.Add(new FlowRule(box)); continue; }
+            if (!tables.Any(t => box.Bottom > t.Box.Bottom - 3 && box.Top < t.Box.Top + 3) && !items.OfType<FlowImage>().Any(i => Covered(box, i.Box) > 0.5)) items.Add(new FlowRule(box));
         }
-        return new FlowPage(page, g.Width, g.Height, Order(items, 0));
+        return new FlowPage(page, g.Width, g.Height, Order(items, 0)) { Dashes = dashes };
     }
 
     private static double Covered(PdfContentBounds a, PdfContentBounds by)

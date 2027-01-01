@@ -33,6 +33,10 @@ public sealed partial class MainWindow
         /// <summary>En puntos: con un clic sin arrastrar se pone de este tamaño.</summary>
         public (double Width, double Height)? DefaultSize { get; init; }
         public Action<(int Page, PdfContentBounds Area)>? Added { get; init; }
+        /// <summary>Se marcan puntos, con un clic y con el imán, en vez de zonas.</summary>
+        public Func<PageView, Point, Task>? Click { get; init; }
+        /// <summary>Lo que se enseña encima de la página, con <see cref="Click"/>.</summary>
+        public Action<PageView, DrawingContext>? Draw { get; init; }
         public required Func<IReadOnlyList<(int Page, PdfContentBounds Area)>, Task<bool>> Run { get; init; }
         /// <summary>En el espacio de usuario del PDF: siguen en su sitio al cambiar el zoom.</summary>
         public List<(int Page, PdfContentBounds Area)> Zones { get; } = [];
@@ -56,6 +60,7 @@ public sealed partial class MainWindow
         StopZone();
         Pick(null);
         ClearTextSelection();
+        if (!mode.OnlyLooks) Straighten();
         (_zone, _zonePages) = (mode, _session.PageIds);
         SetStatus(mode.Hint);
         ShowZones();
@@ -65,6 +70,7 @@ public sealed partial class MainWindow
     {
         if (_zone is null) return;
         _zone = null;
+        DropMagnet();
         foreach (PageView page in _pages) { page.Zones = null; SetCursor(page, StandardCursorType.Arrow); page.Redraw(); }
         UpdatePanel();
     }
@@ -75,6 +81,7 @@ public sealed partial class MainWindow
         foreach (PageView page in _pages)
         {
             PageView own = page;
+            if (mode.Draw is { } draw) { page.Zones = context => draw(own, context); page.Redraw(); continue; }
             PdfContentBounds[] areas = [.. mode.Zones.Where(z => z.Page == own.PageIndex).Select(z => z.Area)];
             page.Zones = areas.Length == 0 ? null : context =>
             {

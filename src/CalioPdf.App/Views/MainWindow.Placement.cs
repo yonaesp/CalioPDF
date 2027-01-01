@@ -52,7 +52,7 @@ public sealed partial class MainWindow
 
         PositionChanged += (_, _) => RememberNormalBounds();
         Resized += (_, _) => RememberNormalBounds();
-        Opened += (_, _) => { KeepInsideScreen(); StartRescue(); WatchTray(); StartWatching(); _ = Task.Run(ForgetOldCopies); };
+        Opened += (_, _) => { KeepInsideScreen(); StartRescue(); WatchTray(); StartWatching(); _ = LoadKeptAsync(); _ = Task.Run(ForgetOldCopies); };
         Closed += (_, _) => { SavePlacement(); RememberOpen(); };
     }
 

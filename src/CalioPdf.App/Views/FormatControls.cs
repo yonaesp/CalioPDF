@@ -29,9 +29,33 @@ public static class FormatControls
         void Fire()
         {
             timer.Stop();
-            if (box.Value is not { } v || Math.Abs((double)v - last) < 1e-6) return;
-            last = (double)v;
+            if (box.Value is not { } typed) return;
+            // Lo tecleado no lo limita el control: un valor fuera de sus topes llegaba al objeto, y su ficha dejaba de valer.
+            double v = Math.Clamp((double)typed, min, max);
+            if (Math.Abs(v - (double)typed) > 1e-9 && !box.IsKeyboardFocusWithin) box.Value = (decimal)v;
+            if (Math.Abs(v - last) < 1e-6) return;
+            last = v;
             changed(last);
+        }
+        timer.Tick += (_, _) => Fire();
+        box.ValueChanged += (_, _) => { timer.Stop(); timer.Start(); };
+        box.LostFocus += (_, _) => Fire();
+        return box;
+    }
+
+    /// <summary>Un número que puede no estar. Vacío, null.</summary>
+    public static NumericUpDown Optional(double? value, double max, double step, string format, string tip, Action<double?> changed)
+    {
+        var box = new NumericUpDown { Minimum = 0, Maximum = (decimal)max, Increment = (decimal)step, FormatString = format, Value = value is { } v ? (decimal)Math.Clamp(v, 0, max) : null, Width = 118, MinHeight = 30, FontSize = 13 };
+        ToolTip.SetTip(box, tip);
+        decimal? last = box.Value;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+        void Fire()
+        {
+            timer.Stop();
+            if (box.Value == last) return;
+            last = box.Value;
+            changed((double?)last);
         }
         timer.Tick += (_, _) => Fire();
         box.ValueChanged += (_, _) => { timer.Stop(); timer.Start(); };
@@ -44,6 +68,19 @@ public static class FormatControls
         Text = text, FontSize = 14, TextDecorations = decoration, HorizontalAlignment = HorizontalAlignment.Center,
         FontWeight = bold ? FontWeight.Bold : FontWeight.Normal, FontStyle = italic ? FontStyle.Italic : FontStyle.Normal
     };
+
+    /// <summary>Un botón del mismo aspecto que los que se quedan marcados.</summary>
+    public static Button Press(Control content, string tip)
+    {
+        var button = new Button
+        {
+            Content = content, MinWidth = 32, Height = 30, Padding = new Thickness(6, 2), Background = Brushes.Transparent,
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center
+        };
+        ToolTip.SetTip(button, tip);
+        Avalonia.Automation.AutomationProperties.SetName(button, tip);
+        return button;
+    }
 
     public static ToggleButton Toggle(Control content, string tip, bool value, Action<bool> changed)
     {

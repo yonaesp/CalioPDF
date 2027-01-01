@@ -80,6 +80,20 @@ Selecciona un texto con el ratón y sale una barra al lado con lo que se suele h
 3. Los comentarios se responden y se marcan como resueltos en el panel de la derecha. Todos juntos, para buscarlos y ordenarlos, en la pestaña de comentarios de la izquierda.
 > [[U]] resalta; [[Mayús+U]] pasa a subrayar y a tachar.
 > **Copiar el formato** ([[Ctrl+Mayús+C]]) lleva el color y la letra de un añadido a otro.
+> Al mover algo que has añadido, se engancha a los bordes y al centro de la página y de lo demás; con [[Alt]] se suelta. Con las reglas a la vista (**Ver › Reglas**), arrastra desde una para sacar una guía.
+
+# Repetir marcas
+@icono Number
+@prueba 3 leer
+Lo que pones muchas veces, hecho una sola.
+1. **Comentar › Marca numerada**: cada clic pone el número siguiente. Delante puede llevar un texto, como «F-1», y también van letras.
+2. Con el botón derecho, **Repetir en otras páginas** lleva una marca, un sello o una firma al mismo sitio de las páginas que digas.
+3. Con el botón derecho, **Guardar en Mis herramientas** la deja en el panel de la derecha para otro día. Las nueve primeras, con las teclas [[1]] a [[9]].
+> ¿Has borrado una y queda un hueco? Botón derecho en otra de la misma serie › **Renumerar sin huecos**.
+> **Agrupar** junta varias marcas para moverlas, copiarlas y guardarlas como si fueran una. Con doble clic eliges una sola del grupo.
+> Las líneas y las formas pueden ir a guiones o a puntos, con punta en cada extremo y con rayado por dentro. Su medida exacta se escribe en el panel.
+> Un sello puede llevar debajo tu nombre, la fecha, la hora y el nombre del fichero.
+> **Mis herramientas** se guardan en un fichero para pasarlas a otro ordenador: allí, **Herramientas › Traer herramientas**.
 
 # Páginas: ordenar, juntar y dividir
 @icono Pages
@@ -92,6 +106,7 @@ Las páginas, como cartas sobre la mesa.
 > También puedes arrastrar un PDF desde el Explorador y soltarlo entre dos páginas.
 > El botón derecho extrae las páginas elegidas, las extrae y las quita, o saca cada una en su PDF.
 > [[Ctrl+Mayús+D]] borra la página que estás viendo; [[Ctrl+Mayús+T]] pone una en blanco detrás.
+> Los marcadores del panel izquierdo se arrastran para ordenarlos o meterlos dentro de otro, y pueden ir en negrita, en cursiva o en color.
 
 # Escaneados, Word y Excel
 @icono Ocr
@@ -101,7 +116,18 @@ De la foto de un papel a algo que se puede buscar, copiar o editar.
 3. **Archivo › Convertir** lo pasa a Word, Excel, PowerPoint o texto.
 > **Archivo › Abrir** pasa a PDF un Word, una foto del móvil o un correo guardado (.eml o .msg), con sus adjuntos dentro.
 > Las tablas salen en Excel con los importes como números, listos para sumar.
+> A Word, que el texto fluya para seguir escribiendo, o que se vea igual que en el PDF, con cada cosa en su sitio.
 > Solo una tabla: **Edición › Copiar una tabla para Excel**, arrastra alrededor y pégala en tu hoja.
+
+# Hacer un formulario
+@icono Form
+Un impreso que otros rellenan en su ordenador, con sus cuentas hechas.
+1. **Herramientas › Reconocer casillas** las pone donde ve un hueco. Las que falten, a mano con **Herramientas › Preparar formulario**: arrastra donde vaya cada una.
+2. Elige una casilla y, a la derecha, di cómo se llama, qué admite y cómo se ve: una fecha, un NIF, un IBAN, un número entre dos valores.
+3. Para un total, escribe la cuenta con los nombres de las casillas: «cantidad * precio».
+> El orden en que salta [[Tab]] se cambia en el mismo panel: pulsa las casillas una detrás de otra.
+> Una casilla se repite en otras páginas, o en filas y columnas.
+> **Herramientas › Juntar formularios rellenos** lee los que te devuelvan y hace una hoja de cálculo con una fila por cada uno.
 
 # Imprimir
 @icono Print
@@ -112,6 +138,7 @@ Lo que ves en la vista previa es lo que sale por la impresora.
 > **Folleto** ordena las páginas para doblar las hojas por la mitad y graparlas.
 > **Póster en varias hojas** parte un plano grande en hojas que se pegan, con marcas para cortar.
 > **Solo lo rellenado** escribe los datos encima de un impreso que ya tienes en papel.
+> **Archivo › Imprimir varios PDF** los manda uno detrás de otro con los mismos ajustes, cada uno en el papel de sus páginas.
 
 # Planos
 @icono Ruler
@@ -119,9 +146,23 @@ Se abren, se miden y se imprimen a escala, también los de AutoCAD.
 1. **Archivo › Abrir** pasa a PDF un plano DWG o DXF: cada presentación en su hoja, con sus capas.
 2. **Comentar › Medir una distancia**. Si el plano trae su escala, se usa sola, y si trae varias, cada zona se mide con la suya. Si no, elígela en **Comentar › Escala para medir**, para todo el documento o solo para una página.
 3. Arrastra de un punto a otro. El imán lleva el puntero a los extremos y a los cruces de las líneas; con [[Alt]] se suelta.
-> También mide perímetros, áreas y ángulos. **Comentar › Exportar las medidas a Excel** los saca en una lista, con sus totales.
+> También mide perímetros, áreas, círculos y ángulos. Elige una medida y arrastra sus puntos para corregirla; a un área se le restan los huecos.
+> Ponle a cada medida su partida y su precio en el panel de la derecha, y su altura, su espesor o su pendiente en «Más datos»: una longitud pasa a pared y un área, a volumen.
+> **Comentar › Contar** cuenta puertas, enchufes o luminarias con un clic en cada uno.
+> El panel de la izquierda las reúne por partidas, y **Comentar › Exportar las medidas a Excel** las saca con sus totales y su importe.
 > Las capas se encienden y se apagan en el panel de la izquierda ([[F4]]), y se imprime lo que estás viendo.
 > Al convertir un plano se te dice qué no se ha podido dibujar, como los sólidos en 3D. Las fotos salen si están en su misma carpeta.
+
+# Juegos de planos
+@icono PageNumbers
+Muchas hojas y una revisión cada mes: saber qué plano es cada una y qué ha cambiado.
+1. **Herramientas › Etiquetas desde el cajetín**: arrastra sobre el número de un plano, y cada página pasa a llamarse como el suyo, «E-03» en vez de «14». Antes de ponerlas las repasas en una lista.
+2. **Herramientas › Superponer dos planos** pone la revisión de antes en rojo y la de ahora en azul. Lo que sigue igual sale negro, y si un plano está corrido, lo encaja solo.
+3. **Herramientas › Sustituir hojas revisadas** cambia cada hoja por su revisión. Las marcas, los comentarios, los marcadores y lo escrito en las casillas se quedan, y las antiguas se pueden guardar al final con el sello «ANULADO».
+> [[F2]] cambia la etiqueta de la página que estás viendo. Con [[Ctrl+G]] vas a una por su etiqueta.
+> Si dos planos no casan, pulsa con el botón derecho en la superposición y elige **Encajar con dos puntos**.
+> «Antes» y «Ahora» son dos capas: se encienden y se apagan en el panel de la izquierda ([[F4]]).
+> **Herramientas › Comparar dos PDF** marca los cambios uno a uno, y también encaja las hojas que están corridas.
 
 # Hacerlo en muchos ficheros de una vez
 @icono Magic
@@ -148,4 +189,5 @@ Lo pequeño que se usa cien veces al día.
 > ¿Siempre los mismos documentos? En **Edición › Preferencias**, «Volver a abrir lo de la última vez» los pone al arrancar, por la página donde estabas.
 > **Ver › Dos documentos a la vez** pone otro PDF al lado y los mueve juntos; el eslabón los suelta. Un clic en el otro, y es ese el que editas.
 > ¿Prefieres la ventana oscura? **Edición › Preferencias**, «Aspecto de la ventana». El modo noche, en **Ver**, oscurece también la página.
+> ¿Un plano escaneado de lado? **Ver › Girar la vista a la derecha** lo gira solo en tu pantalla: el documento no cambia.
 > En el menú **Ver** están las dos páginas, el modo noche, la lupa y leer en voz alta.

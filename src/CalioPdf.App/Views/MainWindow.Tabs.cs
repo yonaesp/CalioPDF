@@ -21,6 +21,8 @@ public sealed partial class MainWindow
         public bool FitWidth { get; set; } = true;
         public bool FitPage { get; set; }
         public Vector Offset { get; set; }
+        /// <summary>Cuartos de vuelta de la vista. No se guarda.</summary>
+        public int Turn { get; set; }
         public bool Visited { get; set; }
         /// <summary>La página por la que se iba, y la página en la que se abre la primera vez, si no es la primera.</summary>
         public int Page { get; set; }
@@ -30,11 +32,15 @@ public sealed partial class MainWindow
         /// <summary>La escala puesta a mano para todo el documento, y las de una sola página, por el número fijo de la página. Mandan sobre las que traiga el plano.</summary>
         public Core.Overlay.MeasureScale? Scale { get; set; }
         public Dictionary<int, Core.Overlay.MeasureScale> PageScales { get; } = [];
+        /// <summary>Las guías de cada página, por su número fijo.</summary>
+        public Dictionary<int, List<Guide>> Guides { get; } = [];
         /// <summary>Viene de la 1.4.1 o anterior: puede ser la primera que traía el plano, y no una puesta a mano.</summary>
         public bool OldScale { get; set; }
         /// <summary>Las escalas que trae el propio plano, y de qué versión del documento se han leído.</summary>
         public Core.Overlay.PlanScale? Own { get; set; }
         public int OwnVersion { get; set; } = -1;
+        /// <summary>Lo que hereda la siguiente medida de cada clase: partida, precio, altura y pendiente. Se mide una partida seguida, pero en otro documento no pinta nada.</summary>
+        public Dictionary<Core.Overlay.OverlayKind, Core.Overlay.OverlaySpec> Carried { get; } = [];
         /// <summary>Ya se ha dicho con qué escala se mide.</summary>
         public bool ToldScale { get; set; }
         /// <summary>Ya se ha dicho que el fichero cambió fuera.</summary>

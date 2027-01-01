@@ -110,10 +110,10 @@ public sealed partial class MainWindow
         string[] words = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         switch (command)
         {
-            case "mouse" or "shiftmouse" or "ctrlmouse" or "dblclick" or "rightclick":
+            case "mouse" or "shiftmouse" or "ctrlmouse" or "altmouse" or "dblclick" or "rightclick":
                 // mouse <pág> x,y [x,y …]: un punto es un clic; varios, un arrastre
                 await MouseAsync(_pages[int.Parse(words[0]) - 1], words.Skip(1).Select(ParsePoint).ToList(), command == "dblclick" ? 2 : 1,
-                    command == "shiftmouse" ? KeyModifiers.Shift : command == "ctrlmouse" ? KeyModifiers.Control : KeyModifiers.None, command == "rightclick");
+                    command == "shiftmouse" ? KeyModifiers.Shift : command == "ctrlmouse" ? KeyModifiers.Control : command == "altmouse" ? KeyModifiers.Alt : KeyModifiers.None, command == "rightclick");
                 log($"  {_status.Text}");
                 return true;
             case "realpan":
@@ -397,6 +397,7 @@ public sealed partial class MainWindow
                 _ = arg switch
                 {
                     "signature" => AskSignatureAsync(), "cert" => SignWithCertificateAsync(), "properties" => ShowPropertiesAsync(), "certs" => SignWithCertificateAsync(many: ["/workspace/bench-out/programa-otono.pdf"]), "signatures" => CheckSignaturesAsync(), "stamp" => AddStampAsync(), "report" => ShowReportAsync(), "props" => ShowPropertiesAsync(),
+                    "repeat" => RepeatPickedAsync(), "keep" => KeepPickedAsync(),
                     "print" => AskTestPrint(),
                     "printpage" => AskTestPrint(CurrentPage()),
                     "printview" => AskTestPrint(CurrentPage(), VisiblePart(_pages[CurrentPage()])),
@@ -487,7 +488,7 @@ public sealed partial class MainWindow
             case "turn": await TurnPickedAsync(Enum.Parse<Core.Pdf.ImageTurn>(arg)); await Settle(900); log($"  {_status.Text}"); return true;
             case "cropimage": await CropPickedAsync(); await Settle(300); return true;
             case "snapshot": await SnapshotAsync(arg switch { "texto" => SnapshotKind.Text, "tabla" => SnapshotKind.Table, _ => SnapshotKind.Picture }); await Settle(300); return true;
-            case "order": await ReorderAsync(arg == "front"); await Settle(900); log($"  {_status.Text}"); return true;
+            case "order": await ReorderAsync(arg is "front" or "forward", step: arg is "forward" or "backward"); await Settle(900); log($"  {_status.Text}"); return true;
             case "picks": Pick(_pages[int.Parse(words[0]) - 1], _items.Where(i => i.PageIndex == int.Parse(words[0]) - 1).ElementAt(int.Parse(words[1]))); return true;
             case "textbar":
             {
@@ -562,7 +563,7 @@ public sealed partial class MainWindow
             {
                 // Cada nombre en negrita de la guía tiene que estar en un menú, en una herramienta o en un botón de verdad.
                 static string Plain(string s) => s.Replace("_", "").TrimEnd('…', ' ', '\u00a0');
-                var names = new HashSet<string>([T("Editar"), T("Tachar"), T("Copiar el formato"), T("Restaurar como estaba"), T("Repetir la última en todas las páginas"), T("Según la página"), T("Reducir solo las grandes"), T("Solo lo rellenado")]);
+                var names = new HashSet<string>([T("Editar"), T("Tachar"), T("Copiar el formato"), T("Restaurar como estaba"), T("Encajar con dos puntos"), T("Repetir la última en todas las páginas"), T("Según la página"), T("Reducir solo las grandes"), T("Solo lo rellenado"), Plain(T("Repetir en otras páginas…")), Plain(T("Guardar en Mis herramientas…")), T("Mis herramientas"), T("Agrupar"), T("Renumerar sin huecos")]);
                 void Collect(ItemsControl menu, string path)
                 {
                     foreach (MenuItem item in menu.Items.OfType<MenuItem>())
@@ -570,7 +571,7 @@ public sealed partial class MainWindow
                 }
                 Collect(_menuBar, "");
                 foreach (ToolEntry tool in ToolEntries()) { names.Add(tool.Name); names.Add(T("Herramientas") + " › " + tool.Name); }
-                foreach (var (word, file) in ((string, string)[])[("Copiar el formato", "Objects"), ("Restaurar como estaba", "Objects"), ("Repetir la última en todas las páginas", "Redact"), ("Según la página", "Print"), ("Reducir solo las grandes", "Print"), ("Solo lo rellenado", "Print")]) if (!File.ReadAllText(Path.Combine(Environment.GetEnvironmentVariable("CALIOPDF_FUENTES") ?? "/workspace", $"src/CalioPdf.App/Views/MainWindow.{file}.cs")).Contains($"\"{word}\"")) log($"  FALLO ya no existe «{word}»");
+                foreach (var (word, file) in ((string, string)[])[("Copiar el formato", "Objects"), ("Restaurar como estaba", "Objects"), ("Encajar con dos puntos", "Objects"), ("Repetir la última en todas las páginas", "Redact"), ("Según la página", "Print"), ("Reducir solo las grandes", "Print"), ("Solo lo rellenado", "Print"), ("Repetir en otras páginas…", "Repeat"), ("Guardar en Mis herramientas…", "Repeat"), ("Mis herramientas", "Repeat"), ("Agrupar", "Repeat"), ("Renumerar sin huecos", "Repeat")]) if (!File.ReadAllText(Path.Combine(Environment.GetEnvironmentVariable("CALIOPDF_FUENTES") ?? "/workspace", $"src/CalioPdf.App/Views/MainWindow.{file}.cs")).Contains($"\"{word}\"")) log($"  FALLO ya no existe «{word}»");
                 int seen = 0;
                 foreach (GuideChapter c in GuideChapter.Load())
                     foreach (string line in c.Steps.Concat(c.Tips))

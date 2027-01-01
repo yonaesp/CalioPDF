@@ -69,6 +69,13 @@ public sealed class Preferences
     /// <summary>La escala con la que se mide en los planos.</summary>
     public MeasureScale Scale { get; set; } = MeasureScale.Paper;
     public bool Grid { get; set; }
+    /// <summary>Lo que se escribió debajo del último sello: n, el nombre; f, la fecha; h, la hora; d, el documento.</summary>
+    public string StampBelow { get; set; } = "";
+    /// <summary>La separación de la cuadrícula, en milímetros.</summary>
+    public double GridStep { get => _gridStep; set => _gridStep = value is >= 1 and <= 200 ? value : 10; }
+    private double _gridStep = 10;
+    /// <summary>Al mover o estirar algo, se engancha a las guías y a los bordes de lo demás.</summary>
+    public bool SnapObjects { get; set; } = true;
     /// <summary>Al medir, el puntero se engancha a las líneas del plano.</summary>
     public bool Magnet { get; set; } = true;
     /// <summary>Pinta de azul las casillas que se rellenan.</summary>
@@ -124,7 +131,9 @@ public sealed class Preferences
         var spec = new OverlaySpec { Kind = kind };
         return kind switch
         {
-            OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle => spec with { Color = "#C00000", Stroke = 1, Size = 9 },
+            OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle or OverlayKind.Circle => spec with { Color = "#C00000", Stroke = 1, Size = 9 },
+            OverlayKind.Count => spec with { Color = "#1473E6", Stroke = 1.5, Size = 12 },
+            OverlayKind.Number => spec with { Color = "#C00000", Fill = "#FFFFFF", Stroke = 1.5, Size = 11, Bold = true },
             OverlayKind.Callout => spec with { Color = "#C00000", Fill = "#FFFFFF", Stroke = 1, Size = 11 },
             OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud => spec with { Color = "#C00000", Stroke = 2 },
             OverlayKind.Ink => spec with { Color = "#1473E6", Stroke = 2 },
@@ -145,7 +154,8 @@ public sealed class Preferences
     {
         if (spec.Kind is OverlayKind.Image or OverlayKind.Signature or OverlayKind.Seal) return;
         // El fondo de un texto no se hereda: casi siempre es para ese texto.
-        OverlaySpec style = spec with { Text = "", Strokes = null, Path = null, Quads = null, Scale = null, Fill = spec.Kind == OverlayKind.Text ? null : spec.Fill };
+        // De una medida, solo su aspecto: la escala, la partida o la altura son de ese documento (DocTab.Carried).
+        OverlaySpec style = spec with { Text = "", Strokes = null, Path = null, Quads = null, Scale = null, Holes = null, LabelAt = null, Item = null, Price = null, Height = null, Slope = null, Group = null, Turn = null, Fill = spec.Kind == OverlayKind.Text ? null : spec.Fill };
         if (Defaults.TryGetValue(spec.Kind, out OverlaySpec? known) && known == style) return;
         Defaults[spec.Kind] = style;
         Save();

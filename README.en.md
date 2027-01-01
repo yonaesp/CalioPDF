@@ -11,14 +11,15 @@ In English, Spanish, French, German, Italian and Portuguese. It follows the lang
 ## What it does
 
 - **Edits the text** already on the page with its own font or, if that is missing, the closest match. It also moves, replaces and deletes images, boxes and lines, one by one or several at once.
-- **Comments**: highlight, underline, draw, add notes, stamps and measurements, and export the comments.
+- **Comments**: highlight, underline, draw, add notes, stamps and numbered markers, and export the comments. Repeat a markup on many pages and keep your own in “My tools”.
 - **Redacts for real**: the text is removed from the file, not covered. It finds Spanish ID numbers, IBANs, phone numbers, cards and email addresses for you.
-- **Forms**: fill them in, create them, and detect the fields of forms that had none. Fill one per row of a CSV file.
+- **Forms**: fill them in, create them, and detect the fields of forms that had none. Fields check what is typed (an IBAN, an email address, a number between two) and calculate with formulas. Fill one per row of a CSV file, and collect many filled forms into one spreadsheet.
 - **Signs** by hand or with a digital certificate installed in Windows or on your Mac, or in a `.p12` file (PAdES), with a timestamp and long-term validation. It also checks other people's signatures.
 - **Recognizes scanned text** (OCR) in 17 languages, without sending anything anywhere.
 - **Organises pages**: merge, split, rotate, extract, number, crop, several per sheet, booklet and poster.
 - **Converts** to Word, Excel, PowerPoint, images, HTML, EPUB, Markdown and PDF/A, and creates PDFs from images (iPhone HEIC photos too), text, documents, AutoCAD drawings (`.dwg` and `.dxf`) and saved emails (`.eml` and `.msg`) with their attachments.
-- **Measures drawings** to scale, snapping to line ends and crossings, and exports the measurements to Excel.
+- **Measures drawings** to scale, snapping to line ends and crossings. Count items, group measurements by item with their price, and export everything to Excel.
+- **Drawing sets**: overlay two revisions in red and blue, name pages from their title block and replace revised sheets without losing your markups.
 - **Prints** each page on its own paper size (an A3 drawing on A3), at actual size, as a booklet or as a poster, with a preview of what will come out.
 - **Compares** two PDFs, **compresses**, **protects** with a password, checks accessibility and removes hidden data.
 - **Two PDFs side by side**, with linked scrolling, and a light or dark window.
@@ -41,7 +42,7 @@ No account, no ads, no usage statistics. The program only goes online for what t
 **Windows will say it does not recognise the program** ("Windows protected your PC"). That is because the installer has no paid code-signing certificate, not because it found anything. To continue: *More info* › *Run anyway*. To check first that the file is the one published here, its SHA-256 hash is on the release page:
 
 ```powershell
-Get-FileHash .\CalioPDF-1.4.0-instalador.exe
+Get-FileHash .\CalioPDF-1.5.0-instalador.exe
 ```
 
 ### On a Mac
@@ -59,13 +60,13 @@ You need 64-bit Linux (x64) with a desktop, from 2022 or later. It is tested on 
 - **Ubuntu, Debian, Mint**: download `CalioPDF-…-linux-x64.deb` from the [latest release](https://github.com/yonaesp/CalioPDF/releases/latest) and open it, or install it from the terminal:
 
   ```bash
-  sudo apt install ./CalioPDF-1.4.0-linux-x64.deb
+  sudo apt install ./CalioPDF-1.5.0-linux-x64.deb
   ```
 
 - **Others**: download the `.AppImage`, allow it to run and open it. There is nothing to install.
 
   ```bash
-  chmod +x CalioPDF-1.4.0-linux-x64.AppImage && ./CalioPDF-1.4.0-linux-x64.AppImage
+  chmod +x CalioPDF-1.5.0-linux-x64.AppImage && ./CalioPDF-1.5.0-linux-x64.AppImage
   ```
 
 To sign, use your certificate as a `.p12` or `.pfx` file; smart cards are not supported yet. Printing needs `cups-client`; scanning, `sane-utils`; and reading aloud, `speech-dispatcher` or `espeak-ng`. Most desktops include them, and if one is missing the program tells you which.
@@ -87,10 +88,10 @@ It is written with .NET 10 and Avalonia. It builds on Linux or Windows; the inst
 mkdir -p cache/nuget cache/dotnet-home
 docker compose -f docker/docker-compose.yml build
 docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
-docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.4.0
+docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.5.0
 ```
 
-The result is `dist/CalioPDF-1.4.0-instalador.exe`. Code comments are in Spanish.
+The result is `dist/CalioPDF-1.5.0-instalador.exe`. Code comments are in Spanish.
 
 ## The name
 

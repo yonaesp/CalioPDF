@@ -25,8 +25,10 @@ public sealed partial class MainWindow
     private (MeasureScale Scale, ScaleFrom From) ScaleAt(PageView page, Point point)
     {
         if (_tab is not { } tab) return (_prefs.Scale, ScaleFrom.Last);
-        if (page.PageIndex < tab.Session.PageIds.Count && tab.PageScales.TryGetValue(tab.Session.PageIds[page.PageIndex], out MeasureScale? own)) return (own, ScaleFrom.Here);
-        if (tab.Scale is { } all) return (all, ScaleFrom.Around);
+        // La puesta a mano es la de la página como vino: si se ha encogido para un encabezado, cada punto vale más.
+        double size = tab.Own?.SizeOf(page.PageIndex) ?? 1;
+        if (page.PageIndex < tab.Session.PageIds.Count && tab.PageScales.TryGetValue(tab.Session.PageIds[page.PageIndex], out MeasureScale? own)) return (own with { PerPoint = own.PerPoint / size }, ScaleFrom.Here);
+        if (tab.Scale is { } all) return (all with { PerPoint = all.PerPoint / size }, ScaleFrom.Around);
         if (tab.Own is not { } plan) return (_prefs.Scale, ScaleFrom.Last);
         PdfContentBounds at = page.ToUser(new Rect(point, default(Size)));
         if (plan.At(page.PageIndex, at.Left, at.Bottom) is { } here) return (here, plan.HasZones(page.PageIndex) ? ScaleFrom.Here : ScaleFrom.Around);
@@ -98,7 +100,7 @@ public sealed partial class MainWindow
     /// <param name="sure">Solo si se sabe de esa zona o de esa página. Con la de todo el documento, un detalle a otra escala puede estar bien como está.</param>
     private MeasureScale? OtherScale(OverlayItem item, bool sure)
     {
-        if (item.Spec is not { IsMeasure: true, Kind: not OverlayKind.Angle, Scale: { } with, Strokes: [{ Length: >= 4 } s, ..] } || item.PageIndex >= _pages.Count) return null;
+        if (item.Spec is not { HasScale: true, Scale: { } with, Strokes: [{ Length: >= 4 } s, ..] } || item.PageIndex >= _pages.Count) return null;
         PageView page = _pages[item.PageIndex];
         Rect r = page.FromUser(item.Bounds);
         var (scale, from) = ScaleAt(page, new Point(r.X + s[0] * r.Width, r.Y + s[1] * r.Height));
@@ -129,7 +131,7 @@ public sealed partial class MainWindow
         {
             if (OtherScale(item, sure: false) is not { } right) continue;
             PageView page = _pages[item.PageIndex];
-            if (Restyled(page, item, item.Spec! with { Scale = right }) is { } made) changes.Add((item.PageIndex, page.Geometry.Rotation, page.ToUser(made.Box), made.Spec, made.Item));
+            if (Restyled(page, item, item.Spec!.Rescaled(right) with { Text = "" }) is { } made) changes.Add((item.PageIndex, page.Geometry.Rotation, page.ToUser(made.Box), made.Spec, made.Item));
         }
         if (changes.Count == 0) return;
         OverlayItem? picked = _picked?.Overlay;
@@ -206,8 +208,9 @@ public sealed partial class MainWindow
         if (tab is not null)
         {
             tab.OldScale = false;
-            if (!plan && one is { IsVisible: true, IsChecked: true } && here < tab.Session.PageIds.Count) tab.PageScales[tab.Session.PageIds[here]] = chosen;
-            else { tab.PageScales.Clear(); tab.Scale = plan ? null : chosen; }
+            MeasureScale kept = chosen with { PerPoint = chosen.PerPoint * (tab.Own?.SizeOf(here) ?? 1) };
+            if (!plan && one is { IsVisible: true, IsChecked: true } && here < tab.Session.PageIds.Count) tab.PageScales[tab.Session.PageIds[here]] = kept;
+            else { tab.PageScales.Clear(); tab.Scale = plan ? null : kept; }
             RememberPlace(tab, save: false);
         }
         _prefs.Save();

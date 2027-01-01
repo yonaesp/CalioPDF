@@ -466,19 +466,33 @@ public static partial class Programs
         finally { Clean(folder); }
     }
 
-    public static string? Browser() => OperatingSystem.IsWindows()
-        ? Installed(@"Microsoft\Edge\Application\msedge.exe") ?? Installed(@"Google\Chrome\Application\chrome.exe")
-        : OperatingSystem.IsMacOS() ? InApplications("Google Chrome.app/Contents/MacOS/Google Chrome") ?? InApplications("Microsoft Edge.app/Contents/MacOS/Microsoft Edge")
-        : new[] { "/usr/bin/chromium", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/microsoft-edge", "/usr/bin/brave-browser", "/usr/bin/chromium-browser" }
+    public static string? Browser() => Browsers().FirstOrDefault();
+
+    /// <summary>Los navegadores del equipo que saben hacer un PDF, por orden. En Linux puede haber uno que no arranque sin su caja de arena, y otro que sí.</summary>
+    private static IReadOnlyList<string> Browsers() => OperatingSystem.IsWindows()
+        ? [.. new[] { Installed(@"Microsoft\Edge\Application\msedge.exe"), Installed(@"Google\Chrome\Application\chrome.exe") }.OfType<string>()]
+        : OperatingSystem.IsMacOS() ? [.. new[] { InApplications("Google Chrome.app/Contents/MacOS/Google Chrome"), InApplications("Microsoft Edge.app/Contents/MacOS/Microsoft Edge") }.OfType<string>()]
+        : [.. new[] { "/usr/bin/chromium", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/microsoft-edge", "/usr/bin/brave-browser", "/usr/bin/chromium-browser" }
             // En Ubuntu, «chromium-browser» lanza el de Snap, que no puede leer fuera de su caja.
-            .FirstOrDefault(p => File.Exists(p) && !(p.EndsWith("-browser", StringComparison.Ordinal) && p.Contains("chromium") && File.Exists("/snap/bin/chromium")));
+            .Where(p => File.Exists(p) && !(p.EndsWith("-browser", StringComparison.Ordinal) && p.Contains("chromium") && File.Exists("/snap/bin/chromium")))
+            // El mismo programa puede estar con dos nombres.
+            .DistinctBy(p => File.ResolveLinkTarget(p, true)?.FullName ?? p)];
 
     /// <summary>Una página web, o un HTML del disco, en PDF: la imprime el navegador del equipo, sin abrir ventana.</summary>
     public static byte[] Page(string address, CancellationToken cancel)
     {
-        string browser = Browser() ?? throw new NotSupportedException(T("hace falta Microsoft Edge o Google Chrome para convertir páginas web."));
+        IReadOnlyList<string> browsers = Browsers();
+        if (browsers.Count == 0) throw new NotSupportedException(T("hace falta Microsoft Edge o Google Chrome para convertir páginas web."));
         if (!Uri.TryCreate(File.Exists(address) ? Path.GetFullPath(address) : address.Contains("://") ? address : "https://" + address, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https" or "file"))
             throw new NotSupportedException(T("esa dirección no es de una página web."));
+        for (int i = 0; ; i++)
+            try { return Page(browsers[i], uri, cancel); }
+            // Si uno no puede, el siguiente. Nunca se le quita la caja de arena: abre páginas de fuera.
+            catch (Exception e) when (i + 1 < browsers.Count && e is NotSupportedException or System.ComponentModel.Win32Exception) { cancel.ThrowIfCancellationRequested(); }
+    }
+
+    private static byte[] Page(string browser, Uri uri, CancellationToken cancel)
+    {
         string folder = Brand.NewTempFolder(), made = Path.Combine(folder, "pagina.pdf");
         try
         {

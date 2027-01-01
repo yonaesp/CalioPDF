@@ -101,6 +101,11 @@ public static class Icons
     public const string Polygon = "M12 3L21 10L17.5 20H6.5L3 10Z";
     public const string PolyLine = "M3 18L9 7L14 15L21 5";
     public const string Angle = "M20 20H4L17 5 M11 20A7 7 0 0 0 8.58 14.71";
+    /// <summary>Contar: puntos marcados y un visto.</summary>
+    public const string Number = "M12 3A9 9 0 1 1 11.99 3Z M9.5 9L12.5 7V17";
+    public const string Count = "M6 4A2 2 0 1 1 6 8A2 2 0 1 1 6 4Z M17 4A2 2 0 1 1 17 8A2 2 0 1 1 17 4Z M6 15A2 2 0 1 1 6 19A2 2 0 1 1 6 15Z M13 17L16 20L21 13";
+    /// <summary>Un círculo con su radio.</summary>
+    public const string Circle = "M12 3A9 9 0 1 1 12 21A9 9 0 1 1 12 3Z M12 12H21 M11.5 12H12.5";
     public const string Ruler = "M3 16L16 3L21 8L8 21Z M7 12L9 14 M10 9L13 12 M13 6L15 8";
     public const string Import = "M12 3V14 M8 10L12 14L16 10 M4 15V20H20V15";
     public const string Download = "M12 14V3 M8 7L12 3L16 7 M4 15V20H20V15";
@@ -121,6 +126,8 @@ public static class Icons
     public const string SameWidth = "M4 5H20V9H4Z M4 17H20 M7 14L4 17L7 20 M17 14L20 17L17 20", SameHeight = "M5 4H9V20H5Z M17 4V20 M14 7L17 4L20 7 M14 17L17 20L20 17";
     public const string AlignLeft = "M4 5H20 M4 10H14 M4 15H20 M4 20H14";
     public const string AlignCenter = "M4 5H20 M7 10H17 M4 15H20 M7 20H17";
+    public const string Bullets = "M9 6H20 M9 12H20 M9 18H20 M4 5H5V7H4Z M4 11H5V13H4Z M4 17H5V19H4Z";
+    public const string Numbers = "M10 6H20 M10 12H20 M10 18H20 M4 5L5.5 4V9 M3.5 14.5C3.5 13 6.5 13 6.5 14.5C6.5 15.5 3.5 18 3.5 19H6.7";
     public const string AlignRight = "M4 5H20 M10 10H20 M4 15H20 M10 20H20";
     public const string Text = "M5 6V4H19V6 M12 4V20 M9 20H15";
     public const string Image = "M3 5H21V19H3Z M3 16L9 11L13 15L16 12L21 16 M16 9A1 1 0 1 1 16 9.1";

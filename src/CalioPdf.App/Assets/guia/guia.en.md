@@ -87,6 +87,21 @@ Select some text and a small bar appears next to it with the usual actions.
 3. Reply to comments and mark them as resolved in the panel on the right. To see them all together, search them and sort them, use the comments tab on the left.
 > [[U]] highlights; [[Shift+U]] moves on to underline and strike through.
 > **Copy the format** ([[Ctrl+Shift+C]]) carries the color and font from one added item to another.
+> When you move something you added, it snaps to the edges and the center of the page and of everything else; hold [[Alt]] to turn that off. With the rulers showing (**View › Rulers**), drag from one to pull out a guide.
+
+# Repeat markups
+@icono Number
+@prueba 3 leer
+@slug repeat-markups
+What you place many times, done just once.
+1. **Comment › Numbered marker**: each click places the next number. It can have a prefix, like “F-1”, and letters work too.
+2. Right-click › **Repeat on other pages** takes a markup, a stamp or a signature to the same place on the pages you say.
+3. Right-click › **Save to My tools** leaves it in the panel on the right for another day. The first nine, with the keys [[1]] to [[9]].
+> Deleted one and left a gap? Right-click another one from the same series › **Renumber without gaps**.
+> **Group** joins several markups so you can move, copy and save them as if they were one. Double-click to select just one from the group.
+> Lines and shapes can be dashed or dotted, with a tip at each end and hatching inside. Their exact size is typed in the panel.
+> A stamp can carry your name, the date, the time and the file name below it.
+> **My tools** can be saved to a file to take them to another computer: there, **Tools › Import tools**.
 
 # Pages: reorder, combine and split
 @icono Pages
@@ -100,6 +115,7 @@ Pages, like cards on a table.
 > You can also drag a PDF from File Explorer and drop it between two pages.
 > Right-click to extract the selected pages, extract and remove them, or save each one as its own PDF.
 > [[Ctrl+Shift+D]] deletes the page you are on; [[Ctrl+Shift+T]] adds a blank one after it.
+> Drag the bookmarks in the left panel to reorder them or put one inside another, and make them bold, italic or colored.
 
 # Scans, Word and Excel
 @icono Ocr
@@ -110,7 +126,19 @@ From a photo of a page to something you can search, copy or edit.
 3. **File › Convert** turns it into Word, Excel, PowerPoint or text.
 > **File › Open** turns a Word file, a phone photo or a saved email (.eml or .msg) into a PDF, with the attachments inside.
 > Tables reach Excel with amounts as numbers, ready to add up.
+> In Word, the text can flow so you can keep writing, or look the same as in the PDF, with everything in its place.
 > Just one table: **Edit › Copy a table for Excel**, drag around it and paste it into your spreadsheet.
+
+# Make a form
+@icono Form
+@slug make-a-form
+A form that others fill in on their computer, with its sums done.
+1. **Tools › Recognize fields** places the fields wherever it sees a gap. Add any that are missing by hand with **Tools › Prepare form**: drag where each one goes.
+2. Select a field and, on the right, say what it is called, what it accepts and how it looks: a date, an IBAN, an email address, a number between two.
+3. For a total, type the sum using the field names: “quantity * price”.
+> The order in which [[Tab]] moves is changed in the same panel: click the fields one after another.
+> A field can be repeated on other pages, or in rows and columns.
+> **Tools › Collect filled forms** reads the ones you get back and makes a spreadsheet with one row for each.
 
 # Printing
 @icono Print
@@ -122,6 +150,7 @@ What you see in the preview is what comes out of the printer.
 > **Booklet** orders the pages so you can fold the sheets in half and staple them.
 > **Poster on several sheets** splits a large drawing into sheets you stick together, with cutting marks.
 > **Only what is filled in** prints the data on top of a form you already have on paper.
+> **File › Print several PDFs** sends them one after another with the same settings, each on the paper its pages need.
 
 # Drawings and plans
 @icono Ruler
@@ -130,9 +159,24 @@ Open them, measure them and print them to scale, AutoCAD ones too.
 1. **File › Open** turns a DWG or DXF drawing into a PDF: each layout on its own sheet, with its layers.
 2. **Comment › Measure a distance**. If the drawing carries its scale, it is used automatically, and if it has several, each area is measured with its own. If not, choose it in **Comment › Measuring scale**, for the whole document or just one page.
 3. Drag from one point to another. The pointer snaps to line ends and crossings; hold [[Alt]] to release it.
-> It also measures perimeters, areas and angles. **Comment › Export the measurements to Excel** puts them in a list, with totals.
+> It also measures perimeters, areas, circles and angles. Select a measurement and drag its points to correct it; openings can be subtracted from an area.
+> Give each measurement its item and price in the panel on the right, and its height, thickness or slope in “More details”: a length becomes a wall and an area becomes a volume.
+> **Comment › Count** counts doors, outlets or lights with one click on each.
+> The panel on the left groups them by item, and **Comment › Export the measurements to Excel** exports them with totals and amounts.
 > Turn layers on and off in the panel on the left ([[F4]]); what you see is what gets printed.
 > When a drawing is converted, you are told what could not be drawn, such as 3D solids. Photos appear if they are in the same folder.
+
+# Drawing sets
+@icono PageNumbers
+@slug drawing-sets
+Many sheets and a new revision every month: know which drawing each one is and what has changed.
+1. **Tools › Labels from the title block**: drag over the number of one drawing, and every page takes the name of its own, “E-03” instead of “14”. You check them in a list before they are set.
+2. **Tools › Overlay two drawings** puts the previous revision in red and the current one in blue. Whatever is unchanged comes out black, and a shifted drawing is aligned automatically.
+3. **Tools › Replace revised sheets** swaps each sheet for its revision. Markups, comments, bookmarks and what was filled in on the form fields stay, and the old sheets can be kept at the end, stamped “VOID”.
+> [[F2]] changes the label of the page you are viewing. [[Ctrl+G]] takes you to a page by its label.
+> If two drawings do not match, right-click the overlay and choose **Align with two points**.
+> “Before” and “Now” are two layers: turn them on and off in the panel on the left ([[F4]]).
+> **Tools › Compare two PDFs** marks the changes one by one, and also aligns sheets that are shifted.
 
 # Do it to many files at once
 @icono Magic
@@ -161,4 +205,5 @@ The small things you use a hundred times a day.
 > Always the same documents? In **Edit › Preferences**, “Reopen what was open last time” brings them back at start-up, on the page where you were.
 > **View › Two documents at once** puts another PDF alongside and scrolls both together; the link button lets them go. Click the other one, and that is the one you edit.
 > Prefer a dark window? **Edit › Preferences**, “Window appearance”. Night mode, under **View**, darkens the page too.
+> A drawing scanned sideways? **View › Rotate view right** rotates it only on your screen: the document does not change.
 > The **View** menu has two-page view, night mode, the magnifier and read aloud.

@@ -27,8 +27,8 @@ void Save(string name, byte[] b) => File.WriteAllBytes(Path.Combine(args[1], nam
 
 FormField Text(string name, double x, double y, double w = 120, double h = 20) => new() { Name = name, Kind = FormKind.Text, Bounds = new PdfContentBounds(x, y, x + w, y + h) };
 foreach (var (n, y) in new[] { ("Base", 700.0), ("IVA", 670.0), ("Total", 640.0) }) pdf = FormService.Add(pdf, Text(n, 300, y));
-pdf = FormService.SetScripts(pdf, "Base", FormFormat.Money, 2, FormTotal.None, []);
-pdf = FormService.SetScripts(pdf, "Total", FormFormat.Money, 2, FormTotal.Sum, ["Base", "IVA"]);
+pdf = FormService.SetScripts(pdf, "Base", new(FormFormat.Money));
+pdf = FormService.SetScripts(pdf, "Total", new(FormFormat.Money, 2, FormTotal.Sum) { Of = ["Base", "IVA"] });
 pdf = FormService.Add(pdf, Text("Nombre", 300, 600) with { Tooltip = "Nombre y apellidos", Required = true });
 pdf = FormService.Add(pdf, Text("Notas", 300, 520, 200, 60) with { Multiline = true });
 pdf = FormService.Add(pdf, Text("Código", 300, 490) with { MaxLength = 5, Comb = true });
@@ -67,7 +67,7 @@ Check("el total se rehace", Value(pdf, "Total") is "1234.5" or "1234.50", Value(
 
 byte[] moved = FormService.Move(pdf, "Nombre", 0, new PdfContentBounds(320, 610, 560, 640));
 Check("mover y estirar", FormService.Read(moved).First(f => f.Name == "Nombre") is { } n2 && Math.Abs(n2.Bounds.Width - 240) < 1.5 && n2.Value == "María Núñez Ζωή", FormService.Read(moved).First(f => f.Name == "Nombre").ToString());
-byte[] changed = FormService.Change(moved, "Nombre", FormService.Read(moved).First(f => f.Name == "Nombre") with { Name = "Titular", FontSize = 9 }, FormFormat.None, 2, FormTotal.None, []);
+byte[] changed = FormService.Change(moved, "Nombre", FormService.Read(moved).First(f => f.Name == "Nombre") with { Name = "Titular", FontSize = 9 }, new());
 Check("cambiar", FormService.Read(changed).Any(f => f is { Name: "Titular", FontSize: 9 }) && FormService.Read(changed).All(f => f.Name != "Nombre"));
 Save("3-cambiado", changed);
 byte[] cleared = FormService.Clear(changed, out int count);
@@ -77,6 +77,8 @@ byte[] flat = FormService.Flatten(FormService.Remove(changed, "Firma"));
 Save("5-aplanado", flat);
 string after = Page(flat, 0);
 Check("aplanar", FormService.Read(flat).Count == 0 && after.Contains("1.234,50 €") && after.Contains("Logroño"), $"{FormService.Read(flat).Count} casillas · {(after.Length > 200 ? after[^200..] : after)}");
+More.Run(args[1], Check, Save);
+Review.Run(Check, Save);
 byte[] blank = File.ReadAllBytes("bench-out/formularios-impreso.pdf");
 byte[] known = FormService.Detect(blank, new HashSet<int> { 0 }, out int seen);
 Save("6-reconocido", known);
@@ -88,5 +90,5 @@ foreach (string file in args.Skip(2))
     Save("reconocido-" + Path.GetFileNameWithoutExtension(file), found);
     Console.WriteLine($"reconocer {Path.GetFileName(file)}: {many} · {string.Join(" | ", FormService.Read(found).Take(8).Select(f => f.Name))}");
 }
-Console.WriteLine(bad == 0 ? "== 0 FALLOS" : $"== {bad} FALLOS");
+Console.WriteLine(bad == 0 ? "== todo bien" : $"== {bad} FALLOS");
 return bad;

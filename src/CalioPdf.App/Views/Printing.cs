@@ -15,6 +15,8 @@ namespace CalioPdf.App.Views;
 /// <summary>Un trabajo ya decidido: las hojas y cómo se piden a la impresora.</summary>
 public sealed record PrintJob(string Printer, int Copies, IReadOnlyList<PrintSheet> Sheets, int Dpi, PrintSides Sides, bool Gray, PrintInk Ink)
 {
+    /// <summary>El mismo trabajo para otro PDF entero, con sus hojas. Recibe los papeles de los que ya se saben los márgenes de verdad.</summary>
+    public Func<PdfiumDocument, IReadOnlyDictionary<string, PrintPaper>, PrintJob>? Again { get; init; }
     /// <summary>La bandeja, como la llama la impresora; vacío, la que ella elija.</summary>
     public string Tray { get; init; } = "";
     /// <summary>1, 2, 3, 1, 2, 3 y no 1, 1, 2, 2, 3, 3.</summary>

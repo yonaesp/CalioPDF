@@ -87,7 +87,7 @@ public sealed partial class MainWindow
                 bool whole = (long)all * high <= 16_000_000;
                 int wide = whole ? all : Math.Min(all, (int)(LoupeWidth * RenderScaling * 4)), tall = whole ? high : Math.Min(high, (int)(LoupeHeight * RenderScaling * 4));
                 int left0 = Math.Clamp((int)(at.X / page.Bounds.Width * all) - wide / 2, 0, all - wide), top0 = Math.Clamp((int)(at.Y / page.Bounds.Height * high) - tall / 2, 0, high - tall);
-                PageBitmap drawn = await Task.Run(() => session.View.RenderPart(page.PageIndex, scale, left0, top0, wide, tall));
+                PageBitmap drawn = await Task.Run(() => session.View.RenderPart(page.PageIndex, scale, left0, top0, wide, tall, turn: page.Turn));
                 _loupeSource = source = (page, version, scale, PageView.ToBitmap(drawn), new PixelRect(left0, top0, wide, tall), new PixelSize(all, high));
             }
             catch (Exception x) when (x is InvalidDataException or ObjectDisposedException) { return; }

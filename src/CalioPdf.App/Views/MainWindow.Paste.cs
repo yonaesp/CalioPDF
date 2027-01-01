@@ -14,7 +14,7 @@ namespace CalioPdf.App.Views;
 public sealed partial class MainWindow
 {
     /// <summary>Lo copiado, con los bytes de donde salió: se puede pegar aunque el original se borre o su documento se cierre.</summary>
-    private sealed record CopiedObjects(IReadOnlyList<OverlayItem> Items, byte[] Bytes, DocumentSession From, bool MayLeave, string Token);
+    private sealed record CopiedObjects(IReadOnlyList<OverlayItem> Items, byte[] Bytes, DocumentSession From, bool MayLeave, string Token, PageGeometry Page);
 
     /// <summary>Marca en el portapapeles de que lo último copiado es esto. Si luego se copia algo en otro programa, manda lo otro.</summary>
     private static readonly DataFormat<string> CopiedMark = DataFormat.CreateStringApplicationFormat("calio-pdf-object");
@@ -24,8 +24,8 @@ public sealed partial class MainWindow
     private async Task CopyPickedAsync()
     {
         List<OverlayItem> items = _picked?.Overlay is { } one ? [one] : [.. _group.Select(p => p.Overlay).OfType<OverlayItem>()];
-        if (items.Count == 0 || _session is not { } session) return;
-        _copied = new CopiedObjects(items, session.Bytes, session, session.CanCopy, Guid.NewGuid().ToString("N"));
+        if (items.Count == 0 || _session is not { } session || (_groupPage ?? _picked?.Page) is not { } from) return;
+        _copied = new CopiedObjects(items, session.Bytes, session, session.CanCopy, Guid.NewGuid().ToString("N"), from.Geometry.Turned(-from.Turn));
         SetStatus(items.Count == 1 ? T($"{items[0].Label}: copiado. Ctrl+V lo pega, también en otro documento.") : T($"{items.Count} objetos copiados. Ctrl+V los pega, también en otro documento."));
         if (Clipboard is not { } clipboard) return;
         try
@@ -51,6 +51,12 @@ public sealed partial class MainWindow
         if (_session is not { } session) return;
         if (!session.CanModify) { SetStatus(LockedMessage, Paleta.Bad); return; }
         page ??= _pages[CurrentPage()];
+        if (ViewTurn != 0)
+        {
+            var under = at is { } spot ? page.Geometry.ToUser(spot.X, spot.Y, page.Scale) : ((double, double)?)null;
+            Straighten();
+            if (under is (double ux, double uy) && page.Geometry.ToDevice(ux, uy, page.Scale) is var (px, py)) at = new Point(px, py);
+        }
         string? token = null, text = null;
         SKBitmap? picture = null;
         string[] files = [];
@@ -98,25 +104,31 @@ public sealed partial class MainWindow
         SetStatus(files.Length > 0 ? T("Eso no se puede pegar en la página. Se pueden pegar textos, imágenes y PDF.") : T("No hay nada copiado."));
     }
 
-    private async Task PasteObjectsAsync(PageView page, CopiedObjects copied, Point? at)
+    /// <param name="same">En el mismo sitio de la página del que se copió, aunque quede encima.</param>
+    private async Task PasteObjectsAsync(PageView page, CopiedObjects copied, Point? at, bool same = false)
     {
         bool here = copied.From == _session;
         if (!here && !copied.MayLeave) { SetStatus(T("El autor de este PDF no permite copiar su contenido."), Paleta.Bad); return; }
-        double left = copied.Items.Min(i => i.Bounds.Left), right = copied.Items.Max(i => i.Bounds.Right), bottom = copied.Items.Min(i => i.Bounds.Bottom), top = copied.Items.Max(i => i.Bounds.Top);
+        PageGeometry from = copied.Page, to = page.Geometry;
+        var box = OverlayService.SeenBox(copied.Items, from);
+        double s = page.Scale;
+        var (wide, high) = to.Displayed;
         double dx = 0, dy = 0;
-        PageGeometry to = page.Geometry;
-        if (at is { } point && page.ToUser(new Rect(point, new Size(0, 0))) is var where) (dx, dy) = (where.Left - left, where.Bottom - top);
+        if (same) (dx, dy) = OverlayService.SamePlace(box, from, to);
+        else if (at is { } point) (dx, dy) = (point.X / s - box.Left, point.Y / s - box.Top);
         // Encima del original no se vería.
-        else if (here && _items.Any(i => i.PageIndex == page.PageIndex && Math.Abs(i.Bounds.Left - copied.Items[0].Bounds.Left) < 1 && Math.Abs(i.Bounds.Top - copied.Items[0].Bounds.Top) < 1)) (dx, dy) = (12, -12);
+        else if (here && _items.Any(i => i.PageIndex == page.PageIndex && Math.Abs(i.Bounds.Left - copied.Items[0].Bounds.Left) < 1 && Math.Abs(i.Bounds.Top - copied.Items[0].Bounds.Top) < 1)) (dx, dy) = (12, 12);
         // En una página más pequeña, dentro.
-        dx += Math.Max(0, to.CropLeft - (left + dx)) - Math.Max(0, right + dx - to.CropRight);
-        dy += Math.Max(0, to.CropBottom - (bottom + dy)) - Math.Max(0, top + dy - to.CropTop);
-        int index = page.PageIndex;
+        dx += Math.Max(0, -(box.Left + dx)) - Math.Max(0, box.Right + dx - wide);
+        dy += Math.Max(0, -(box.Top + dy)) - Math.Max(0, box.Bottom + dy - high);
+        int index = page.PageIndex, count = copied.Items.Count;
         // En su documento se reaprovechan sus fuentes e imágenes; si el original ya no está, se trae de la copia.
         bool all = here && copied.Items.All(c => _items.Any(i => i.ObjectNumber == c.ObjectNumber && i.PageIndex == c.PageIndex));
-        string done = copied.Items.Count == 1 ? T($"{copied.Items[0].Label}: pegado.") : T($"{copied.Items.Count} objetos pegados.");
-        if (await RunEditAsync(b => all ? copied.Items.Aggregate(b, (made, i) => OverlayService.Duplicate(made, i, index, dx, dy)) : OverlayService.Bring(b, copied.Bytes, copied.Items, index, dx, dy), done))
-            Pick(_pages[index], _items.Where(i => i.PageIndex == index).MaxBy(i => i.Index));
+        string done = count == 1 ? T($"{copied.Items[0].Label}: pegado.") : T($"{count} objetos pegados."), seed = Guid.NewGuid().ToString("N")[..8];
+        var shift = OverlayService.Shift(from, to, dx, dy);
+        if (!await RunEditAsync(b => all && shift is var (x, y) ? copied.Items.Aggregate(b, (made, i) => OverlayService.Duplicate(made, i, index, x, y, seed)) : OverlayService.Bring(b, copied.Bytes, copied.Items, index, from, to, dx, dy, seed), done) || index >= _pages.Count) return;
+        PickLast(index, count);
+        SetStatus(done, Paleta.Good);
     }
 
     /// <summary>Un hueco de ese tamaño (en puntos) en medio de lo que se ve de la página, o desde donde se pulsó, sin salirse.</summary>

@@ -77,7 +77,8 @@ public sealed partial class MainWindow
     private void TogglePiece(PageView page, Piece piece)
     {
         List<Piece> now = PiecesOf(page);
-        if (now.RemoveAll(p => Same(p, piece)) == 0) now.Add(piece);
+        List<Piece> whole = [.. Whole(page, [piece])];
+        if (now.Any(p => Same(p, piece))) now.RemoveAll(p => whole.Any(w => Same(w, p))); else now.AddRange(whole);
         SetGroup(page, now);
     }
 
@@ -87,6 +88,8 @@ public sealed partial class MainWindow
     private async Task PressPieceAsync(PageView page, Piece? piece)
     {
         page.PicksShift = default;
+        // De un grupo no se queda uno solo: para eso está el doble clic.
+        if (piece?.Overlay is { } one && Members(page, one) is { Count: > 1 } all && all.All(m => _group.Any(p => p.Overlay?.ObjectNumber == m.ObjectNumber))) { SetGroup(page, all.Select(o => new Piece(Overlay: o))); return; }
         if (piece?.Text is { } block) { Pick(null); await OpenEditorAfterCommitAsync(page, block); }
         else Pick(page, piece?.Overlay, piece?.Object);
     }
@@ -141,7 +144,7 @@ public sealed partial class MainWindow
         page.Frame = null;
         if (drag.Moved)
         {
-            SetGroup(page, drag.Before.Concat(drag.Framed));
+            SetGroup(page, drag.Before.Concat(Whole(page, drag.Framed)));
             if (_picked is null && _group.Count == 0) SetStatus("");
         }
         else if (drag.More) { if (drag.Under is { } piece) TogglePiece(page, piece); }
@@ -422,6 +425,13 @@ public sealed partial class MainWindow
             if (_group.Count > 2) { Add(Icons.SpreadAcross, T("Repartir a lo ancho"), Arrange.SpreadAcross); Add(Icons.SpreadDown, T("Repartir a lo alto"), Arrange.SpreadDown); }
             if (_group.Count - texts > 1) { Add(Icons.SameWidth, T("El mismo ancho que el primero"), Arrange.SameWidth); Add(Icons.SameHeight, T("El mismo alto que el primero"), Arrange.SameHeight); }
             panel.Children.Add(row);
+        }
+        AddGroupMeasures(panel);
+        List<OverlayItem> marks = [.. PickedMarks().Where(i => i is { Foreign: false, Spec.IsMarkup: false })];
+        if (marks.Count > 1)
+        {
+            bool joined = marks[0].Spec!.Group is { } name && marks.All(m => m.Spec!.Group == name);
+            panel.Children.Add(WideButton(joined ? Icons.Split : Icons.Combine, joined ? T("Desagrupar") : T("Agrupar"), () => _ = GroupPickedAsync(!joined)));
         }
         if (GroupText().Length > 0) panel.Children.Add(WideButton(Icons.Copy, T("Copiar el texto"), () => _ = CopyToClipboardAsync(GroupText())));
         panel.Children.Add(WideButton(Icons.Trash, _group.Count == 1 ? T("Eliminar") : T($"Eliminar los {_group.Count}"), () => _ = DeleteGroupAsync()));
