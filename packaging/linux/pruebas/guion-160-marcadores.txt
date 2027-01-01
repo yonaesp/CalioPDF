@@ -1,0 +1,30 @@
+# Pulsar y arrastrar marcadores con el ratón del sistema (xdotool): solo en Linux
+open /workspace/bench-out/marcadores.pdf
+wait 1500
+side Bookmarks
+wait 500
+marksare Uno+/-Dos/Tres/Cuatro
+# Un clic va a su sitio: con el zoom y el lado que diga; «página entera» no cambia el zoom
+markdrag 2 2 quieto
+onpage 3
+zoomis 200
+leftis 393
+markdrag 0 0 quieto
+onpage 1
+zoomis 200
+markdrag 3 3 quieto
+onpage 4
+zoom fit
+# Arrastrar
+markdrag 3 0 antes /workspace/bench-out/app/156-arrastre.png
+expect Marcador movido
+marksare Cuatro/Uno+/-Dos/Tres
+markdrag 3 0 dentro
+expect Marcador movido
+marksare Cuatro+/-Tres/Uno+/-Dos
+undo
+wait 600
+marksare Cuatro+/Uno+/-Dos/Tres
+markdrag 1 2 dentro
+marksare Cuatro+/Uno+/-Dos/Tres
+quit

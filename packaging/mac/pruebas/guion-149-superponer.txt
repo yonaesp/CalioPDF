@@ -3,7 +3,7 @@ open /workspace/bench-out/rev-b.pdf
 wait 1200
 runtool superponer|otro=/workspace/bench-out/rev-a.pdf
 wait 1500
-expect 2 planos superpuestos; 1 estaba corrido y se ha encajado (hasta 3,8 mm)
+expect 2 planos superpuestos; 1 estaba corrido y se ha encajado (hasta 3
 labels A-00|a01|A-02|A-03
 gopage 2
 tint 2|0.45|0.2

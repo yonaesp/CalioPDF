@@ -1,7 +1,7 @@
 # Imprimir varios PDF seguidos: cada uno con su papel, y el que no se puede se salta y se dice
 open /workspace/bench-out/marcado.pdf
 wait 1000
-printmany /workspace/bench-out/con-clave.pdf|/workspace/bench-out/juegos/juego.pdf|/workspace/bench-out/juegos/sin-imprimir.pdf|/workspace/bench-out/juegos/roto.pdf|/workspace/bench-out/juegos/etiquetas.pdf
+printmany /workspace/bench-out/con-clave.pdf|/workspace/bench-out/juego.pdf|/workspace/bench-out/sin-imprimir.pdf|/workspace/bench-out/roto.pdf|/workspace/bench-out/etiquetas.pdf
 dialogshot /workspace/bench-out/app/151-lista.png
 asks Se imprimen en este orden
 dialogok
@@ -22,7 +22,7 @@ manyis 1|juego.pdf hojas=6 papel=A3+A4 copias=2 páginas=1,2,3,4,5,6
 manyis 2|etiquetas.pdf hojas=8 papel=A4 copias=2 páginas=1,2,3,4,5,6,7,8
 manyis 3|(nada)
 # Las páginas pares, al revés y con el papel elegido: en los dos igual
-printmany /workspace/bench-out/juego.pdf|/workspace/bench-out/juegos/etiquetas.pdf
+printmany /workspace/bench-out/juego.pdf|/workspace/bench-out/etiquetas.pdf
 dialogok
 wait 1500
 printset Papel=A4
