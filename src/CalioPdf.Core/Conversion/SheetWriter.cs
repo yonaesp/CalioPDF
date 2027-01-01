@@ -8,7 +8,13 @@ using static CalioPdf.Core.Conversion.Package;
 namespace CalioPdf.Core.Conversion;
 
 /// <summary>Una celda ya puesta en su fila y su columna.</summary>
-public sealed record SheetCell(string Text, bool Bold = false, string? Fill = null, bool Right = false, int Rows = 1, int Columns = 1);
+public sealed record SheetCell(string Text, bool Bold = false, string? Fill = null, bool Right = false, int Rows = 1, int Columns = 1)
+{
+    /// <summary>El número, cuando se sabe: «1,250» es uno en castellano y otro en inglés.</summary>
+    public (double Value, string Format)? Known { get; init; }
+    /// <summary>Es texto aunque parezca un número: el código de una partida, «12.10».</summary>
+    public bool Words { get; init; }
+}
 /// <summary>Una tabla de la página, con rayas o reconocida por cómo se alinean sus textos.</summary>
 public sealed record SheetBlock(IReadOnlyList<IReadOnlyList<SheetCell?>> Rows, IReadOnlyList<double> Widths, bool Ruled, bool Table);
 
@@ -195,7 +201,7 @@ public static partial class SheetWriter
         }
         string money = t.Contains('€') ? " \"€\"" : "";
         bool percent = t.EndsWith('%');
-        t = t.Replace("€", "").TrimEnd('%').Replace("\u00a0", "").Trim();
+        t = t.Replace("€", "").TrimEnd('%').Replace("\u00a0", "").Replace("\u202f", "").Trim();
         if (t.StartsWith("- ")) t = "-" + t[2..];
         if (t.Contains(' ') || t.Length == 0 || t.Count(char.IsDigit) > 14) return null;
         double value; int decimals;
@@ -247,7 +253,7 @@ public static partial class SheetWriter
                     {
                         if (line[c] is not { } cell) { if (block.Ruled) rows.Append($"<c r=\"{Ref(c, row)}\" s=\"{Look("", null, false, true, false, false)}\"/>"); continue; }
                         if (cell.Rows > 1 || cell.Columns > 1) merges.Add($"{Ref(c, row)}:{Ref(c + cell.Columns - 1, row + cell.Rows - 1)}");
-                        if (Number(cell.Text) is { } number) rows.Append($"<c r=\"{Ref(c, row)}\" s=\"{Look(number.Format, cell.Fill, cell.Bold, block.Ruled, false, false)}\"><v>{number.Value.ToString("R", CultureInfo.InvariantCulture)}</v></c>");
+                        if ((cell.Known ?? (cell.Words ? null : Number(cell.Text))) is { } number) rows.Append($"<c r=\"{Ref(c, row)}\" s=\"{Look(number.Format, cell.Fill, cell.Bold, block.Ruled, false, false)}\"><v>{number.Value.ToString("R", CultureInfo.InvariantCulture)}</v></c>");
                         else
                         {
                             string text = cell.Text.Length > 32000 ? cell.Text[..32000] : cell.Text;

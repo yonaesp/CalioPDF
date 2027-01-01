@@ -1,0 +1,98 @@
+# Medir obra: partida y precio, pared, pendiente, mover puntos, huecos, contar y el Excel
+magnet no
+open /workspace/bench-out/plano.pdf
+wait 1000
+scale 1 m
+# Un área de 200 × 200 puntos: 7,06 m de lado
+place Area
+mouse 1 100,100
+mouse 1 300,100
+mouse 1 300,300
+mouse 1 100,300
+key Enter
+expect 49,78 m²
+panelsays Lados: 7,06 m
+panelset Partida=01.02 Solera
+panelset Precio por m²=20
+panelsays Importe: 995,60
+# La pendiente, un 30 %: √1,09 veces más
+panelset Pendiente (%)=30
+measureis 0 51,97 m²
+panelset Pendiente (%)=
+measureis 0 49,78 m²
+panelset Espesor o altura (m)=0.2
+measureis 0 9,96 m³
+undo
+measureis 0 49,78 m²
+# Otro color no cambia ni la medida ni la partida
+pickitem 0
+panelsays Importe: 995,60
+style color=#0000FF
+measureis 0 49,78 m²
+panelsays Importe: 995,60
+screenshot /workspace/bench-out/app/145-area.png
+# Una esquina, a otro sitio
+mouse 1 300,300 300,400
+measureis 0 62,23 m²
+shapeis 0 4 0
+# De la mitad de un lado nace un punto
+mouse 1 200,100 200,50
+shapeis 0 5 0
+measureis 0 68,45 m²
+# Un clic lo elige, y Supr lo quita
+mouse 1 200,50
+expect Punto elegido
+key Delete
+shapeis 0 4 0
+measureis 0 62,23 m²
+undo
+undo
+undo
+measureis 0 49,78 m²
+# Un hueco de 50 × 50 puntos
+pickitem 0
+panelpress Restar un hueco
+mouse 1 120,120
+mouse 1 170,120
+mouse 1 170,170
+mouse 1 120,170
+key Enter
+expect 46,67 m²
+shapeis 0 4 1
+panelsays 3,11 m²
+screenshot /workspace/bench-out/app/145-hueco.png
+# Fuera del área no se resta
+panelpress Restar un hueco
+mouse 1 400,120
+mouse 1 450,120
+mouse 1 450,170
+key Enter
+expect fuera del área
+shapeis 0 4 1
+# El rótulo, a otro sitio y de vuelta
+mouse 1 200,200 250,270
+expect Rótulo movido
+measureis 0 46,67 m²
+rightclick 1 250,250
+menu Devolver el rótulo a su sitio
+expect en su sitio
+# El hueco se quita con el botón derecho
+rightclick 1 145,145
+menu Quitar este hueco
+shapeis 0 4 0
+measureis 0 49,78 m²
+# Otra medida: hereda la partida y el precio, y el precio cambia en las dos
+place Area
+mouse 1 350,500
+mouse 1 450,500
+mouse 1 450,600
+mouse 1 350,600
+key Enter
+expect 12,45 m²
+panelsays Importe: 249,00
+panelset Precio por m²=30
+expect 2 medidas
+panelsays Importe: 373,50
+pickitem 0
+panelsays Importe: 1.493,40
+quit

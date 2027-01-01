@@ -52,11 +52,12 @@ public sealed partial class MainWindow
     private static string Millimetres(double w, double h) => $"{w * 25.4 / 72:0.#} × {h * 25.4 / 72:0.#} mm";
 
     /// <param name="facts">En las pruebas, lo que dice cada impresora.</param>
-    private async Task<PrintJob?> AskPrintAsync(DocumentSession session, IReadOnlyList<string> printers, string? preferred, int? only = null, Rect? view = null, Func<string, PrinterFacts>? facts = null)
+    /// <param name="many">Se imprimen tantos PDF con estos ajustes; este es la muestra.</param>
+    private async Task<PrintJob?> AskPrintAsync(DocumentSession session, IReadOnlyList<string> printers, string? preferred, int? only = null, Rect? view = null, Func<string, PrinterFacts>? facts = null, int many = 0)
     {
         PrintChoices kept = _prefs.Printing;
         // Lo que pide el PDF manda sobre lo de la última vez, y no se recuerda para los demás.
-        PrintWishes wishes = session.Render.PrintWishes();
+        PrintWishes wishes = many > 0 ? new PrintWishes(false, null, 1) : session.Render.PrintWishes();
         PrintSetup setup = wishes.ActualSize ? kept.Setup with { Size = PrintSize.Actual } : kept.Setup;
         PrinterFacts now = PrinterFacts.Unknown;
         PdfiumDocument? copy = null;
@@ -81,6 +82,11 @@ public sealed partial class MainWindow
         {
             picker = new Label { Text = T($"Lo que se ve ahora de la página {only + 1}"), Foreground = Paleta.TextMain, TextWrapping = TextWrapping.Wrap };
             read = () => [only ?? CurrentPage()];
+        }
+        if (many > 0)
+        {
+            picker = new Label { Text = many == 1 ? session.DisplayName : T($"{many} PDF, enteros. Aquí se ve «{session.DisplayName}»; cada uno sale con estos ajustes y en el papel de sus páginas."), Foreground = Paleta.TextMain, TextWrapping = TextWrapping.Wrap };
+            read = () => [.. Enumerable.Range(0, session.PageCount)];
         }
         var note = new Label { Foreground = Paleta.Bad, FontSize = 12, IsVisible = false, Text = T("No entiendo las páginas: escribe, por ejemplo, 1-3, 5."), TextWrapping = TextWrapping.Wrap };
 
@@ -161,6 +167,10 @@ public sealed partial class MainWindow
         IReadOnlyList<int>? Pages()
         {
             if (read() is not { } pages) return null;
+            return Some(pages);
+        }
+        IReadOnlyList<int> Some(IReadOnlyList<int> pages)
+        {
             // «Pares» es por el número de la página, no por su puesto en la lista.
             IEnumerable<int> some = view is null && which.SelectedIndex > 0 ? pages.Where(p => p % 2 == which.SelectedIndex - 1) : pages;
             return [.. backwards.IsChecked == true ? some.Reverse() : some];
@@ -317,9 +327,28 @@ public sealed partial class MainWindow
         };
         var side = new StackPanel { Width = 330, Spacing = 5, Children = { document, sheet, onPaper, warning, turnPages, at } };
         var body = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { new ScrollViewer { Content = options, MaxHeight = room, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled }, side } };
+        // Con lo elegido al aceptar: después el cuadro ya no está.
+        PrintJob Repeatable(PrintJob job)
+        {
+            PrintSetup s = Setup();
+            PrintPaper? chosen = Chosen();
+            PrinterFacts printerFacts = now;
+            int odd = which.SelectedIndex;
+            bool reverse = backwards.IsChecked == true;
+            return job with
+            {
+                Again = (document, exact) =>
+                {
+                    PrintPaper Exact(PrintPaper p) => exact.GetValueOrDefault(p.Id, p);
+                    IEnumerable<int> pages = Enumerable.Range(0, document.PageCount).Where(p => odd == 0 || p % 2 == odd - 1);
+                    List<PrintPage> list = [.. (reverse ? pages.Reverse() : pages).Select(p => document.GetGeometry(p).Displayed is var d ? new PrintPage(p, new PrintBox(0, 0, d.Width, d.Height)) : throw new InvalidOperationException())];
+                    return job with { Sheets = list.Count == 0 ? [] : PrintPlan.Make(list, s, chosen is null ? null : Exact(chosen), [.. printerFacts.Papers.Select(Exact)], Exact(printerFacts.Usual)) };
+                }
+            };
+        }
         PrintJob? result = null;
         _ = AskPrinterAsync(true);
-        bool ok = await Dialogs.FormAsync(this, T("Imprimir"), 772, body, T("Imprimir"), () =>
+        bool ok = await Dialogs.FormAsync(this, many > 1 ? T("Imprimir varios PDF") : T("Imprimir"), 772, body, T("Imprimir"), () =>
         {
             if (Pages() is not { } pages) { note.IsVisible = true; return false; }
             try { result = pages.Count == 0 ? null : Job(pages); } catch (NotSupportedException) { return false; }
@@ -328,6 +357,7 @@ public sealed partial class MainWindow
         closed = true;
         if (pencil.Wait(0)) { copy?.Dispose(); copy = null; pencil.Release(); }
         if (!ok) return null;
+        if (many > 0) result = Repeatable(result!);
         if (view is null)
         {
             _prefs.Printing = new PrintChoices { Paper = Chosen()?.Name ?? "", Setup = Setup() with { Half = PrintHalf.Both, Size = wishes.ActualSize && size.SelectedIndex == (int)PrintSize.Actual ? kept.Setup.Size : (PrintSize)size.SelectedIndex }, Sides = !now.Duplex || (PrintSides)duplex.SelectedIndex == wishes.Sides ? kept.Sides : (PrintSides)duplex.SelectedIndex, Ink = (PrintInk)ink.SelectedIndex, Gray = gray.IsChecked == true, Dpi = dots[quality.SelectedIndex], AsImage = picture.IsChecked == true };

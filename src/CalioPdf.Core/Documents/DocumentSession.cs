@@ -372,7 +372,7 @@ public sealed class DocumentSession : IDisposable
     }
 
     private IReadOnlyList<Forms.FormField>? _fields;
-    /// <summary>Las casillas del formulario, si lo hay.</summary>
+    /// <summary>Las casillas del formulario, si lo hay, también las escondidas.</summary>
     public IReadOnlyList<Forms.FormField> Fields
     {
         get
@@ -380,7 +380,7 @@ public sealed class DocumentSession : IDisposable
             lock (EngineLock)
             {
                 if (_fields is not null) return _fields;
-                try { return _fields = Forms.FormService.Read(Engine); }
+                try { return _fields = Forms.FormService.Read(Engine, hidden: true); }
                 catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return _fields = []; }
             }
         }

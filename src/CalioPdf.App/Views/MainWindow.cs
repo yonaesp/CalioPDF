@@ -326,7 +326,7 @@ public sealed partial class MainWindow : Window
         _viewsNext.Clear();
         _session = session;
         _items = [];
-        _fields = [];
+        _fields = _everyField = [];
         _focusField = null;
         _filling = null;
         _preparing = false;
@@ -381,6 +381,7 @@ public sealed partial class MainWindow : Window
         {
             PageGeometry geometry = session.Render.GetGeometry(i);
             var page = new PageView(i, geometry, _zoom * PointsToDip, RenderScaling) { HorizontalAlignment = HorizontalAlignment.Center };
+            if (ViewTurn != 0) page.SetGeometry(geometry, ViewTurn);
             page.PointerMoved += OnPagePointerMoved;
             page.PointerMoved += (_, e) => _ = MoveLoupeAsync(page, e);
             page.PointerExited += (_, _) => { if (_loupe is not null) _loupe.IsVisible = false; };
@@ -389,6 +390,7 @@ public sealed partial class MainWindow : Window
             page.PointerReleased += OnPagePointerReleased;
             page.PointerExited += (_, _) => { if (page.Hover is not null || page.HoverImage is not null) { page.Hover = null; page.HoverImage = null; page.Redraw(); } };
             page.ShowBlocks = _tool == Tool.EditText;
+            page.Guides = () => SeenGuides(page);
             _pages.Add(page);
             _pagesPanel.Children.Add(page);
             var thumb = new ThumbItem(i);
@@ -426,7 +428,7 @@ public sealed partial class MainWindow : Window
             page.ImagesLoaded = false;
             page.HoverImage = null;
             PageGeometry geometry = _session.Render.GetGeometry(page.PageIndex);
-            if (geometry != page.Geometry) page.SetGeometry(geometry);
+            if (geometry.Turned(ViewTurn) != page.Geometry) page.SetGeometry(geometry, ViewTurn);
         }
         // Si lo que cambia es el propio grupo, él mismo se vuelve a buscar al acabar.
         if (_picked?.Image is not null || _groupPage is not null && _groupWork.IsCompleted) { _picked = null; ClearGroup(); ShowPicked(); UpdatePanel(); }
@@ -459,7 +461,7 @@ public sealed partial class MainWindow : Window
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        bool writing = WritingOnPage || _filling is not null || _nudge != default || _groupTimer is { IsEnabled: true } || !_groupWork.IsCompleted || _editGate.CurrentCount == 0;
+        bool writing = WritingOnPage || CountPending || _filling is not null || _nudge != default || _groupTimer is { IsEnabled: true } || !_groupWork.IsCompleted || _editGate.CurrentCount == 0;
         if (_closingConfirmed || !writing && !_tabs.Any(t => t.Session.Dirty)) return;
         e.Cancel = true;
         if (_closingAsked) return;
@@ -546,6 +548,8 @@ public sealed partial class MainWindow : Window
     {
         if (_editorBox is not null) { CloseEditor(); return; }
         if (_textEditor is not null) { CloseOverlayText(); ShowPicked(); return; }
+        // A medio dibujar por puntos, o contando, Deshacer quita el último: si no, se iría lo guardado y sus marcas seguirían a la vista.
+        if (_vertices is not null) { RemoveLastVertex(); return; }
         CancelDrag();
         _ = StepHistoryAsync(s => s.Undo(), T("Deshecho."));
     }
@@ -642,6 +646,7 @@ public sealed partial class MainWindow : Window
         if (changed && _editorBox is not null) CloseEditor();
         if (changed && _textEditor is not null) _ = CommitOverlayTextAsync();
         foreach (PageView page in _pages) page.SetScale(_zoom * PointsToDip, RenderScaling);
+        RescaleVertices();
         ShowPicked();
         _syncingZoomBox = true;
         int index = keepFit ? ZoomChoices.Length + (_fitPage ? 1 : 0) : Array.FindIndex(ZoomChoices, z => Math.Abs(z - zoom) < 0.001);
@@ -688,9 +693,9 @@ public sealed partial class MainWindow : Window
     private void UpdatePageLabel()
     {
         _pageLabel.Text = _session is null ? "" : Texts.Percent(_zoom);
-        _pageCount.Text = _session is null ? "" : $"/ {_session.PageCount}";
+        _pageCount.Text = _session is null ? "" : Labels is null ? $"/ {_session.PageCount}" : $"({CurrentPage() + 1} / {_session.PageCount})";
         _pageBox.IsEnabled = _session is not null;
-        if (!_pageBox.IsKeyboardFocusWithin) _pageBox.Text = _session is null ? "" : $"{CurrentPage() + 1}";
+        if (!_pageBox.IsKeyboardFocusWithin) _pageBox.Text = _session is null ? "" : LabelOf(CurrentPage());
         if (_session is not null)
         {
             int current = CurrentPage();
@@ -879,6 +884,7 @@ public sealed partial class MainWindow : Window
         }
         if (_editorBox is not null && tool != Tool.EditText) _ = CommitEditAsync();
         if (_textEditor is not null) _ = CommitOverlayTextAsync();
+        if (tool is not (Tool.Select or Tool.Hand)) Straighten();
         StopPlacing();
         StopZone();
         StopPreparing();
@@ -993,7 +999,7 @@ public sealed partial class MainWindow : Window
             else if (ctrl && e.Key == Key.S) { _ = SaveAsync(shift); e.Handled = true; }
             return;
         }
-        if (VertexKey(e.Key)) { e.Handled = true; return; }
+        if (VertexKey(e.Key, ctrl)) { e.Handled = true; return; }
         if (_erasing && e.Key == Key.Escape) { StopErasing(); SetStatus(""); e.Handled = true; return; }
         if (_loupeItem.IsChecked && e.Key == Key.Escape) { SetLoupe(false); e.Handled = true; return; }
         if (_job is not null && e.Key == Key.Escape) { _job.Cancel(); SetStatus(T("Parando…")); e.Handled = true; return; }

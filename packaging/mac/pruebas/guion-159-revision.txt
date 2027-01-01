@@ -1,0 +1,42 @@
+# Lo que sacó la revisión de la 1.5.0: contar a medias y cerrar, y el marco de un enlace
+magnet no
+open /workspace/bench-out/plano.pdf
+wait 1000
+keeptabs
+opentab /workspace/bench-out/enlace.pdf
+docs 2
+doc 1
+itemis 0
+place Count
+mouse 1 380,150
+mouse 1 420,150
+mouse 1 460,150
+# Lo contado aún no está en el documento, pero cerrar lo guarda y pregunta
+dirtyis False
+closewindow
+itemis 1
+measureis 0 3 ud
+dialogcancel
+docs 2
+dirtyis True
+# Otra pestaña: se queda en la suya
+place Count
+mouse 1 380,250
+mouse 1 420,250
+doc 2
+itemis 0
+dirtyis False
+doc 1
+itemis 2
+measureis 1 2 ud
+# Cambiar un enlace sin tocar nada no es un cambio
+doc 2
+dialoglink
+dialogok
+dirtyis False
+dialoglink
+combo 2 1
+dialogok
+expect Enlace cambiado
+dirtyis True
+quit

@@ -1,0 +1,29 @@
+# Sustituir hojas revisadas: las encuentra por el número escrito, pasa las marcas y guarda las antiguas anuladas
+open /workspace/bench-out/marcado.pdf
+wait 1200
+labels A-01|A-02|A-03
+replacesheets /workspace/bench-out/revisado.pdf
+dialogshot /workspace/bench-out/app/150-lista.png
+asks 2 hojas sustituyen a las antiguas; 1 es nueva y va al final
+combo 3 2
+asks Dos hojas no pueden sustituir a la misma página
+dialogok
+asks Dos hojas no pueden sustituir a la misma página
+combo 3 1
+asks 2 hojas sustituyen a las antiguas.
+combo 3 0
+tick 2
+dialogok
+settled
+told 2 hojas sustituidas; 1 hoja añadida al final; 3 marcas pasadas a las hojas nuevas; el plano estaba corrido en la página A-01
+labels A-01|A-02|A-03|4|A-01 (anulada)|A-02 (anulada)
+screenshot /workspace/bench-out/app/150-hecho.png
+gopage A-01 (anulada)
+screenshot /workspace/bench-out/app/150-anulada.png
+undo
+settled
+labels A-01|A-02|A-03
+redo
+settled
+labels A-01|A-02|A-03|4|A-01 (anulada)|A-02 (anulada)
+quit

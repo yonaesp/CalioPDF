@@ -5,7 +5,9 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CalioPdf.Core.Documents;
 using CalioPdf.Core.Editing;
 using CalioPdf.Core.Tools;
@@ -20,12 +22,12 @@ namespace CalioPdf.App.Views;
 /// si el documento los tiene.</summary>
 public sealed partial class MainWindow
 {
-    private enum Side { Pages, Bookmarks, Comments, Files, Layers }
+    private enum Side { Pages, Bookmarks, Comments, Measures, Files, Layers }
 
     private sealed record NavInfo(IReadOnlyList<PdfBookmarkOutlineItem> Bookmarks, bool HasFiles, IReadOnlyList<Core.Pdf.LayerInfo> Layers,
-        IReadOnlyDictionary<int, IReadOnlyList<PdfLinkInfo>> Links)
+        IReadOnlyDictionary<int, IReadOnlyList<PdfLinkInfo>> Links, IReadOnlyList<string>? Labels, IReadOnlySet<int> Overlaid)
     {
-        public static readonly NavInfo Empty = new([], false, [], new Dictionary<int, IReadOnlyList<PdfLinkInfo>>());
+        public static readonly NavInfo Empty = new([], false, [], new Dictionary<int, IReadOnlyList<PdfLinkInfo>>(), null, new HashSet<int>());
     }
 
     private Side _side = Side.Pages;
@@ -69,6 +71,7 @@ public sealed partial class MainWindow
     {
         if (_side == Side.Files && !_nav.HasFiles || _side == Side.Layers && _nav.Layers.Count == 0) _side = Side.Pages;
         if (_side == Side.Comments && !_items.Any(IsComment)) _side = Side.Pages;
+        if (_side == Side.Measures && !_items.Any(IsMeasured)) _side = Side.Pages;
         _sideTabs.Children.Clear();
         void Tab(Side side, string icon, string tip)
         {
@@ -79,16 +82,18 @@ public sealed partial class MainWindow
         Tab(Side.Pages, Icons.Pages, T("Miniaturas de página"));
         Tab(Side.Bookmarks, Icons.Bookmark, T("Marcadores"));
         if (_items.Any(IsComment)) Tab(Side.Comments, Icons.Note, T("Comentarios"));
+        if (_items.Any(IsMeasured)) Tab(Side.Measures, Icons.Ruler, T("Medidas"));
         if (_nav.HasFiles) Tab(Side.Files, Icons.Attach, T("Ficheros adjuntos"));
         if (_nav.Layers.Count > 0) Tab(Side.Layers, Icons.Layers, T("Capas"));
         _leftPanel.Width = _side == Side.Pages ? 168 : 264;
         _thumbScroll.IsVisible = _side == Side.Pages;
         _sideContent.IsVisible = _side != Side.Pages;
-        _sideTitle.Text = _side switch { Side.Bookmarks => T("Marcadores"), Side.Comments => T("Comentarios"), Side.Files => T("Ficheros adjuntos"), Side.Layers => T("Capas"), _ => T("Miniaturas de página") };
+        _sideTitle.Text = _side switch { Side.Bookmarks => T("Marcadores"), Side.Comments => T("Comentarios"), Side.Measures => T("Medidas"), Side.Files => T("Ficheros adjuntos"), Side.Layers => T("Capas"), _ => T("Miniaturas de página") };
         _sideContent.Children.Clear();
         _bookmarkTree = null;
         if (_side == Side.Bookmarks) BuildBookmarks();
         else if (_side == Side.Comments) BuildCommentList();
+        else if (_side == Side.Measures) _ = BuildMeasuresAsync();
         else if (_side == Side.Files) BuildFiles();
         else if (_side == Side.Layers) BuildLayers();
     }
@@ -107,7 +112,7 @@ public sealed partial class MainWindow
     {
         if (_session is not { } session) { _nav = NavInfo.Empty; _navOf = (null, -1); return; }
         int version = session.Version;
-        if (_navOf.Session != session) { _nav = NavInfo.Empty; _openBookmarks.Clear(); RefreshSide(); }
+        if (_navOf.Session != session) { _nav = NavInfo.Empty; _openBookmarks.Clear(); RefreshSide(); ShowLabels(); }
         _navOf = (session, version);
         NavInfo nav;
         try { nav = await Task.Run(() => ReadNav(session)); }
@@ -117,6 +122,7 @@ public sealed partial class MainWindow
         _nav = nav;
         if (first) foreach (PdfBookmarkOutlineItem item in nav.Bookmarks) if (item is { IsOpen: true, SourceObjectNumber: { } id }) _openBookmarks.Add(id);
         RefreshSide();
+        ShowLabels();
     }
 
     private static NavInfo ReadNav(DocumentSession session)
@@ -132,8 +138,9 @@ public sealed partial class MainWindow
             var links = new Dictionary<int, IReadOnlyList<PdfLinkInfo>>();
             if (Try(() => new PdfLinkReader(document), null!) is { } reader)
                 for (int p = 0; p < session.PageCount; p++)
-                    if (Try(() => reader.ReadPage(p), []) is { Count: > 0 } found) links[p] = found;
-            return new NavInfo(Try(() => InfoTools.ReadBookmarks(document), []), Try(() => InfoTools.HasAttachments(document), false), Try(() => Core.Pdf.LayerView.Read(document), []), links);
+                    if (Try(() => Core.Tools.Links.Read(document, reader, p), []) is { Count: > 0 } found) links[p] = found;
+            return new NavInfo(Try(() => InfoTools.ReadBookmarks(document), []), Try(() => InfoTools.HasAttachments(document), false), Try(() => Core.Pdf.LayerView.Read(document), []), links, Try(() => PageLabels.Read(document, session.PageCount), null),
+                Try(() => Core.Compare.RevisionOverlay.Find(document), new HashSet<int>()));
         }
     }
 
@@ -165,13 +172,13 @@ public sealed partial class MainWindow
             PdfBookmarkOutlineItem mark = _nav.Bookmarks[i];
             int at = i;
             var text = new Label { Text = mark.Title, TextWrapping = TextWrapping.Wrap, FontSize = 12.5, FontWeight = mark.Style.HasFlag(PdfBookmarkStyle.Bold) ? FontWeight.SemiBold : FontWeight.Normal, FontStyle = mark.Style.HasFlag(PdfBookmarkStyle.Italic) ? FontStyle.Italic : FontStyle.Normal };
-            var node = new TreeViewItem { Header = text, Tag = at, IsExpanded = mark.SourceObjectNumber is { } id && _openBookmarks.Contains(id) };
+            if (MarkInk(mark.Color) is { } ink) text.Foreground = ink;
+            var node = new TreeViewItem { Header = MarkRow(tree, at, text), Tag = at, IsExpanded = mark.SourceObjectNumber is { } id && _openBookmarks.Contains(id) };
             node.PropertyChanged += (_, e) =>
             {
                 if (e.Property != TreeViewItem.IsExpandedProperty || mark.SourceObjectNumber is not { } own) return;
                 if (node.IsExpanded) _openBookmarks.Add(own); else _openBookmarks.Remove(own);
             };
-            text.PointerPressed += (_, e) => { if (e.GetCurrentPoint(text).Properties.IsLeftButtonPressed) GoToBookmark(at); };
             node.ContextRequested += (_, e) => { e.Handled = true; tree.SelectedItem = node; BookmarkMenu(at).Open(node); };
             int level = Math.Min(mark.Level, MostLevels);
             parents.RemoveRange(Math.Min(parents.Count, level + 1), Math.Max(0, parents.Count - level - 1));
@@ -180,6 +187,7 @@ public sealed partial class MainWindow
         }
         tree.KeyDown += (_, e) =>
         {
+            if (e.Key == Key.Escape && _markDrag is { Moving: true }) { StopMarkDrag(tree.GetVisualDescendants().OfType<Border>().FirstOrDefault(r => r.Tag is int own && own == _markDrag.From)); SetStatus(""); e.Handled = true; return; }
             if (tree.SelectedItem is not TreeViewItem { Tag: int at }) return;
             if (e.Key == Key.Enter) { GoToBookmark(at); e.Handled = true; }
             else if (e.Key == Key.F2) { _ = RenameBookmarkAsync(at); e.Handled = true; }
@@ -198,6 +206,7 @@ public sealed partial class MainWindow
         bool below = end < _nav.Bookmarks.Count && _nav.Bookmarks[end].Level == level;
         menu.Items.Add(Item(T("Cambiar el nombre…"), "F2", () => _ = RenameBookmarkAsync(at)));
         menu.Items.Add(Item(T("Que apunte a lo que se ve"), "", () => _ = ChangeBookmarksAsync(list => list[at] = list[at] with { PageIndex = CurrentPage(), NamedDestination = null, Destination = Here() }, T("Destino cambiado."))));
+        menu.Items.Add(Item(T("Aspecto…"), "", () => _ = DressBookmarkAsync(at)));
         menu.Items.Add(new Separator());
         MenuItem Move(string name, bool can, Action<List<PdfBookmarkOutlineItem>> change) { var item = Item(name, "", () => _ = ChangeBookmarksAsync(change, T("Marcador movido."))); item.IsEnabled = can; return item; }
         menu.Items.Add(Move(T("Subir"), above >= 0, list => { var own = list.GetRange(at, end - at); list.RemoveRange(at, own.Count); list.InsertRange(above, own); }));
@@ -224,12 +233,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Dónde acaba lo que cuelga de un marcador.</summary>
-    private int SubtreeEnd(int at)
-    {
-        int end = at + 1;
-        while (end < _nav.Bookmarks.Count && _nav.Bookmarks[end].Level > _nav.Bookmarks[at].Level) end++;
-        return end;
-    }
+    private int SubtreeEnd(int at) => Bookmarks.End(_nav.Bookmarks, at);
 
     private void GoToBookmark(int at)
     {
@@ -238,27 +242,10 @@ public sealed partial class MainWindow
         else SetStatus(T("Este marcador no lleva a ninguna página."));
     }
 
-    private void GoToDestination(int page, PdfDestination? destination)
+    /// <param name="pick">El que queda elegido después, para seguir con él.</param>
+    private async Task ChangeBookmarksAsync(Action<List<PdfBookmarkOutlineItem>> change, string done, int? pick = null)
     {
-        if (page < 0 || page >= _pages.Count) return;
-        GoToPage(page);
-        double? top = destination?.Kind switch { PdfDestinationKind.Xyz => destination.Values.ElementAtOrDefault(1), PdfDestinationKind.FitH or PdfDestinationKind.FitBH => destination.Values.ElementAtOrDefault(0), _ => null };
-        if (top is not { } y) return;
-        PageView view = _pages[page];
-        double down = view.Geometry.ToDevice(view.Geometry.CropLeft, y, view.Scale).Y;
-        if (down > 0 && down < view.Height) _scroll.Offset = new Vector(_scroll.Offset.X, _scroll.Offset.Y + down);
-    }
-
-    /// <summary>La altura de la página que se ve arriba del todo.</summary>
-    private PdfDestination Here()
-    {
-        PageView page = _pages[CurrentPage()];
-        double hidden = _scroll.Offset.Y - page.Bounds.Top - _pagesPanel.Margin.Top;
-        return PdfDestination.At(null, page.Geometry.ToUser(0, Math.Clamp(hidden, 0, page.Height), page.Scale).Y);
-    }
-
-    private async Task ChangeBookmarksAsync(Action<List<PdfBookmarkOutlineItem>> change, string done)
-    {
+        double scrolled = _bookmarkTree?.FindDescendantOfType<ScrollViewer>()?.Offset.Y ?? 0;
         List<PdfBookmarkOutlineItem> list = [.. _nav.Bookmarks];
         change(list);
         // El primero no puede colgar de nadie, ni saltarse un nivel los demás.
@@ -267,8 +254,17 @@ public sealed partial class MainWindow
             int most = i == 0 ? 0 : list[i - 1].Level + 1;
             if (list[i].Level > most || list[i].Level < 0) list[i] = list[i] with { Level = Math.Clamp(list[i].Level, 0, most) };
         }
-        await RunEditAsync(bytes => InfoTools.SetBookmarks(bytes, list), done);
+        // Al escribirlos otra vez cambian de número: los que estaban desplegados se buscan por su puesto.
+        bool[] open = [.. list.Select(i => i.SourceObjectNumber is { } id ? _openBookmarks.Contains(id) : i.IsOpen)];
+        DocumentSession? session = _session;
+        if (!await RunEditAsync(bytes => InfoTools.SetBookmarks(bytes, list), done)) return;
         await LoadNavAsync();
+        if (session != _session || _nav.Bookmarks.Count != open.Length) return;
+        for (int i = 0; i < open.Length; i++) if (open[i] && _nav.Bookmarks[i].SourceObjectNumber is { } id) _openBookmarks.Add(id);
+        RefreshSide();
+        if (_bookmarkTree is not { } tree) return;
+        if (pick is { } at && tree.GetLogicalDescendants().OfType<TreeViewItem>().FirstOrDefault(n => n.Tag is int own && own == at) is { } node) tree.SelectedItem = node;
+        Dispatcher.UIThread.Post(() => { if (tree.FindDescendantOfType<ScrollViewer>() is { } s) s.Offset = s.Offset.WithY(scrolled); }, DispatcherPriority.Background);
     }
 
     private async Task AddBookmarkAsync(string? title = null)
@@ -466,7 +462,9 @@ public sealed partial class MainWindow
         return links.FirstOrDefault(l => x >= l.Left - 1 && x <= l.Right + 1 && y >= l.Bottom - 1 && y <= l.Top + 1 && (l.Uri is not null || l.DestinationPageIndex is not null));
     }
 
-    private static string LinkText(PdfLinkInfo link) => link.Uri ?? T($"Ir a la página {link.DestinationPageIndex + 1}");
+    private static string LinkText(PdfLinkInfo link) => Core.Tools.Links.FileOf(link.Uri) is { } file
+        ? file.Page is { } n ? T($"Fichero: {Path.GetFileName(file.File)}, página {n + 1}") : T($"Fichero: {Path.GetFileName(file.File)}")
+        : link.Uri ?? T($"Ir a la página {link.DestinationPageIndex + 1}");
 
     private readonly HashSet<string> _trustedSites = new(StringComparer.OrdinalIgnoreCase);
 
@@ -475,9 +473,16 @@ public sealed partial class MainWindow
     private async Task FollowAsync(PdfLinkInfo link)
     {
         if (link.DestinationPageIndex is { } page) { GoToPage(page); return; }
-        if (link.Uri is not { } text || !Uri.TryCreate(text, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https" or "mailto"))
+        if (Core.Tools.Links.FileOf(link.Uri) is { } file) { await FollowFileAsync(file.File, file.Page); return; }
+        await FollowAsync(link.Uri);
+    }
+
+    /// <summary>Abre fuera del programa una dirección que trae el PDF, diciendo antes cuál es.</summary>
+    private async Task FollowAsync(string? address)
+    {
+        if (address is not { } text || !Uri.TryCreate(text, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https" or "mailto"))
         {
-            SetStatus(T($"Este enlace no se abre: {link.Uri}"), Paleta.Bad);
+            SetStatus(T($"Este enlace no se abre: {address}"), Paleta.Bad);
             return;
         }
         if (uri.Scheme == "mailto") uri = PlainMail(uri);
@@ -508,68 +513,6 @@ public sealed partial class MainWindow
         var kept = (parts.Length < 2 ? [] : parts[1].Split('&')).Where(p => p.Split('=', 2) is [var name, { Length: > 0 and < 4000 }] && (name.ToLowerInvariant() is "subject" or "body" || name.Equals("cc", StringComparison.OrdinalIgnoreCase) && p.Length <= 300)).DistinctBy(p => p.Split('=')[0].ToLowerInvariant()).ToList();
         string to = parts[0].Length <= 300 ? parts[0] : "";
         return new Uri("mailto:" + to + (kept.Count > 0 ? "?" + string.Join('&', kept) : ""));
-    }
-
-    private async Task AddLinkAsync()
-    {
-        int kind = 0;
-        string address = "";
-        int target = 1;
-        await StartZoneAsync(new ZoneMode(T("Enlace nuevo"), T("Escribe adónde lleva y arrastra sobre la zona que se podrá pulsar."), T("Crear"))
-        {
-            Options = panel =>
-            {
-                var kinds = new ComboBox { ItemsSource = new[] { T("A una dirección web"), T("A una página") }, SelectedIndex = kind, HorizontalAlignment = HorizontalAlignment.Stretch };
-                var web = new TextBox { Text = address, PlaceholderText = T("https://…"), IsVisible = kind == 0 };
-                var page = new NumericUpDown { Value = target, Minimum = 1, Maximum = Math.Max(1, _pages.Count), FormatString = "0", IsVisible = kind == 1 };
-                kinds.SelectionChanged += (_, _) => { kind = Math.Max(0, kinds.SelectedIndex); web.IsVisible = kind == 0; page.IsVisible = kind == 1; };
-                web.TextChanged += (_, _) => address = web.Text ?? "";
-                page.ValueChanged += (_, _) => target = (int)(page.Value ?? 1);
-                panel.Children.Add(kinds);
-                panel.Children.Add(web);
-                panel.Children.Add(page);
-            },
-            Run = async zones =>
-            {
-                string to = address.Trim();
-                if (kind == 0)
-                {
-                    if (Address(to) is not { } whole) { SetStatus(T("Escribe antes la dirección, por ejemplo https://ejemplo.es"), Paleta.Bad); return false; }
-                    to = whole;
-                }
-                int page = zones[0].Page;
-                PdfContentBounds zone = zones[0].Area;
-                int? inside = kind == 1 ? Math.Clamp(target, 1, _pages.Count) - 1 : null;
-                bool done = await RunEditAsync(b => InfoTools.AddLink(b, page, zone, inside is null ? to : null, inside), T("Enlace creado. Se pulsa con la herramienta Seleccionar."));
-                if (done) await LoadNavAsync();
-                return done;
-            }
-        });
-    }
-
-    /// <summary>Lo escrito, como dirección entera: «ejemplo.es» es «https://ejemplo.es». Null si no es una web ni un correo.</summary>
-    private static string? Address(string text)
-    {
-        text = text.Trim();
-        if (text.Length > 0 && !text.Contains(':')) text = text.Contains('@') ? "mailto:" + text : "https://" + text;
-        return Uri.TryCreate(text, UriKind.Absolute, out Uri? uri) && uri.Scheme is "http" or "https" or "mailto" ? uri.AbsoluteUri : null;
-    }
-
-    private async Task ChangeLinkAsync(PdfLinkInfo link)
-    {
-        if (_session is not { } session) return;
-        var kinds = new ComboBox { ItemsSource = new[] { T("A una dirección web"), T("A una página") }, SelectedIndex = link.Uri is null ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var web = new TextBox { Text = link.Uri ?? "", PlaceholderText = T("https://…"), IsVisible = link.Uri is not null };
-        var page = new NumericUpDown { Value = (link.DestinationPageIndex ?? 0) + 1, Minimum = 1, Maximum = Math.Max(1, _pages.Count), FormatString = "0", IsVisible = link.Uri is null };
-        kinds.SelectionChanged += (_, _) => { web.IsVisible = kinds.SelectedIndex == 0; page.IsVisible = kinds.SelectedIndex == 1; };
-        var note = new Label { Foreground = Paleta.Bad, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false, Text = T("Escribe antes la dirección, por ejemplo https://ejemplo.es") };
-        if (!await Dialogs.FormAsync(this, T("Cambiar el enlace"), 420, new StackPanel { Spacing = 10, Children = { kinds, web, page, note } }, T("Cambiar"), () =>
-            !(note.IsVisible = kinds.SelectedIndex == 0 && Address(web.Text ?? "") is null)) || session != _session) return;
-        string? to = kinds.SelectedIndex == 0 ? Address(web.Text ?? "") : null;
-        int? inside = to is null ? Math.Clamp((int)(page.Value ?? 1), 1, _pages.Count) - 1 : null;
-        int at = link.PageIndex, index = link.AnnotationIndex;
-        await RunEditAsync(b => InfoTools.ChangeLink(b, at, index, to, inside), T("Enlace cambiado."));
-        await LoadNavAsync();
     }
 
     private async Task RemoveLinkAsync(PdfLinkInfo link)

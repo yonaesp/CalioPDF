@@ -101,6 +101,8 @@ public sealed record DocumentTool(string Id, string Group, string Name, string I
     public string Words { get; init; } = "";
     /// <summary>El formulario enseña cómo queda la página.</summary>
     public bool Preview { get; init; }
+    /// <summary>El formulario dice cuánto va a ocupar: lo hace de verdad, aparte, mientras se elige.</summary>
+    public bool Weighs { get; init; }
     /// <summary>Quita, añade o cambia de sitio páginas.</summary>
     public bool MovesPages { get; init; }
     /// <summary>No parte de un PDF: crea uno.</summary>
@@ -114,7 +116,7 @@ public sealed record DocumentTool(string Id, string Group, string Name, string I
 
 public static class PageRange
 {
-    /// <summary>«1-3, 7, 10-», «pares», «impares», «última»; vacío o «todas», todas. Índices desde 0, sin repetir y en el orden escrito.</summary>
+    /// <summary>«1-3, 7, 10-», «pares», «impares», «5-20 pares», «última»; vacío o «todas», todas. Índices desde 0, sin repetir y en el orden escrito.</summary>
     public static IReadOnlyList<int> Parse(string text, int count)
     {
         text = text.Trim().ToLowerInvariant();
@@ -131,6 +133,13 @@ public static class PageRange
                 case "pares": pages.AddRange(Enumerable.Range(0, count).Where(i => i % 2 == 1)); continue;
                 case "impares": pages.AddRange(Enumerable.Range(0, count).Where(i => i % 2 == 0)); continue;
                 case "última" or "ultima": pages.Add(count - 1); continue;
+            }
+            // «5-20 pares»: de ese tramo, solo esas.
+            if (raw.LastIndexOf(' ') is > 0 and int cut && Known(raw[(cut + 1)..]) is "pares" or "impares" && raw[..cut].Any(char.IsAsciiDigit))
+            {
+                int rest = Known(raw[(raw.LastIndexOf(' ') + 1)..]) == "pares" ? 1 : 0;
+                pages.AddRange(Parse(raw[..raw.LastIndexOf(' ')], count).Where(p => p % 2 == rest));
+                continue;
             }
             string[] ends = raw.Split('-', StringSplitOptions.TrimEntries);
             if (ends.Length > 2 || !End(ends[0], 1, out int from) || !End(ends[^1], count, out int to))

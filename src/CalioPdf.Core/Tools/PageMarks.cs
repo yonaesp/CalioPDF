@@ -12,6 +12,9 @@ using static CalioPdf.Core.Pdf.PdfAccess;
 
 namespace CalioPdf.Core.Tools;
 
+/// <summary>Dónde se ve una marca.</summary>
+public enum MarkSeen { Always, Screen, Print }
+
 /// <summary>Lo que se pone en muchas páginas y no es del texto: marca de agua, fondo, encabezado, numeración. Va entre
 /// <c>/Artifact … BDC</c> y <c>EMC</c> con nuestra señal, para poder cambiarlo o quitarlo aunque después se edite el texto y todo el
 /// contenido quede en un solo trozo.</summary>
@@ -26,7 +29,7 @@ public static class PageMarks
     public static IReadOnlyList<(double Width, double Height)> Sizes(PdfDocument document) =>
         [.. PdfPageInformation.Read(document).Select(p => p.Rotation % 180 == 0 ? (p.Width, p.Height) : (p.Height, p.Width))];
 
-    public static byte[] Apply(byte[] source, string kind, IReadOnlyList<Drawing> drawings, bool behind, bool replace = true)
+    public static byte[] Apply(byte[] source, string kind, IReadOnlyList<Drawing> drawings, bool behind, bool replace = true, MarkSeen seen = MarkSeen.Always)
     {
         if (replace) source = Remove(source, kind).Bytes;
         if (drawings.Count == 0) return source;
@@ -34,12 +37,14 @@ public static class PageMarks
         // Los dibujos se hacen en un PDF aparte y se traen como un grupo de dibujo (Form XObject) cada uno.
         var donor = new PdfDocumentBuilder();
         foreach (Drawing d in drawings) donor.AddPage(d.Width, d.Height, d.Content);
-        return Place(document, PdfDocument.Open(donor.Build()), [.. drawings.Select((d, i) => (d.PageIndex, i))], kind, behind, _ => Affine.Identity);
+        return Place(document, PdfDocument.Open(donor.Build()), [.. drawings.Select((d, i) => (d.PageIndex, i))], kind, behind, _ => Affine.Identity, seen: seen);
     }
 
     /// <summary>Pone páginas de otro PDF encima o debajo de las de este. <paramref name="fit"/> recibe el índice en <paramref name="pages"/> y dice cómo
     /// se coloca la página de origen (en puntos, tal como se ve) sobre la de destino.</summary>
-    public static byte[] Place(PdfDocument document, PdfDocument donor, IReadOnlyList<(int Page, int Source)> pages, string kind, bool behind, Func<int, Affine> fit)
+    /// <param name="opacity">De 0 a 1, para la página traída como un todo.</param>
+    /// <param name="seen">Solo en la pantalla o solo en el papel: va en una capa que lo dice.</param>
+    public static byte[] Place(PdfDocument document, PdfDocument donor, IReadOnlyList<(int Page, int Source)> pages, string kind, bool behind, Func<int, Affine> fit, double opacity = 1, MarkSeen seen = MarkSeen.Always)
     {
         IReadOnlyList<PageNode> own = Pages(document), theirs = Pages(donor);
         IReadOnlyList<PdfPageInformation> info = PdfPageInformation.Read(document), sourceInfo = PdfPageInformation.Read(donor);
@@ -47,6 +52,7 @@ public static class PageMarks
         var copied = new Dictionary<int, PdfIndirectReference>();
         var forms = new Dictionary<int, PdfIndirectReference>();
         var reader = new PdfPageContentReader(donor);
+        PdfIndirectReference? layer = seen == MarkSeen.Always ? null : AddLayer(document, update, kind, seen);
         foreach (var group in pages.Select((p, i) => (p.Page, p.Source, Index: i)).GroupBy(p => p.Page))
         {
             PageNode page = own[group.Key];
@@ -58,14 +64,9 @@ public static class PageMarks
             {
                 if (!forms.TryGetValue(item.Source, out PdfIndirectReference? form))
                 {
-                    PageNode from = theirs[item.Source];
-                    var b = Box(donor, from, sourceInfo[item.Source]);
-                    // El grupo mide lo que se ve de la página, con el origen en su esquina y ya derecha.
-                    Affine upright = Affine.Translate(-b.X, -b.Y).Then(Upright(b.W, b.H, b.Rotation));
-                    byte[] content = PdfContentStreamWriter.Write([.. reader.ReadInstructions(item.Source)]);
-                    forms[item.Source] = form = update.AddObject(Deflate(content, ("Type", N("XObject")), ("Subtype", N("Form")),
-                        ("BBox", Numbers(b.X, b.Y, b.X + b.W, b.Y + b.H)), ("Matrix", Numbers(upright.A, upright.B, upright.C, upright.D, upright.E, upright.F)),
-                        ("Resources", Copy(donor, from.Resources, update, copied))));
+                    form = Form(donor, reader, theirs[item.Source], sourceInfo[item.Source], item.Source, update, copied, whole: opacity < 1);
+                    if (opacity < 1 || layer is not null) form = Wrapped(update, form, Sizes(sourceInfo[item.Source]), opacity, layer);
+                    forms[item.Source] = form;
                 }
                 while (xobjects.ContainsKey(N($"EPmarca{number}"))) number++;
                 xobjects[N($"EPmarca{number}")] = form;
@@ -81,6 +82,68 @@ public static class PageMarks
                 ("Resources", With(page.Resources, ("XObject", new PdfDictionary(xobjects))))));
         }
         return update.Build();
+    }
+
+    /// <summary>Una página de otro PDF como grupo de dibujo: mide lo que se ve de ella, con el origen en su esquina de abajo a la izquierda y ya derecha.</summary>
+    /// <param name="whole">Para hacerla transparente como un todo: si no, donde se pisan dos cosas se vería la de debajo.</param>
+    internal static PdfIndirectReference Form(PdfDocument donor, PdfPageContentReader reader, PageNode from, PdfPageInformation info, int index, PdfIncrementalUpdateBuilder update, Dictionary<int, PdfIndirectReference> copied, bool whole = false)
+    {
+        var b = Box(donor, from, info);
+        Affine upright = Affine.Translate(-b.X, -b.Y).Then(Upright(b.W, b.H, b.Rotation));
+        byte[] content = PdfContentStreamWriter.Write([.. reader.ReadInstructions(index)]);
+        (string, PdfObject)[] group = whole ? [("Group", Dict(("S", N("Transparency")), ("I", new PdfBoolean(true))))] : [];
+        return update.AddObject(Deflate(content, [("Type", N("XObject")), ("Subtype", N("Form")),
+            ("BBox", Numbers(b.X, b.Y, b.X + b.W, b.Y + b.H)), ("Matrix", Numbers(upright.A, upright.B, upright.C, upright.D, upright.E, upright.F)),
+            ("Resources", Copy(donor, from.Resources, update, copied)), .. group]));
+    }
+
+    private static (double Width, double Height) Sizes(PdfPageInformation p) => p.Rotation % 180 == 0 ? (p.Width, p.Height) : (p.Height, p.Width);
+
+    /// <summary>El mismo dibujo dentro de otro que le pone la transparencia y la capa: así no hay que tocar nada más de la página.</summary>
+    private static PdfIndirectReference Wrapped(PdfIncrementalUpdateBuilder update, PdfIndirectReference form, (double Width, double Height) size, double opacity, PdfIndirectReference? layer)
+    {
+        (string, PdfObject)[] when = layer is null ? [] : [("OC", layer)];
+        return update.AddObject(Deflate("/G gs /F Do"u8, [("Type", N("XObject")), ("Subtype", N("Form")), ("BBox", Numbers(0, 0, size.Width, size.Height)), .. when,
+            ("Resources", Dict(("XObject", Dict(("F", form))), ("ExtGState", Dict(("G", Dict(("ca", new PdfReal(opacity)), ("CA", new PdfReal(opacity))))))))]));
+    }
+
+    /// <summary>Una capa que se ve solo en la pantalla o solo en el papel. Lo dice ella misma (<c>Usage</c>) y también la lista del documento, que es lo que mira Acrobat.</summary>
+    private static PdfIndirectReference AddLayer(PdfDocument document, PdfIncrementalUpdateBuilder update, string kind, MarkSeen seen)
+    {
+        PdfName On(bool on) => N(on ? "ON" : "OFF");
+        PdfIndirectReference layer = update.AddObject(Dict(("Type", N("OCG")), ("Name", Text(seen == MarkSeen.Print ? T("Solo al imprimir") : T("Solo en la pantalla"))), (Key, Text(kind)),
+            ("Usage", Dict(("View", Dict(("ViewState", On(seen == MarkSeen.Screen)))), ("Print", Dict(("PrintState", On(seen == MarkSeen.Print))))))));
+        var rootAt = (PdfIndirectReference)document.Trailer[N("Root")];
+        var root = (PdfDictionary)Resolve(document, rootAt);
+        PdfDictionary all = Get(document, root, "OCProperties") as PdfDictionary ?? Dict(), view = Get(document, all, "D") as PdfDictionary ?? Dict();
+        PdfArray Plus(PdfDictionary of, string key, params PdfObject[] more) => new([.. Get(document, of, key) as PdfArray ?? new PdfArray([]), .. more]);
+        PdfDictionary When(string name) => Dict(("Event", N(name)), ("Category", new PdfArray([N(name)])), ("OCGs", new PdfArray([layer])));
+        view = With(view, ("Order", Plus(view, "Order", layer)), ("AS", Plus(view, "AS", When("View"), When("Print"))), (seen == MarkSeen.Print ? "OFF" : "ON", Plus(view, seen == MarkSeen.Print ? "OFF" : "ON", layer)));
+        SetLayers(update, rootAt, root, With(all, ("OCGs", Plus(all, "OCGs", layer)), ("D", view)));
+        return layer;
+    }
+
+    private static void SetLayers(PdfIncrementalUpdateBuilder update, PdfIndirectReference rootAt, PdfDictionary root, PdfDictionary? all)
+    {
+        if (all is not null && root.TryGetValue(N("OCProperties"), out PdfObject? at) && at is PdfIndirectReference own) update.ReplaceObject(own.ObjectNumber, all);
+        else update.ReplaceObject(rootAt.ObjectNumber, With(root, ("OCProperties", all)));
+    }
+
+    /// <summary>Al quitar la marca se quita también su capa de la lista: si no, quedaría una que no enseña nada.</summary>
+    private static void RemoveLayers(PdfDocument document, PdfIncrementalUpdateBuilder update, string? kind)
+    {
+        var rootAt = (PdfIndirectReference)document.Trailer[N("Root")];
+        var root = (PdfDictionary)Resolve(document, rootAt);
+        if (Get(document, root, "OCProperties") is not PdfDictionary all || Get(document, all, "OCGs") is not PdfArray layers) return;
+        HashSet<int> gone = [.. layers.OfType<PdfIndirectReference>().Where(r => Resolve(document, r) is PdfDictionary layer && ReadText(Get(document, layer, Key)) is { } own && (kind is null || own == kind)).Select(r => r.ObjectNumber)];
+        if (gone.Count == 0) return;
+        PdfArray? Left(PdfDictionary of, string key) => Get(document, of, key) is PdfArray list ? new PdfArray(list.Where(o => o is not PdfIndirectReference r || !gone.Contains(r.ObjectNumber))) : null;
+        PdfArray left = Left(all, "OCGs")!;
+        if (left.Count == 0) { SetLayers(update, rootAt, root, null); return; }
+        PdfDictionary view = Get(document, all, "D") as PdfDictionary ?? Dict();
+        PdfObject[] uses = [.. (Get(document, view, "AS") as PdfArray ?? new PdfArray([])).Select(u => Resolve(document, u) is PdfDictionary use && Left(use, "OCGs") is { } kept ? (kept.Count > 0 ? With(use, ("OCGs", kept)) : null) : u).OfType<PdfObject>()];
+        view = With(view, ("Order", Left(view, "Order")), ("ON", Left(view, "ON")), ("OFF", Left(view, "OFF")), ("AS", uses.Length > 0 ? new PdfArray(uses) : null));
+        SetLayers(update, rootAt, root, With(all, ("OCGs", left), ("D", view)));
     }
 
     private static (double X, double Y, double W, double H, int Rotation) Box(PdfDocument document, PageNode page, PdfPageInformation info)
@@ -184,6 +247,7 @@ public static class PageMarks
             update.ReplaceObject(pages[i].Reference.ObjectNumber, With(pages[i].Dictionary, ("Contents", update.AddObject(Deflate(PdfContentStreamWriter.Write(kept)))),
                 ("Resources", With(pages[i].Resources, ("XObject", left)))));
         }
+        if (update is not null) RemoveLayers(document, update, kind);
         return (update?.Build() ?? source, changed);
     }
 }

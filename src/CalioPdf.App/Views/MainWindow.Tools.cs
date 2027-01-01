@@ -44,6 +44,8 @@ public sealed partial class MainWindow
             Mine(T("Comentar"), T("Nube"), Icons.Cloud, T("Rodea una zona, como en los planos"), () => _ = PlaceAsync(OverlayKind.Cloud), T("revisión")),
             Mine(T("Comentar"), T("Polígono"), Icons.Polygon, T("Una forma cerrada de varios puntos"), () => _ = PlaceAsync(OverlayKind.Polygon), T("forma")),
             Mine(T("Comentar"), T("Línea quebrada"), Icons.PolyLine, T("Una línea de varios puntos"), () => _ = PlaceAsync(OverlayKind.PolyLine), T("polilínea")),
+            Mine(T("Comentar"), T("Marca numerada"), Icons.Number, T("1, 2, 3… o A, B, C: cada clic pone la siguiente"), () => _ = PlaceAsync(OverlayKind.Number), T("globo número fotos incidencias remates")),
+            Mine(T("Comentar"), T("Traer herramientas"), Icons.Import, T("Las marcas guardadas por otra persona, de un fichero"), () => _ = ImportKeptAsync(), T("mis herramientas importar json")),
             Mine(T("Comentar"), T("Adjuntar un fichero en la página"), Icons.Attach, T("Un clip que lo guarda dentro del PDF"), () => _ = AttachHereAsync(), T("clip")),
             Mine(T("Comentar"), T("Goma"), Icons.Eraser, T("Borra trozos de un dibujo a mano"), () => _ = StartErasingAsync(), T("borrador")),
             Mine(T("Comentar"), T("Añadir comentarios de otra copia"), Icons.Import, T("De un XFDF o de otro PDF comentado"), () => _ = ImportCommentsAsync(), T("importar xfdf")),
@@ -52,6 +54,9 @@ public sealed partial class MainWindow
             Mine(T("Medir"), T("Distancia"), Icons.Ruler, T("Con la escala del plano"), () => _ = PlaceAsync(OverlayKind.Distance), T("medir cota")),
             Mine(T("Medir"), T("Perímetro"), Icons.PolyLine, T("La suma de varios tramos"), () => _ = PlaceAsync(OverlayKind.Perimeter), T("medir longitud")),
             Mine(T("Medir"), T("Área"), Icons.Polygon, T("La superficie de una zona"), () => _ = PlaceAsync(OverlayKind.Area), T("medir superficie")),
+            Mine(T("Medir"), T("Círculo"), Icons.Circle, T("Su superficie, su radio y su contorno"), () => _ = PlaceAsync(OverlayKind.Circle), T("medir diámetro radio")),
+            Mine(T("Medir"), T("Contar"), Icons.Count, T("Puertas, enchufes, luminarias… con un clic en cada uno"), () => _ = PlaceAsync(OverlayKind.Count), T("recuento unidades símbolos")),
+            Mine(T("Medir"), T("Lista de medidas"), Icons.Ruler, T("Todas, por partidas y con sus totales"), () => ShowMeasures(), T("medición presupuesto partida")),
             Mine(T("Medir"), T("Ángulo"), Icons.Angle, T("Los grados entre dos lados"), () => _ = PlaceAsync(OverlayKind.Angle), T("medir grados")),
             Mine(T("Medir"), T("Escala"), Icons.Tools, T("Cuánto es en realidad 1 cm del papel"), () => _ = AskScaleAsync(), T("plano 1:100")),
             Mine(T("Medir"), T("Exportar las medidas"), Icons.Download, T("Una tabla para Excel, con los totales"), () => _ = ExportMeasuresAsync(), T("csv medición presupuesto")),
@@ -64,9 +69,12 @@ public sealed partial class MainWindow
             new(T("Firmar"), T("Firmar varios PDF"), Icons.Certificate, T("El mismo certificado en muchos ficheros de una vez"), () => _ = SignWithCertificateAsync(many: []), T("lote masivo digital fnmt dnie carpeta")),
             Mine(T("Firmar"), T("Comprobar las firmas"), Icons.Info, T("Quién firmó y si se ha cambiado algo después"), () => _ = CheckSignaturesAsync(), T("validar verificar")),
             Mine(T("Páginas"), T("Organizar páginas"), Icons.Pages, T("Mover, girar, borrar, insertar y extraer"), () => SetTool(Tool.Organize), T("ordenar rotar eliminar")),
+            Mine(T("Páginas"), T("Etiquetas desde el cajetín"), Icons.PageNumbers, T("Lee el número de cada plano y se lo pone a su página"), () => _ = LabelsFromSheetsAsync(), T("planos numerar cajetín rótulo")),
+            Mine(T("Páginas"), T("Sustituir hojas revisadas"), Icons.Replace, T("Cambia los planos por su última revisión, con sus marcas"), () => _ = ReplaceSheetsAsync(), T("planos revisión reemplazar cambiar juego anulado")),
             Mine(T("Proteger"), T("Tachar zonas"), Icons.Redact, T("Marca lo que sobra y se borra de verdad"), () => _ = RedactZonesAsync(), T("censurar ocultar redactar negro dni")),
             Mine(T("Páginas"), T("Recortar a mano"), Icons.Crop, T("Marca con el ratón la parte que se queda"), () => _ = CropByHandAsync(), T("cortar márgenes")),
             Mine(T("Documento"), T("Buscar en varios PDF"), Icons.Search, T("Un texto en todos los PDF de una carpeta"), () => _ = SearchFolderAsync(), T("carpeta")),
+            new(T("Documento"), T("Imprimir varios PDF"), Icons.Print, T("Uno detrás de otro, con los mismos ajustes"), () => _ = PrintManyAsync(), T("impresora lote masivo cola planos juego")),
             new(T("Convertir"), T("Varias acciones seguidas"), Icons.Magic, T("Unas cuantas herramientas sobre muchos ficheros de una vez"), () => _ = RunBatchAsync(), T("lote masivo automático acción asistente carpeta")),
             new(T("Convertir"), T("Carpeta vigilada"), Icons.Open, T("Lo que dejes en una carpeta se convierte, se reconoce o se comprime solo"), () => _ = WatchFormAsync(), T("automático vigilar entrada solo hot folder")),
             new(T("Crear"), T("Escanear"), Icons.Scan, T("Desde el escáner, con el texto ya reconocido"), () => _ = ScanAsync(), T("escáner digitalizar alimentador wia papel")),
@@ -479,7 +487,7 @@ public sealed partial class MainWindow
                 log($"  copias: {_rescued.Count} · en disco: {(Directory.Exists(RescueFolder) ? Directory.GetFiles(RescueFolder, "*.pdf").Length : 0)}");
                 if (arg.Length > 0) { foreach (string f in Directory.GetFiles(RescueFolder)) File.Move(f, Path.Combine(RescueFolder, "999999-" + Path.GetFileName(f).Split('-', 2)[1])); _rescued.Clear(); _ = OfferRescueAsync(); await Settle(800); }
                 return true;
-            case "link": await AddLinkAsync(); await Settle(200); return true;
+            case "link": await AddLinkAsync(arg); await Settle(200); return true;
             case "folder": _filesFolder = arg.Length > 0 ? arg : null; return true;
             case "opentab": OpenTab(DocumentSession.Open(arg), keep: true); await Settle(900); log($"  {_tabs.Count} pestañas · {_session!.DisplayName}"); return true;
             case "nexttab": StepTab(+1); await Settle(700); log($"  pestaña: {_session?.DisplayName} · página {CurrentPage() + 1} · {_zoom * 100:0} %"); return true;

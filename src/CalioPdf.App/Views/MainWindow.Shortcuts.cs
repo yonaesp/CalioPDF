@@ -52,6 +52,7 @@ public partial class MainWindow
         Up(ToolKeys, Key.Y, T("Tachar datos"), () => _ = RedactZonesAsync()),
         One(ToolKeys, Key.Z, T("Ampliar la zona que marques"), () => _ = ZoomZoneAsync()),
         One(ToolKeys, Key.G, T("Instantánea: copiar una zona como imagen o como texto"), () => _ = SnapshotAsync()),
+        new(ToolKeys, "1 … 9", T("Poner una de Mis herramientas")),
         new(ToolKeys, "Esc", T("Dejar lo que se estaba haciendo")),
 
         new(PickKeys, T("Arrastrar"), T("En «Editar», coge los textos que toca el marco")),
@@ -97,6 +98,8 @@ public partial class MainWindow
             if (_pages.Count < 2) { SetStatus(T("Es la única página del documento.")); return; }
             _ = PageOperationAsync(CurrentPage(), (b, p) => PageOperations.Delete(b, [p]), T("Página eliminada. Deshacer la recupera."));
         }, KeyModifiers.Control | KeyModifiers.Shift),
+
+        On(PageKeys, Key.F2, "F2", T("Cambiar la etiqueta de la página"), () => _ = RenameLabelAsync(_tool == Tool.Organize && Selection.Count > 0 ? Selection[0] : CurrentPage())),
 
         new(FileKeys, "Ctrl+O", T("Abrir")),
         new(FileKeys, "Ctrl+S", T("Guardar; con Mayús, guardar como")),
@@ -153,6 +156,7 @@ public partial class MainWindow
         if (_tool == Tool.Organize) return false;
         if ((held & KeyModifiers.Shift) != 0 && HasTextSelection && key is Key.Left or Key.Right or Key.Up or Key.Down && (held & KeyModifiers.Shift) != 0) { ExtendByKey(key, (held & KeyModifiers.Control) != 0); return true; }
         if (held != KeyModifiers.None) return false;
+        if (KeptKey(key)) return true;
         bool wide = _scroll.Extent.Width > _scroll.Viewport.Width + 1;
         const double Step = 60;
         Vector by = key switch

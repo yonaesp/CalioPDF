@@ -1,0 +1,67 @@
+# Un sello de imagen con datos debajo, y herramientas con imagen y con varias marcas a la vez
+open /workspace/bench-out/hojas.pdf
+wait 1200
+stamppicture /workspace/bench-out/cuadrantes.png
+stamp
+dialogput Mi nombre=sí
+dialogput El nombre del fichero=sí
+dialogshot /workspace/bench-out/app/158-cuadro.png
+dialogok
+mouse 1 200,200
+specsays "Kind":"Image"
+specsays hojas.pdf
+box
+items
+screenshot /workspace/bench-out/app/158-sello.png
+# Se repite con su imagen y su pie, también en una página girada
+rightclick 1 200,200
+menu Repetir en otras páginas
+dialogput Páginas=2-5
+dialogok
+expect Repetido en 4 páginas
+onpages 1 1 1 1 1
+# Una herramienta con la imagen
+rightclick 1 200,200
+menu Guardar en Mis herramientas
+dialogput Nombre=Sello de obra
+dialogok
+kept Sello de obra
+# Otra con dos marcas juntas
+place Rectangle
+mouse 1 100,400 200,450
+place Number
+mouse 1 100,400
+key Escape
+mouse 1 380,580
+mouse 1 150,400
+shiftmouse 1 100,392
+group 0t 0r 0i 2a
+rightclick 1 100,392
+menu Guardar en Mis herramientas
+dialogput Nombre=Incidencia
+dialogok
+kept Sello de obra, Incidencia
+mouse 1 380,580
+key D1
+mouse 3 200,300
+specsays "Kind":"Image"
+specsays hojas.pdf
+onpages 3 1 2 1 1
+key D2
+mouse 3 200,420
+onpages 3 1 4 1 1
+group 0t 0r 0i 2a
+undo
+onpages 3 1 2 1 1
+redo
+onpages 3 1 4 1 1
+items
+page 3
+screenshot /workspace/bench-out/app/158-final.png
+save /tmp/158-sellos.pdf
+open /tmp/158-sellos.pdf
+wait 1200
+onpages 3 1 4 1 1
+mouse 1 200,200
+specsays hojas.pdf
+quit

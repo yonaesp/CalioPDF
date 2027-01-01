@@ -12,4 +12,5 @@ internal sealed partial class SpecJson : JsonSerializerContext;
 
 [JsonSerializable(typeof(SystemFontIndex.CacheFile))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(List<KeptMark>))]
 internal sealed partial class CoreJson : JsonSerializerContext;

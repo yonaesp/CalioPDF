@@ -21,15 +21,33 @@ public sealed partial class MainWindow
 {
     // ───────────────────────── Formas de varios puntos ─────────────────────────
 
-    private (PageView Page, List<Point> Points, Point Now)? _vertices;
+    /// <summary>Lo que se está marcando, a la escala con la que se ve la página.</summary>
+    private (PageView Page, List<Point> Points, Point Now, double Scale)? _vertices;
+
+    private void StartDrawing(PageView page, List<Point> points, Point now)
+    {
+        _vertices = (page, points, now, page.Scale);
+        page.Drawing = true;
+    }
+
+    /// <summary>Al cambiar el zoom con una forma a medias, sus puntos siguen donde estaban en el plano.</summary>
+    private void RescaleVertices()
+    {
+        if (_vertices is not { } drawn || Math.Abs(drawn.Page.Scale - drawn.Scale) < 1e-9) return;
+        double times = drawn.Page.Scale / drawn.Scale;
+        StartDrawing(drawn.Page, [.. drawn.Points.Select(p => p * times)], drawn.Now * times);
+        ShowVertices();
+    }
 
     /// <summary>Un clic, un punto; doble clic (o Intro) acaba, Retroceso quita el último.</summary>
     private void AddVertex(PageView page, Point point, int clicks)
     {
-        if (_vertices is not { } drawn || drawn.Page != page) { CancelVertices(); _vertices = drawn = (page, [], point); }
+        if (_counting) { AddCounted(page, point, clicks); return; }
+        if (_vertices?.Page != page) { CancelVertices(); StartDrawing(page, [], point); }
+        var drawn = _vertices!.Value;
         // El segundo clic de un doble clic cae en el mismo sitio: no es otro punto.
         if (clicks < 2 || drawn.Points.Count == 0) drawn.Points.Add(point);
-        int least = _placing is OverlayKind.PolyLine or OverlayKind.Perimeter ? 2 : 3;
+        int least = _placingSpec?.LeastPoints ?? 3;
         bool closes = least == 3 && drawn.Points.Count > 3 && Point.Distance(drawn.Points[0], point) < 9;
         if (closes) drawn.Points.RemoveAt(drawn.Points.Count - 1);
         if ((clicks >= 2 || closes || _placing == OverlayKind.Angle) && drawn.Points.Count >= least) { _ = FinishVerticesAsync(); return; }
@@ -43,20 +61,32 @@ public sealed partial class MainWindow
         ShowVertices();
     }
 
-    private bool VertexKey(Key key)
+    private bool VertexKey(Key key, bool ctrl)
     {
-        if (_vertices is not { } drawn) return false;
+        // Escribiendo en un cuadro del panel, las teclas son suyas.
+        if (_vertices is not { } drawn || FocusManager?.GetFocusedElement() is TextBox) return false;
+        if (key is Key.Enter or Key.Escape && _counting) { _ = EndCountAsync(); return true; }
         if (key == Key.Enter) { _ = FinishVerticesAsync(); return true; }
-        if (key != Key.Back) return false;
-        drawn.Points.RemoveAt(drawn.Points.Count - 1);
-        if (drawn.Points.Count == 0) CancelVertices(); else ShowVertices();
+        // Deshacer, a medio dibujar, es quitar el último punto: lo demás del documento no se toca.
+        if (key != Key.Back && !(ctrl && key == Key.Z)) return false;
+        RemoveLastVertex();
         return true;
+    }
+
+    private void RemoveLastVertex()
+    {
+        if (_vertices is not { Points.Count: > 0 } drawn) return;
+        drawn.Points.RemoveAt(drawn.Points.Count - 1);
+        if (_counting) { CountChanged(); if (_counts[drawn.Page.PageIndex].Item is not null) _ = SaveCount(); }
+        else if (drawn.Points.Count == 0) CancelVertices();
+        else ShowVertices();
     }
 
     private void CancelVertices()
     {
         if (_vertices is not { } drawn) return;
         _vertices = null;
+        drawn.Page.Drawing = false;
         drawn.Page.Preview = null;
         drawn.Page.Redraw();
     }
@@ -66,7 +96,15 @@ public sealed partial class MainWindow
         if (_vertices is not { } drawn || _placingSpec is not { } spec) return;
         Point[] points = [.. drawn.Points, drawn.Now];
         IPen pen = PenOf(drawn.Page, spec);
-        bool closed = spec.Kind is OverlayKind.Polygon or OverlayKind.Area;
+        if (_counting)
+        {
+            Point[] marks = [.. drawn.Points];
+            drawn.Page.Preview = c => { foreach (Point p in marks) DrawMark(c, drawn.Page, spec, p); };
+            drawn.Page.Redraw();
+            SetStatus(new Quantity(marks.Length, T("ud"), 0) + T(" · un clic en cada uno; encima de uno puesto, lo quita. Esc para acabar."));
+            return;
+        }
+        bool closed = spec.IsClosed;
         drawn.Page.Preview = c =>
         {
             for (int i = 1; i < points.Length; i++) c.DrawLine(pen, points[i - 1], points[i]);
@@ -75,7 +113,11 @@ public sealed partial class MainWindow
         };
         drawn.Page.Redraw();
         if (spec.Kind == OverlayKind.Angle) SetStatus(drawn.Points.Count < 2 ? T("Ahora, un clic en el vértice.") : T($"{LabelOf(drawn.Page, spec, points)} · un clic en el otro lado para acabar."));
-        else if (spec.IsMeasure) SetStatus(LabelOf(drawn.Page, spec, points) + T(" · doble clic para acabar, Retroceso quita el último punto."));
+        else if (spec.IsMeasure)
+        {
+            MeasureScale scale = spec.Scale ?? ScaleAt(drawn.Page, points[0]).Scale;
+            SetStatus(LabelOf(drawn.Page, spec, points) + " · " + Reach(points[^2], points[^1], v => new Quantity(v / drawn.Page.Scale * scale.PerPoint, scale.Unit, scale.Decimals).ToString()) + T(" · doble clic para acabar, Retroceso quita el último punto."));
+        }
     }
 
     private async Task FinishVerticesAsync()
@@ -83,34 +125,48 @@ public sealed partial class MainWindow
         if (_vertices is null) return;
         await ReadScalesAsync();
         if (_vertices is not { } drawn || _placingSpec is not { } spec) return;
-        int least = spec.Kind is OverlayKind.PolyLine or OverlayKind.Perimeter ? 2 : 3;
+        int least = spec.LeastPoints;
         if (drawn.Points.Count < least) { SetStatus(T($"Hacen falta al menos {least} puntos.")); return; }
+        // La señal de lo dibujado se queda hasta que la página lo enseña.
         _vertices = null;
+        drawn.Page.Drawing = false;
+        if (_holeOf is { } area) { StopPlacing(); await AddHoleAsync(drawn.Page, area, drawn.Points); return; }
         (Rect box, OverlaySpec made) = ShapeBox(drawn.Page, spec, drawn.Points);
         StopPlacing();
         await PutOverlayAsync(drawn.Page, box, made, null, null, made.IsMeasure ? $"{spec.Kind switch { OverlayKind.Area => T("Área"), OverlayKind.Angle => T("Ángulo"), _ => T("Perímetro") }}: {made.Text}{(made.Kind == OverlayKind.Angle ? "" : ScaleNote(drawn.Page, drawn.Points))}" : T("Añadido. Arrástralo para moverlo; Supr lo borra."));
     }
 
     /// <summary>La caja y los puntos de una forma. El margen deja sitio al trazo, a las ondas y al rótulo de la medida.</summary>
-    private (Rect Box, OverlaySpec Spec) ShapeBox(PageView page, OverlaySpec spec, IReadOnlyList<Point> points)
+    /// <param name="holes">Los huecos de un área y, en <paramref name="labelAt"/>, el centro del rótulo si se ha movido a mano: en la página, como los puntos.</param>
+    private (Rect Box, OverlaySpec Spec) ShapeBox(PageView page, OverlaySpec spec, IReadOnlyList<Point> points, IReadOnlyList<IReadOnlyList<Point>>? holes = null, Point? labelAt = null)
     {
         double s = page.Scale;
-        if (spec.IsMeasure) spec = spec with { Text = LabelOf(page, spec, points), Scale = spec.Scale ?? ScaleAt(page, points[0]).Scale };
-        double pad = (spec.Kind == OverlayKind.Cloud ? OverlayService.CloudStep(spec) * 0.55 + spec.Stroke : spec.Kind == OverlayKind.Distance ? Math.Max(3, spec.Stroke * 2.5) + spec.Stroke : spec.Stroke) * s + 1;
-        var box = Around(points).Inflate(pad);
+        if (spec.HasScale && spec.Scale is null) spec = spec.Rescaled(ScaleAt(page, points[0]).Scale, _placingUnit);
+        if (spec.IsMeasure) spec = spec with { Text = LabelOf(page, spec, points, holes) };
+        double edge = spec.Kind switch
+        {
+            OverlayKind.Cloud => OverlayService.CloudStep(spec) * 0.55 + spec.Stroke, OverlayKind.Distance => Math.Max(3, spec.Stroke * 2.5) + spec.Stroke, OverlayKind.Count => spec.Size / 2 + spec.Stroke,
+            OverlayKind.PolyLine when spec.Ends != default => OverlayService.EndSize(spec.Stroke) * 0.5 + spec.Stroke, _ => spec.Stroke
+        };
+        Rect box = spec.Kind == OverlayKind.Circle && points.Count > 1 && Point.Distance(points[0], points[1]) is var radius ? new Rect(points[0].X - radius, points[0].Y - radius, 2 * radius, 2 * radius) : Around(points);
+        if (holes is { Count: > 0 }) foreach (var hole in holes) box = box.Union(Around(hole));
+        box = box.Inflate(edge * s + 1);
         if (spec.IsMeasure)
         {
             var (w, h) = Overlays.Measure(spec with { Kind = OverlayKind.Text });
-            Point at = spec.Kind switch
-            {
-                OverlayKind.Distance => new((points[0].X + points[1].X) / 2, (points[0].Y + points[1].Y) / 2),
-                OverlayKind.Area => new(points.Average(p => p.X), points.Average(p => p.Y)),
-                OverlayKind.Angle when OverlayService.AngleLabel([.. points.Select(p => (p.X / s, p.Y / s))], w, h) is var (_, x, y) => new(x * s, y * s),
-                _ => points[^1]
-            };
+            (double X, double Y)[] InPoints(IReadOnlyList<Point> of) => [.. of.Select(p => (p.X / s, p.Y / s))];
+            Point at = labelAt ?? (OverlayService.LabelSpot(spec, InPoints(points), holes is null ? null : [.. holes.Select(InPoints)], w, h) is var (x, y) ? new Point(x * s, y * s) : default);
             box = box.Union(new Rect(at.X - (w / 2 + 3) * s, at.Y - (h / 2 + 2) * s, (w + 6) * s, (h + 4) * s));
         }
-        return (box, spec with { Strokes = [[.. points.SelectMany(p => new[] { Math.Round((p.X - box.X) / box.Width, 5), Math.Round((p.Y - box.Y) / box.Height, 5) })]] });
+        double[] Unit(IEnumerable<Point> of) => [.. of.SelectMany(p => new[] { Math.Round((p.X - box.X) / box.Width, 7), Math.Round((p.Y - box.Y) / box.Height, 7) })];
+        return (box, spec with { Strokes = [Unit(points)], Holes = holes is { Count: > 0 } ? [.. holes.Select(Unit)] : null, LabelAt = labelAt is { } put ? Unit([put]) : null });
+    }
+
+    /// <summary>Los puntos de una ficha, en la página: los suyos, los de sus huecos y dónde se ha puesto su rótulo.</summary>
+    private static (List<Point> Points, List<List<Point>> Holes, Point? LabelAt) ShapeOf(OverlaySpec spec, Rect r)
+    {
+        List<Point> On(double[] of) => [.. Enumerable.Range(0, of.Length / 2).Select(i => new Point(r.X + of[2 * i] * r.Width, r.Y + of[2 * i + 1] * r.Height))];
+        return (On(spec.Strokes?.FirstOrDefault() ?? []), [.. (spec.Holes ?? []).Select(On)], spec.LabelAt is { } at ? On(at)[0] : null);
     }
 
     private static Rect Around(IReadOnlyList<Point> points) =>
@@ -121,8 +177,15 @@ public sealed partial class MainWindow
 
     // ───────────────────────── Medir ─────────────────────────
 
-    private string LabelOf(PageView page, OverlaySpec spec, IReadOnlyList<Point> points) =>
-        OverlayService.MeasureLabel(spec.Kind, [.. points.Select(p => (p.X / page.Scale, p.Y / page.Scale))], spec.Scale ?? ScaleAt(page, points[0]).Scale);
+    private Takeoff? TakeoffOf(PageView page, OverlaySpec spec, IReadOnlyList<Point> points, IReadOnlyList<IReadOnlyList<Point>>? holes = null)
+    {
+        double s = page.Scale;
+        (double, double)[] InPoints(IReadOnlyList<Point> of) => [.. of.Select(p => (p.X / s, p.Y / s))];
+        return Takeoff.Of(spec.HasScale && spec.Scale is null ? spec.Rescaled(ScaleAt(page, points[0]).Scale, _placingUnit) : spec, InPoints(points), holes is null ? null : [.. holes.Select(InPoints)]);
+    }
+
+    /// <summary>Lo que mide, ya escrito. Si no se puede calcular (traída de otro programa sin su escala), lo que ya decía.</summary>
+    private string LabelOf(PageView page, OverlaySpec spec, IReadOnlyList<Point> points, IReadOnlyList<IReadOnlyList<Point>>? holes = null) => TakeoffOf(page, spec, points, holes)?.Label ?? spec.Text;
 
     // ───────────────────────── Llamada ─────────────────────────
 
@@ -157,6 +220,7 @@ public sealed partial class MainWindow
         StopZone();
         if (_tool != Tool.Select) SetTool(Tool.Select);
         Pick(null);
+        Straighten();
         _erasing = true;
         SetStatus(T("Pasa la goma por encima de un dibujo hecho a mano. Esc para terminar."));
         UpdatePanel();
@@ -320,25 +384,20 @@ public sealed partial class MainWindow
         SetStatus(T($"{written} comentarios exportados.") + (left > 0 ? T($" {left} no se pueden exportar (imágenes o sellos).") : ""), Paleta.Good);
     }
 
-    /// <summary>Las medidas del documento, en una hoja de Excel o en CSV, con los totales de cada clase.</summary>
+    private Task<IReadOnlyList<Measured>> ReadMeasuresAsync()
+    {
+        IReadOnlyList<OverlayItem> items = _items;
+        int[] turns = [.. _pages.Select(p => p.Geometry.Rotation)];
+        return Task.Run(() => TakeoffList.Read(items, p => p < turns.Length ? turns[p] : 0));
+    }
+
+    /// <summary>Las medidas del documento en Excel o en CSV: por partidas si las tienen y, si no, con los totales de cada clase.</summary>
     private async Task ExportMeasuresAsync(string? to = null)
     {
         if (_session is not { } session || !await CommitAllAsync()) return;
-        var rows = new List<IReadOnlyList<SheetCell?>> { new SheetCell?[] { new(T("Pág."), Bold: true), new(T("Qué es"), Bold: true), new(T("Medida"), Bold: true), new(T("Unidad"), Bold: true), new(T("Nota"), Bold: true), new(T("Quién"), Bold: true) } };
-        var totals = new List<(string What, string Unit, double Value)>();
-        foreach (OverlayItem item in _items.OrderBy(i => i.PageIndex).ThenByDescending(i => i.Bounds.Top))
-        {
-            // Las nuestras lo llevan en la ficha; las de otros programas, en el texto de la anotación.
-            if (item.Spec is not { IsMeasure: true } spec || Regex.Match((spec.Text.Length > 0 ? spec.Text : item.Contents).Trim(), @"^(?<n>-?[\d.,\u00A0\u202F ]*\d)\s*(?<u>\S*)") is not { Success: true } said || SheetWriter.Number(said.Groups["n"].Value.Trim()) is not { } number) continue;
-            string unit = said.Groups["u"].Value, note = item.Contents.Trim() == spec.Text.Trim() ? "" : item.Contents.Trim();
-            rows.Add([new($"{item.PageIndex + 1}"), new(item.Label), new(said.Groups["n"].Value.Trim(), Right: true), new(unit), new(note), new(item.Author)]);
-            if (spec.Kind != OverlayKind.Angle) totals.Add((item.Label, unit, number.Value));
-        }
-        if (rows.Count == 1) { SetStatus(T("Este PDF no tiene medidas. Se ponen en Comentar › Medir.")); return; }
-        int count = rows.Count - 1;
-        foreach (var kind in totals.GroupBy(t => (t.What, t.Unit)))
-            rows.Add([new(""), new(T($"Total: {kind.Key.What}"), Bold: true), new(kind.Sum(k => k.Value).ToString("#,##0.00", Texts.Culture), Bold: true, Right: true), new(kind.Key.Unit, Bold: true), new(""), new("")]);
-        var block = new SheetBlock(rows, [6, 16, 14, 8, 30, 18], Ruled: false, Table: true);
+        IReadOnlyList<Measured> all = await ReadMeasuresAsync();
+        if (session != _session) return;
+        if (all.Count == 0) { SetStatus(T("Este PDF no tiene medidas. Se ponen en Comentar › Medir.")); return; }
         string name = Path.GetFileNameWithoutExtension(session.DisplayName) + T(" (medidas)");
         if (to is null)
         {
@@ -350,10 +409,10 @@ public sealed partial class MainWindow
             if (file?.TryGetLocalPath() is not { } path) return;
             to = path;
         }
-        byte[] made = Path.GetExtension(to).Equals(".csv", StringComparison.OrdinalIgnoreCase) ? SheetWriter.Csv(block, ';') : SheetWriter.Excel([(T("Medidas"), [block])]);
+        byte[] made = Path.GetExtension(to).Equals(".csv", StringComparison.OrdinalIgnoreCase) ? SheetWriter.Csv(TakeoffList.Detail(all, all.Any(m => m.Part.Length > 0 || m.Price is not null)), ';') : SheetWriter.Excel(TakeoffList.Sheets(all));
         try { await File.WriteAllBytesAsync(to, made); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus(T($"No se pudo guardar: {Reason.Of(e)}"), Paleta.Bad); return; }
-        SetStatus(T($"{Plural(count, T("medida exportada"), T("medidas exportadas"))} en {Path.GetFileName(to)}."), Paleta.Good);
+        SetStatus(T($"{Plural(all.Count, T("medida exportada"), T("medidas exportadas"))} en {Path.GetFileName(to)}."), Paleta.Good);
     }
 
     /// <summary>Un PDF nuevo con la lista de comentarios: página, quién, qué dice y sus respuestas.</summary>

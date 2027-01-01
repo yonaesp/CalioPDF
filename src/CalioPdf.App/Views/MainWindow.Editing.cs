@@ -343,11 +343,11 @@ public sealed partial class MainWindow
         else if (_zone is { } zone) BuildZonePanel(panel, zone);
         else if (_placing is { } kind && _placingSpec is { } placing)
         {
-            panel.Children.Add(Heading(new OverlayItem(0, 0, 0, "", default, placing, "", "", null).Label));
+            panel.Children.Add(Heading(_keptMark is { } mine ? mine.Mark.Name : _holeOf is null ? new OverlayItem(0, 0, 0, "", default, placing, "", "", null).Label : T("Hueco")));
             panel.Children.Add(_placingHint = Muted(_status.Text ?? ""));
-            if (kind is not (OverlayKind.Image or OverlayKind.Signature or OverlayKind.Seal))
-                OverlayControls(panel, placing, next => { _placingSpec = next; _prefs.Remember(next); });
-            panel.Children.Add(WideButton(Icons.Close, T("Terminar (Esc)"), () => { StopPlacing(); SetStatus(""); }));
+            if (kind is not (OverlayKind.Image or OverlayKind.Signature or OverlayKind.Seal) && _holeOf is null)
+                OverlayControls(panel, placing, next => { _placingSpec = next; RememberLook(next); CountChanged(); });
+            panel.Children.Add(WideButton(Icons.Close, T("Terminar (Esc)"), () => { if (_counting) { _ = EndCountAsync(); return; } StopPlacing(); SetStatus(""); }));
         }
         else if (_groupPage is not null) BuildGroupPanel(panel);
         else if (_picked is { } picked) BuildObjectPanel(panel, picked);

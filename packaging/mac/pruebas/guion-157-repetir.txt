@@ -1,0 +1,195 @@
+# Repetir marcas: numeradas, en otras páginas, grupos, trazo, tamaño exacto, mis herramientas y sello con más datos
+open /workspace/bench-out/hojas.pdf
+wait 1200
+onpages 0 0 0 0 0
+# Numeradas: cada clic pone la siguiente, y con otro prefijo empieza otra serie
+place Number
+mouse 1 50,50
+mouse 1 100,50
+numbers 1:1 1:2
+panelset Delante=F-
+mouse 1 150,50
+mouse 1 200,50
+panelset Siguiente=9
+screenshot /workspace/bench-out/app/157-numerando.png
+mouse 1 250,50
+mouse 2 50,50
+numbers 1:1 1:2 1:F-1 1:F-2 1:F-9 2:F-10
+panelset Delante=
+panelset Siguiente=c
+mouse 3 250,60
+mouse 3 300,60
+numbers 1:1 1:2 1:F-1 1:F-2 1:F-9 2:F-10 3:C 3:D
+key Escape
+mouse 1 350,300
+numbers 1:1 1:2 1:F-1 1:F-2 1:F-9 2:F-10 3:C 3:D
+# Renumerar quita los huecos de su serie, en un solo paso
+rightclick 1 250,50
+menu Renumerar sin huecos
+expect Cambiadas 2
+numbers 1:1 1:2 1:F-1 1:F-2 1:F-3 2:F-4 3:C 3:D
+undo
+numbers 1:1 1:2 1:F-1 1:F-2 1:F-9 2:F-10 3:C 3:D
+redo
+mouse 1 100,50
+panelset Número=7
+numbers 1:1 1:7 1:F-1 1:F-2 1:F-3 2:F-4 3:C 3:D
+panelpress Seguir numerando
+mouse 1 300,50
+key Escape
+numbers 1:1 1:7 1:F-1 1:F-2 1:F-3 1:8 2:F-4 3:C 3:D
+# Un sello en las demás páginas, cada una de un tamaño y un giro
+place Stamp VISTO
+mouse 1 320,120
+onpages 7 1 2 0 0
+rightclick 1 320,120
+menu Repetir en otras páginas
+dialogput Páginas=1
+dialogok
+dialogshot /workspace/bench-out/app/157-repetir.png
+dialogput Páginas=2, 3-5
+dialogok
+expect Repetido en 4 páginas
+onpages 7 2 3 1 1
+group 0t 0r 0i 1a
+undo
+onpages 7 1 2 0 0
+redo
+# Agrupar: un clic los coge todos, doble clic solo uno
+mouse 1 320,120
+shiftmouse 1 50,50
+group 0t 0r 0i 2a
+panelpress Agrupar
+expect Agrupados
+group 0t 0r 0i 2a
+mouse 1 380,580
+group 0t 0r 0i 0a
+mouse 1 50,50
+group 0t 0r 0i 2a
+mouse 1 50,50
+group 0t 0r 0i 2a
+mouse 1 50,50 70,80
+group 0t 0r 0i 2a
+dblclick 1 70,80
+group 0t 0r 0i 1a
+mouse 1 380,580
+# La copia es otro grupo
+mouse 1 70,80
+key Ctrl+C
+key Ctrl+V
+group 0t 0r 0i 2a
+specsays -
+mouse 1 380,580
+mouse 1 62,76
+specsays no: -
+panelpress Desagrupar
+specsays no: Group
+# Trazo, puntas y largo exacto
+place Line
+mouse 1 50,200 200,200
+panelchoose Trazo=Guiones
+specsays "Dash":"Dashes"
+panelchoose Acaba en=Flecha
+panelchoose Empieza en=Punto
+specsays "Head":"Arrow"
+panelset Largo (mm)=100
+box
+screenshot /workspace/bench-out/app/157-linea.png
+# Una forma de varios puntos, con rayado y con borde de nube
+place Polygon
+mouse 1 60,300
+mouse 1 160,300
+mouse 1 180,380
+mouse 1 100,350
+dblclick 1 60,400
+panelchoose Rayado=Cruzado
+specsays "Hatch":"Crossed"
+paneltick Borde de nube
+specsays "Kind":"Cloud"
+specsays "Hatch":"Crossed"
+screenshot /workspace/bench-out/app/157-nube.png
+paneltick Borde de nube
+specsays "Kind":"Polygon"
+# Un recuadro de medida exacta
+place Rectangle
+mouse 1 220,300 300,360
+panelset Ancho (mm)=50
+panelset Alto (mm)=20
+box
+# Mis herramientas
+mouse 1 301,142
+panelsays Sello
+rightclick 1 301,142
+menu Guardar en Mis herramientas
+dialogput Nombre=Visto bueno
+dialogput Tema=Obra
+dialogshot /workspace/bench-out/app/157-guardar.png
+dialogok
+expect guardada en Mis herramientas
+kept Visto bueno
+mouse 1 380,580
+panelsays Mis herramientas
+screenshot /workspace/bench-out/app/157-panel.png
+key D1
+expect Haz clic donde quieras poner
+mouse 4 150,200
+onpages 12 2 3 2 1
+group 0t 0r 0i 1a
+place Distance
+mouse 1 40,450 200,450
+panelset Partida=02.03
+panelset Precio por mm=12.5
+rightclick 1 120,450
+menu Guardar en Mis herramientas
+dialogok
+kept Visto bueno, 02.03
+mouse 1 380,580
+key D2
+mouse 5 60,200 300,200
+specsays "Item":"02.03"
+specsays "Price":12.5
+keptexport /tmp/157-herramientas.json
+expect Exportadas 2
+keptforget
+kept
+keptimport /tmp/157-herramientas.json
+expect Añadidas 2
+kept Visto bueno, 02.03
+keptimport /tmp/157-herramientas.json
+expect No hay ninguna nueva
+keptimport /workspace/bench-out/hojas.pdf
+expect No se pudo abrir
+# Pegar en el mismo sitio de otra página
+mouse 1 301,142
+key Ctrl+C
+mouse 5 590,390
+rightclick 5 590,390
+menu Pegar en el mismo sitio
+expect pegado
+onpages 13 2 3 2 3
+# El sello, con la hora y el fichero debajo
+stamp
+dialogput La hora=sí
+dialogput El nombre del fichero=sí
+dialogshot /workspace/bench-out/app/157-sello.png
+dialogok
+mouse 4 150,80
+specsays hojas.pdf
+# El imán, también al dibujar: una línea se engancha a la esquina de lo que hay en la página
+page 2
+place Rectangle
+mouse 2 100,200 300,400
+rightclick 2 100,300
+menu Fijar a la página
+magnet on
+lines
+place Line
+wait 600
+mouse 2 104,204 150,260 296,396
+box
+specsays Line
+magnet off
+items
+screenshot /workspace/bench-out/app/157-final.png
+save /workspace/bench-out/app/157-repetir.pdf
+quit

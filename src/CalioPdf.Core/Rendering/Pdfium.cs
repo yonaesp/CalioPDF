@@ -195,6 +195,9 @@ public readonly record struct PageGeometry(double CropLeft, double CropBottom, d
     public double Width => CropRight - CropLeft;
     public double Height => CropTop - CropBottom;
     /// <summary>Ancho y alto en puntos tal como se ve la página (con el giro aplicado).</summary>
+    /// <summary>La misma página, vista con más cuartos de vuelta a la derecha.</summary>
+    public PageGeometry Turned(int quarters) => this with { Rotation = (Rotation + quarters) & 3 };
+
     public (double Width, double Height) Displayed => Rotation % 2 == 0 ? (Width, Height) : (Height, Width);
 
     /// <summary>Pasa un punto del espacio de usuario PDF a píxeles de pantalla con la escala dada (puntos → px).</summary>
@@ -362,9 +365,10 @@ public sealed partial class PdfiumDocument : IDisposable
     }
 
     /// <summary>Pinta una página. <paramref name="scale"/> son píxeles por punto (1 = 72 ppp).</summary>
-    public PageBitmap Render(int index, double scale, bool annotations = true)
+    /// <param name="turn">Cuartos de vuelta de más, a la derecha: la página se ve girada, pero el documento no cambia.</param>
+    public PageBitmap Render(int index, double scale, bool annotations = true, int turn = 0)
     {
-        (int width, int height) = SizeAt(GetGeometry(index), scale);
+        (int width, int height) = SizeAt(GetGeometry(index).Turned(turn), scale);
         if ((long)width * height > MostPixels)
         {
             double shrink = Math.Sqrt(MostPixels / ((double)width * height));
@@ -373,22 +377,22 @@ public sealed partial class PdfiumDocument : IDisposable
             // Una página larguísima y muy estrecha: el lado corto se queda en 1 y el largo seguiría pasándose.
             (width, height) = ((int)Math.Min(width, MostPixels / height), (int)Math.Min(height, MostPixels / width));
         }
-        return Paint(index, scale, width, height, 0, 0, width, height, annotations);
+        return Paint(index, scale, width, height, 0, 0, width, height, annotations, turn);
     }
 
     /// <summary>Pinta solo un trozo de la página, con los mismos píxeles que tendría entera a esa escala. Es lo que deja ver un plano nítido a mucho zoom.</summary>
-    public PageBitmap RenderPart(int index, double scale, int left, int top, int width, int height, bool annotations = true)
+    public PageBitmap RenderPart(int index, double scale, int left, int top, int width, int height, bool annotations = true, int turn = 0)
     {
-        (int all, int high) = SizeAt(GetGeometry(index), scale);
+        (int all, int high) = SizeAt(GetGeometry(index).Turned(turn), scale);
         left = Math.Clamp(left, 0, all - 1);
         top = Math.Clamp(top, 0, high - 1);
         width = Math.Clamp(width, 1, all - left);
         height = Math.Clamp(height, 1, high - top);
         if ((long)width * height > MostPixels) throw new ArgumentOutOfRangeException(nameof(width));
-        return Paint(index, scale, all, high, left, top, width, height, annotations);
+        return Paint(index, scale, all, high, left, top, width, height, annotations, turn);
     }
 
-    private PageBitmap Paint(int index, double scale, int all, int high, int left, int top, int width, int height, bool annotations)
+    private PageBitmap Paint(int index, double scale, int all, int high, int left, int top, int width, int height, bool annotations, int turn)
     {
         byte[] pixels = new byte[width * height * 4];
         var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
@@ -403,9 +407,9 @@ public sealed partial class PdfiumDocument : IDisposable
                 {
                     Native.FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
                     int flags = Native.FlagLcdText | (annotations ? Native.FlagAnnotations : 0);
-                    Native.FPDF_RenderPageBitmap(bitmap, page, -left, -top, all, high, 0, flags);
+                    Native.FPDF_RenderPageBitmap(bitmap, page, -left, -top, all, high, turn & 3, flags);
                     // Las casillas de un formulario no van con las demás anotaciones: sin esto, uno relleno se ve en blanco.
-                    if (annotations && Form() is var form && form != IntPtr.Zero) Native.FPDF_FFLDraw(form, bitmap, page, -left, -top, all, high, 0, flags);
+                    if (annotations && Form() is var form && form != IntPtr.Zero) Native.FPDF_FFLDraw(form, bitmap, page, -left, -top, all, high, turn & 3, flags);
                 }
                 finally
                 {

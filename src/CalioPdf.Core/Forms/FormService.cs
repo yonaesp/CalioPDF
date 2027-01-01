@@ -19,7 +19,22 @@ public enum FormKind { Text, Check, Radio, Combo, List, Button, Signature }
 public enum FormFormat { None, Number, Money, Percent, Date }
 
 /// <summary>Con qué se calcula solo: lo que en Acrobat es la pestaña «Calcular».</summary>
-public enum FormTotal { None, Sum, Product, Average, Minimum, Maximum }
+public enum FormTotal { None, Sum, Product, Average, Minimum, Maximum, Formula }
+
+/// <summary>Cómo se pasa de una casilla a otra con Tab: lo que dice la página (<c>/Tabs</c>).</summary>
+public enum TabOrder { Rows, Columns, List }
+
+/// <summary>Lo que hace sola una casilla de texto: su formato, su cuenta y lo que admite.</summary>
+public sealed record FormScripts(FormFormat Format = FormFormat.None, int Decimals = 2, FormTotal Total = FormTotal.None)
+{
+    /// <summary>Con qué casillas se calcula el total.</summary>
+    public IReadOnlyList<string> Of { get; init; } = [];
+    /// <summary>La cuenta escrita a mano, con <see cref="FormTotal.Formula"/>.</summary>
+    public string Formula { get; init; } = "";
+    public FormRule? Rule { get; init; }
+    /// <summary>Los puso otro programa y no se entienden: al cambiar la casilla se dejan como están.</summary>
+    public bool Own { get; init; }
+}
 
 /// <summary>Una casilla de un formulario en su página. Un campo puede tener varias (los botones de opción).</summary>
 public sealed record FormField
@@ -55,8 +70,27 @@ public sealed record FormField
     public bool IsDate { get; init; }
     /// <summary>Tiene formato de número, importe o porcentaje.</summary>
     public bool IsNumber { get; init; }
+    /// <summary>Con número: su formato es «1,234.50», como en Estados Unidos. Lo escrito en ella se lee así, igual que en Acrobat.</summary>
+    public bool Point { get; init; }
+    /// <summary>Qué se admite en ella.</summary>
+    public FormRule? Rule { get; init; }
+    /// <summary>Color del borde, del fondo y de la letra, #RRGGBB. El borde y el fondo pueden faltar.</summary>
+    public string? Border { get; init; } = "#000000";
+    public string? Fill { get; init; } = "#FFFFFF";
+    public string Ink { get; init; } = "#000000";
+    public double Line { get; init; } = 1;
+    public PdfFormFieldBorderStyle Edge { get; init; }
+    /// <summary>Con qué se marca una casilla de marcar.</summary>
+    public PdfCheckBoxMark Mark { get; init; }
+    public PdfFormFieldVisibility Show { get; init; }
+    /// <summary>Lo que pone en un botón, y lo que hace al pulsarlo.</summary>
+    public string Caption { get; init; } = "";
+    public FieldAction? Action { get; init; }
+    /// <summary>Su puesto en la lista de la página, y si Tab va por esa lista.</summary>
+    public int Place { get; init; }
+    public TabOrder Order { get; init; }
     /// <summary>Sin borde ni fondo: para un impreso que ya trae dibujados sus huecos.</summary>
-    public bool Bare { get; init; }
+    public bool Bare { get => Border is null && Fill is null; init { if (value) Border = Fill = null; } }
 
     public bool On => Kind is FormKind.Check or FormKind.Radio && OnValue.Length > 0 && Value == OnValue;
     /// <summary>Se ve en la pantalla: ni está escondida ni mide tan poco que nadie sabría que está.</summary>
@@ -72,9 +106,10 @@ public static partial class FormService
     private const long ReadOnlyFlag = 1, RequiredFlag = 1 << 1, MultilineFlag = 1 << 12, PasswordFlag = 1 << 13, RadioFlag = 1 << 15, PushFlag = 1 << 16,
         ComboFlag = 1 << 17, EditFlag = 1 << 18, MultiFlag = 1 << 21, CombFlag = 1 << 24, HiddenFlag = 1 << 1;
 
-    public static IReadOnlyList<FormField> Read(byte[] bytes) => Read(TextEditService.OpenDocument(bytes));
+    public static IReadOnlyList<FormField> Read(byte[] bytes, bool hidden = false) => Read(TextEditService.OpenDocument(bytes), hidden);
 
-    public static IReadOnlyList<FormField> Read(PdfDocument document)
+    /// <param name="hidden">También las que están escondidas: para prepararlas, para las cuentas y para no repetir un nombre.</param>
+    public static IReadOnlyList<FormField> Read(PdfDocument document, bool hidden = false)
     {
         if (!HasForm(document)) return [];
         var fields = new List<FormField>();
@@ -84,11 +119,16 @@ public static partial class FormService
         HashSet<string> computed = [.. scripts.Where(s => s.Trigger == PdfFormScriptTrigger.Calculate).Select(s => s.FieldName)];
         HashSet<string> dates = [.. scripts.Where(s => s.Trigger == PdfFormScriptTrigger.Format && s.Script.TrimStart().StartsWith("AFDate_", StringComparison.Ordinal) && s.Script.Contains("dd/mm/yyyy")).Select(s => s.FieldName)];
         HashSet<string> numbers = [.. scripts.Where(s => s.Trigger == PdfFormScriptTrigger.Format && s.Script.Length < 2000 && NumberScript().IsMatch(s.Script)).Select(s => s.FieldName)];
+        HashSet<string> points = [.. scripts.Where(s => numbers.Contains(s.FieldName) && s.Trigger == PdfFormScriptTrigger.Format && WithPoint(s.Script)).Select(s => s.FieldName)];
+        ILookup<string, PdfFormFieldScript> checks = scripts.Where(s => s.Trigger is PdfFormScriptTrigger.Validate or PdfFormScriptTrigger.Keystroke).ToLookup(s => s.FieldName);
+        IReadOnlyList<PageNode> nodes = PdfAccess.Pages(document);
         int pages = PdfDocumentInformation.Read(document).PageCount;
         for (int page = 0; page < pages; page++)
+        {
+            TabOrder order = page < nodes.Count ? OrderOf(document, nodes[page].Dictionary) : TabOrder.Rows;
             foreach (PdfFormWidgetInfo w in PdfFormWidgetReader.ReadPage(document, page))
             {
-                if (w.FieldName.Length == 0 || (w.AnnotationFlags & HiddenFlag) != 0) continue;
+                if (w.FieldName.Length == 0 || !hidden && (w.AnnotationFlags & HiddenFlag) != 0) continue;
                 FormKind? kind = w.FieldKind switch
                 {
                     PdfFormFieldKind.Text => FormKind.Text,
@@ -99,6 +139,7 @@ public static partial class FormService
                 };
                 if (kind is not { } k) continue;
                 Match size = FontSizeOf().Match(Short(w.DefaultAppearance, 500));
+                PdfDictionary? marks = k is FormKind.Check or FormKind.Radio or FormKind.Button ? MarksOf(document, w.ObjectNumber, w.Generation) : null;
                 double letter = size.Success && double.TryParse(size.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double said) && double.IsFinite(said) ? said : 0;
                 fields.Add(new FormField
                 {
@@ -111,10 +152,14 @@ public static partial class FormService
                     Multiline = k == FormKind.Text && (w.Flags & MultilineFlag) != 0, Password = k == FormKind.Text && (w.Flags & PasswordFlag) != 0,
                     Comb = k == FormKind.Text && (w.Flags & CombFlag) != 0 && w.MaximumLength > 0, MaxLength = Math.Max(0, w.MaximumLength),
                     Editable = k == FormKind.Combo && (w.Flags & EditFlag) != 0, MultiSelect = k == FormKind.List && (w.Flags & MultiFlag) != 0,
-                    FontSize = letter, Align = w.Alignment, Bare = w.BorderColor is null && w.BackgroundColor is null,
-                    Computed = computed.Contains(w.FieldName), IsDate = dates.Contains(w.FieldName), IsNumber = numbers.Contains(w.FieldName)
+                    FontSize = letter, Align = w.Alignment, Border = Hex(w.BorderColor), Fill = Hex(w.BackgroundColor), Ink = InkOf(Short(w.DefaultAppearance, 500)), Line = Math.Clamp(w.BorderWidth, 0, 12), Edge = w.BorderStyle,
+                    Show = ShowOf(w.AnnotationFlags), Place = w.AnnotationIndex, Order = order,
+                    Mark = k == FormKind.Button ? default : MarkOf(marks), Caption = k == FormKind.Button ? PdfAccess.ReadText(marks is null ? null : PdfAccess.Get(document, marks, "CA")) ?? "" : "",
+                    Rule = k == FormKind.Text && checks.Contains(w.FieldName) ? FormRule.Read(checks[w.FieldName].FirstOrDefault(s => s.Trigger == PdfFormScriptTrigger.Validate)?.Script, checks[w.FieldName].FirstOrDefault(s => s.Trigger == PdfFormScriptTrigger.Keystroke)?.Script) : null,
+                    Computed = computed.Contains(w.FieldName), IsDate = dates.Contains(w.FieldName), IsNumber = numbers.Contains(w.FieldName), Point = points.Contains(w.FieldName)
                 });
             }
+        }
         return fields;
     }
 
@@ -202,11 +247,12 @@ public static partial class FormService
     // ───────────────────────── Rellenar ─────────────────────────
 
     /// <summary>Pone los valores y rehace lo que se calcula con ellos. En una lista con varias elegidas van todas; una casilla se quita con vacío.</summary>
-    public static byte[] Fill(byte[] source, IReadOnlyDictionary<string, IReadOnlyList<string>> values)
+    /// <param name="stored">Los valores salen de otra casilla y no de una persona: «2.625» es dos coma seis.</param>
+    public static byte[] Fill(byte[] source, IReadOnlyDictionary<string, IReadOnlyList<string>> values, bool stored = false)
     {
         if (values.Count == 0) return source;
         PdfDocument document = OpenUpright(ref source);
-        ILookup<string, FormField> fields = Read(document).ToLookup(f => f.Name);
+        ILookup<string, FormField> fields = Read(document, hidden: true).ToLookup(f => f.Name);
         var editor = new PdfIncrementalPageEditor(document);
         foreach (var (name, now) in values)
         {
@@ -214,7 +260,7 @@ public static partial class FormService
             Set(editor, field, now);
         }
         byte[] filled = editor.Build();
-        return Recalculate(filled, [.. values.Keys]);
+        return Recalculate(filled, [.. values.Keys], stored ? null : values.Keys.ToHashSet());
     }
 
     public static byte[] Fill(byte[] source, string name, string value) => Fill(source, new Dictionary<string, IReadOnlyList<string>> { [name] = [value] });
@@ -247,7 +293,9 @@ public static partial class FormService
         text.All(c => c is < (char)0x80 or >= (char)0xA0 and <= (char)0xFF) ? null : SystemFontIndex.BundledLiberation("Sans", false, false);
 
     /// <summary>Los totales se rehacen y los números, importes y fechas se enseñan con su formato (el valor guardado queda sin él).</summary>
-    private static byte[] Recalculate(byte[] source, IReadOnlyCollection<string> touched)
+    /// <param name="touched">Las que hay que volver a dibujar aunque su valor sea el mismo.</param>
+    /// <param name="typed">Las que traen lo que ha escrito una persona: ahí «2.625» son dos mil seiscientos. En las demás ya está guardado, y son dos coma seis.</param>
+    private static byte[] Recalculate(byte[] source, IReadOnlyCollection<string> touched, IReadOnlySet<string>? typed = null)
     {
         PdfDocument document = OpenUpright(ref source);
         IReadOnlyList<PdfFormFieldScript> scripts = PdfFormCalculation.ReadScripts(document);
@@ -255,23 +303,34 @@ public static partial class FormService
         HashSet<string> computed = [.. scripts.Where(s => s.Trigger == PdfFormScriptTrigger.Calculate).Select(s => s.FieldName)];
         HashSet<string> formatted = [.. scripts.Where(s => s.Trigger == PdfFormScriptTrigger.Format).Select(s => s.FieldName)];
         IReadOnlyDictionary<string, string> stored = PdfFormCalculation.ReadValues(document);
-        // «259,25» también es un número para las cuentas, aunque la casilla no tenga formato.
-        var numbers = stored.Where(v => ParseNumber(v.Value) is not null).ToDictionary(v => v.Key, v => ParseNumber(v.Value)!.Value.ToString("0.##########", CultureInfo.InvariantCulture));
-        PdfFormCalculationReport report;
-        try { report = PdfFormCalculation.Evaluate(document, numbers); }
-        catch (Exception e) when (e is FormatException or ArgumentException or InvalidOperationException or NotSupportedException) { return source; }
         Dictionary<string, string> formats = scripts.Where(s => s.Trigger == PdfFormScriptTrigger.Format).DistinctBy(s => s.FieldName).ToDictionary(s => s.FieldName, s => s.Script);
-        ILookup<string, FormField> fields = Read(document).ToLookup(f => f.Name);
+        // «259,25» también es un número para las cuentas, aunque la casilla no tenga formato. Sin formato ni cuenta, lo guardado es lo que se escribió.
+        var numbers = new Dictionary<string, string>();
+        foreach (var (name, said) in stored)
+        {
+            string? shape = formats.GetValueOrDefault(name) is { Length: < 2000 } f && NumberScript().IsMatch(f) ? f : null;
+            bool byHand = typed?.Contains(name) == true || shape is null && !computed.Contains(name);
+            if ((byHand ? ParseNumber(said, shape is not null && WithPoint(shape)) : StoredNumber(said)) is { } v) numbers[name] = v.ToString("0.##########", CultureInfo.InvariantCulture);
+        }
+        Dictionary<string, string> sums = scripts.Where(s => s.Trigger == PdfFormScriptTrigger.Calculate).DistinctBy(s => s.FieldName).ToDictionary(s => s.FieldName, s => s.Script);
+        Dictionary<string, Formula> written = Written(sums, [.. stored.Keys]);
+        PdfFormCalculationReport report;
+        try { report = Evaluate(document, numbers, written); }
+        catch (Exception e) when (e is FormatException or ArgumentException or InvalidOperationException or NotSupportedException) { return source; }
+        ILookup<string, FormField> fields = Read(document, hidden: true).ToLookup(f => f.Name);
         var editor = new PdfIncrementalPageEditor(document);
         var raw = new Dictionary<string, string>();
         bool any = false;
         foreach (PdfFormCalculationEntry entry in report.Fields)
         {
-            if (entry.Status != PdfFormScriptStatus.Evaluated || fields[entry.FieldName].FirstOrDefault() is not { Kind: FormKind.Text } field) continue;
-            bool changed = computed.Contains(entry.FieldName) && entry.Value != stored.GetValueOrDefault(entry.FieldName, "");
-            if (!changed && !(touched.Contains(entry.FieldName) && formatted.Contains(entry.FieldName))) continue;
+            if (fields[entry.FieldName].FirstOrDefault() is not { Kind: FormKind.Text }) continue;
+            // El estado junta la cuenta, el formato y la comprobación: que no se entienda una no quita que las otras estén bien.
+            bool whole = entry.Status == PdfFormScriptStatus.Evaluated;
+            bool counted = computed.Contains(entry.FieldName) && (whole || written.ContainsKey(entry.FieldName) || SimpleTotal().IsMatch(sums[entry.FieldName].Trim()));
+            bool changed = counted && entry.Value != stored.GetValueOrDefault(entry.FieldName, "");
+            if (!changed && !(touched.Contains(entry.FieldName) && formatted.Contains(entry.FieldName) && (whole || NumberScript().IsMatch(formats[entry.FieldName])))) continue;
             string value = formats.ContainsKey(entry.FieldName) || changed ? entry.Value : stored[entry.FieldName];
-            if (formats.TryGetValue(entry.FieldName, out string? script) && script.Length < 2000 && NumberScript().IsMatch(script) && ParseNumber(value) is { } number) value = number.ToString("0.##########", CultureInfo.InvariantCulture);
+            if (formats.TryGetValue(entry.FieldName, out string? script) && script.Length < 2000 && NumberScript().IsMatch(script) && StoredNumber(numbers.GetValueOrDefault(entry.FieldName) is { } own && !changed ? own : value) is { } number) value = number.ToString("0.##########", CultureInfo.InvariantCulture);
             string display = script is not null ? Display(script, value) ?? entry.DisplayValue : value;
             editor.SetTextFieldValue(entry.FieldName, display, FontFor(display));
             any = true;
@@ -288,15 +347,24 @@ public static partial class FormService
         return update.Build();
     }
 
-    /// <summary>Un número escrito como sea: «1234.5», «1.234,50», «259,25 €». «1.234» son mil doscientos treinta y cuatro.</summary>
-    public static double? ParseNumber(string text)
+    /// <summary>Un número escrito por una persona, como sea: «1234.5», «1.234,50», «259,25 €». «1.234» son mil doscientos treinta y cuatro. Lo que ya está guardado se lee con <see cref="StoredNumber"/>.</summary>
+    /// <param name="point">La casilla es de las de «1,234.50»: ahí «1.234» es uno coma dos.</param>
+    public static double? ParseNumber(string text, bool point = false)
     {
         if (text.Length > 64) return null;
-        string t = text.Replace("€", "").Replace("%", "").Replace("\u00a0", "").Replace(" ", "");
-        if (Grouped().IsMatch(t)) t = t.Replace(".", "").Replace(',', '.');
+        string t = text.Replace("€", "").Replace("$", "").Replace("%", "").Replace("\u00a0", "").Replace(" ", "");
+        if (point && GroupedByComma().IsMatch(t)) t = t.Replace(",", "");
+        else if (!point && Grouped().IsMatch(t)) t = t.Replace(".", "").Replace(',', '.');
         else if (t.Contains(',') && !t.Contains('.')) t = t.Replace(',', '.');
         return Plain().IsMatch(t) && double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : null;
     }
+
+    /// <summary>El número de una casilla con formato o que se calcula, que se guarda con punto y sin miles: «2.625» son dos coma seis, no dos mil seiscientos veinticinco.</summary>
+    public static double? StoredNumber(string text) =>
+        text.Length <= 64 && Plain().IsMatch(text.Trim()) && double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : ParseNumber(text);
+
+    /// <summary>El formato separa los decimales con un punto.</summary>
+    private static bool WithPoint(string script) => NumberScript().Match(script.Length < 2000 ? script : "") is { Success: true } m && m.Groups[2].Value.Split(',') is { Length: > 1 } a && a[1].Trim() is "0" or "1" or "4";
 
     /// <summary>El motor lee «1234.5» como 12.345 si el formato es el español: los números se escriben aquí. Null: no es de estos formatos.</summary>
     private static string? Display(string script, string value)
@@ -304,7 +372,7 @@ public static partial class FormService
         Match m = NumberScript().Match(script.Length < 2000 ? script : "");
         if (!m.Success) return null;
         if (value.Length == 0) return "";
-        if (ParseNumber(value) is not { } number) return value;
+        if (StoredNumber(value) is not { } number) return value;
         string[] a = [.. m.Groups[2].Value.Split(',').Select(x => x.Trim())];
         int Integer(int i) => a.Length > i && int.TryParse(a[i], out int n) ? n : 0;
         bool percent = m.Groups[1].Value == "Percent";
@@ -314,7 +382,7 @@ public static partial class FormService
         string sign = number < 0 && text.Any(c => c is >= '1' and <= '9') ? "-" : "";
         if (percent) return sign + text + "%";
         Match money = Quote().Match(m.Groups[2].Value);
-        string currency = money.Success ? Regex.Unescape(money.Groups[1].Value) : "";
+        string currency = money.Success ? FromScript(money.Groups[1].Value) : "";
         text = m.Groups[2].Value.TrimEnd().EndsWith("true", StringComparison.Ordinal) ? currency + text : text + currency;
         return Integer(2) is 2 or 3 && sign.Length > 0 ? $"({text})" : sign + text;
     }
@@ -334,12 +402,13 @@ public static partial class FormService
     }
 
     /// <summary>Deja todo como estaba al abrir el formulario en blanco: cada casilla, con su valor inicial.</summary>
-    public static byte[] Clear(byte[] source, out int count)
+    /// <param name="only">Solo las que diga: un botón puede vaciar una parte.</param>
+    public static byte[] Clear(byte[] source, out int count, Func<string, bool>? only = null)
     {
         PdfDocument document = OpenUpright(ref source);
         var editor = new PdfIncrementalPageEditor(document);
         count = 0;
-        foreach (FormField field in Read(document).Where(f => f.Kind is not (FormKind.Button or FormKind.Signature)).DistinctBy(f => f.Name))
+        foreach (FormField field in Read(document, hidden: true).Where(f => f.Kind is not (FormKind.Button or FormKind.Signature) && (only is null || only(f.Name))).DistinctBy(f => f.Name))
         {
             if (field.Value == field.Default || field.Value is "" or "Off" && field.Default is "" or "Off") continue;
             editor.ResetFormField(field.Name, FontFor(field.Default));
@@ -368,36 +437,43 @@ public static partial class FormService
     {
         PdfDocument document = OpenUpright(ref source);
         var editor = new PdfIncrementalPageEditor(document);
-        if (Read(document).Any(f => f.Name == field.Name)) throw new NotSupportedException(T($"ya hay una casilla que se llama «{field.Name}»."));
+        if (Read(document, hidden: true).Any(f => f.Name == field.Name)) throw new NotSupportedException(T($"ya hay una casilla que se llama «{field.Name}»."));
         Add(editor, field);
-        return editor.Build();
+        byte[] made = editor.Build();
+        return field.Kind == FormKind.Button ? WithAction(made, field) : made;
     }
 
     private static void Add(PdfIncrementalPageEditor editor, FormField f)
     {
         PdfContentBounds b = f.Bounds;
         var data = new PdfFormFieldMetadata { Tooltip = f.Tooltip.Length > 0 ? f.Tooltip : f.Name };
-        var options = new PdfFormFieldOptions { ReadOnly = f.ReadOnly, Required = f.Required };
+        var options = new PdfFormFieldOptions { ReadOnly = f.ReadOnly, Required = f.Required, Visibility = f.Show };
         string[] texts = f.Options.Count > 0 ? [.. f.Options.Select(o => o.Text)] : [T("Opción 1"), T("Opción 2")];
         string? chosen = texts.Contains(f.Value) ? f.Value : null;
         double size = f.FontSize > 0 ? f.FontSize : Math.Clamp(Math.Round(b.Height * 0.6), 6, 12);
         TrueTypeFont? font = FontFor(f.Value + string.Concat(texts));
-        PdfFormFieldAppearanceStyle? style = f.Bare ? new PdfFormFieldAppearanceStyle { BackgroundColor = null, BorderColor = null, BorderWidth = 0 } : null;
+        var style = new PdfFormFieldAppearanceStyle
+        {
+            BackgroundColor = f.Fill is { } fill ? Overlay.OverlayService.Rgb(fill) : null, BorderColor = f.Border is { } border ? Overlay.OverlayService.Rgb(border) : null, TextColor = Overlay.OverlayService.Rgb(f.Ink),
+            BorderWidth = f.Border is null ? 0 : f.Line, BorderStyle = f.Edge
+        };
         switch (f.Kind)
         {
             case FormKind.Text:
                 editor.AddTextField(f.Page, f.Name, b.Left, b.Bottom, b.Width, b.Height, f.Value, size, new PdfTextFieldOptions
                 {
-                    ReadOnly = f.ReadOnly, Required = f.Required, Multiline = f.Multiline, Password = f.Password, Alignment = f.Align,
+                    ReadOnly = f.ReadOnly, Required = f.Required, Visibility = f.Show, Multiline = f.Multiline, Password = f.Password, Alignment = f.Align,
                     Comb = f.Comb && f.MaxLength > 0 && !f.Multiline && !f.Password, MaximumLength = f.MaxLength > 0 ? f.MaxLength : null
                 }, FontFor(f.Value + f.Default), data, f.Default, appearanceStyle: style);
                 break;
-            case FormKind.Check: editor.AddCheckBox(f.Page, f.Name, b.Left, b.Bottom, b.Width, b.Height, f.On, Ascii(f.OnValue, "Yes"), data, options, appearanceStyle: style); break;
+            case FormKind.Check: editor.AddCheckBox(f.Page, f.Name, b.Left, b.Bottom, b.Width, b.Height, f.On, Ascii(f.OnValue, "Yes"), data, options, f.Mark, appearanceStyle: style); break;
             case FormKind.Combo:
                 editor.AddComboBox(f.Page, f.Name, b.Left, b.Bottom, b.Width, b.Height, texts, chosen, f.Editable, size, font, data, options, new PdfChoiceFieldOptions { Alignment = f.Align, AppearanceStyle = style });
                 break;
             case FormKind.List: editor.AddListBox(f.Page, f.Name, b.Left, b.Bottom, b.Width, b.Height, texts, chosen, size, font, data, options, choiceOptions: new PdfChoiceFieldOptions { AppearanceStyle = style }); break;
             case FormKind.Signature: editor.AddSignatureField(f.Page, f.Name, b.Left, b.Bottom, b.Width, b.Height, data, options, appearanceStyle: style); break;
+            // Se crea con el motor y después se le pone lo que hace: no trae la orden de imprimir.
+            case FormKind.Button: editor.AddResetFormPushButton(f.Page, f.Name, b.Left, b.Bottom, b.Width, b.Height, f.Caption.Length > 0 ? f.Caption : f.Name, fontSize: size, embeddedFont: FontFor(f.Caption + f.Name), fieldMetadata: data, fieldOptions: options, appearanceStyle: style); break;
             default: throw new NotSupportedException(T("ese tipo de casilla no se crea así."));
         }
     }
@@ -406,7 +482,7 @@ public static partial class FormService
     public static byte[] AddOptions(byte[] source, string name, string tooltip, IReadOnlyList<(int Page, PdfContentBounds Bounds, string Value)> options, bool required)
     {
         PdfDocument document = OpenUpright(ref source);
-        if (Read(document).Any(f => f.Name == name)) throw new NotSupportedException(T($"ya hay una casilla que se llama «{name}»."));
+        if (Read(document, hidden: true).Any(f => f.Name == name)) throw new NotSupportedException(T($"ya hay una casilla que se llama «{name}»."));
         return new PdfIncrementalPageEditor(document).AddRadioGroup(name, options.Select(o => new PdfRadioButtonOption(o.Page, o.Bounds.Left, o.Bounds.Bottom, o.Bounds.Width, o.Bounds.Height, Ascii(o.Value, "1"))),
             null, new PdfFormFieldMetadata { Tooltip = tooltip.Length > 0 ? tooltip : name }, new PdfFormFieldOptions { Required = required }).Build();
     }
@@ -432,104 +508,256 @@ public static partial class FormService
 
     /// <summary>La casilla número <paramref name="widget"/> de las que tiene ese campo: su número de objeto cambia de una versión a otra; esto, no.</summary>
     public static FormField Find(PdfDocument document, string name, int widget) =>
-        Read(document).Where(f => f.Name == name).ElementAtOrDefault(widget) ?? throw new NotSupportedException(T($"el formulario ya no tiene la casilla «{name}»."));
+        Read(document, hidden: true).Where(f => f.Name == name).ElementAtOrDefault(widget) ?? throw new NotSupportedException(T($"el formulario ya no tiene la casilla «{name}»."));
 
-    /// <summary>Cambia cómo es una casilla. Se quita y se vuelve a poner con sus datos, y así vale para todo: opciones, letra, líneas, límite.</summary>
-    public static byte[] Change(byte[] source, string name, FormField to, FormFormat format, int decimals, FormTotal total, IReadOnlyList<string> of, bool keepScripts = false)
+    /// <summary>Cambia cómo es una casilla. Se quita y se vuelve a poner con sus datos, y así vale para todo: opciones, letra, líneas, límite. Conserva su puesto en la lista de Tab.</summary>
+    /// <param name="scripts">Su formato, su cuenta y lo que admite. Null: se dejan los que tenga.</param>
+    public static byte[] Change(byte[] source, string name, FormField to, FormScripts? scripts)
     {
         PdfDocument document = OpenUpright(ref source);
-        FormField[] widgets = [.. Read(document).Where(f => f.Name == name)];
+        IReadOnlyList<FormField> all = Read(document, hidden: true);
+        FormField[] widgets = [.. all.Where(f => f.Name == name)];
         if (widgets.Length == 0) throw new NotSupportedException(T($"el formulario ya no tiene la casilla «{name}»."));
-        byte[] bytes = source;
-        if (widgets[0].Kind is FormKind.Radio or FormKind.Button || widgets.Length > 1)
+        if (to.Name != name && all.Any(f => f.Name == to.Name || f.Name == After(name, to.Name))) throw new NotSupportedException(T($"ya hay una casilla que se llama «{to.Name}»."));
+        FormField was = widgets[0];
+        bool group = was.Kind == FormKind.Radio || widgets.Length > 1;
+        // El nombre, la ayuda, el sitio o lo que hace se cambian sobre la que hay: rehacerla perdería lo que otro programa le puso y aquí no se lee.
+        if (group || SameLook(was, to))
         {
-            // De un grupo solo se cambian el nombre, la ayuda y si es obligatorio.
             var editor = new PdfIncrementalPageEditor(document);
             editor.SetFormFieldMetadata(name, new PdfFormFieldMetadata { Tooltip = to.Tooltip.Length > 0 ? to.Tooltip : to.Name }).SetFormFieldFlags(name, to.ReadOnly, to.Required, false);
-            bytes = editor.Build();
-            if (to.Name != name) bytes = new PdfIncrementalPageEditor(TextEditService.OpenDocument(bytes)).RenameFormField(name, to.Name).Build();
-            return bytes;
+            foreach (FormField widget in widgets.Where(w => w.Show != to.Show)) editor.SetFormWidgetVisibility(widget.ObjectNumber, widget.Generation, to.Show);
+            byte[] light = editor.Build();
+            if (!group && to.Bounds != was.Bounds) light = Move(light, name, 0, to.Bounds);
+            if (!group && was.Kind == FormKind.Button && to.Action is { } does && does != ActionOf(document, was)) light = WithAction(light, was with { Action = does });
+            if (scripts is not null && was.Kind == FormKind.Text && !SameScripts(scripts, ReadScripts(source, name))) light = SetScripts(light, name, scripts);
+            if (to.Name == name) return light;
+            return Renamed(new PdfIncrementalPageEditor(TextEditService.OpenDocument(light)).RenameFormField(name, to.Name).Build(), name, After(name, to.Name));
         }
-        if (to.Name != name && Read(document).Any(f => f.Name == to.Name)) throw new NotSupportedException(T($"ya hay una casilla que se llama «{to.Name}»."));
-        PdfObject? scripts = keepScripts && FieldObject(document, widgets[0]) is var (_, was) ? PdfAccess.Get(document, was, "AA") : null;
-        bytes = Add(Remove(source, name), to with { Page = widgets[0].Page });
-        if (scripts is not null)
+        PdfDictionary? before = FieldObject(document, was) is var (_, own) ? own : null;
+        if (was.Kind == FormKind.Button && PdfAccess.Resolve(document, new PdfIndirectReference(was.ObjectNumber, was.Generation)) is PdfDictionary drawn && PdfAccess.Get(document, drawn, "MK") is PdfDictionary looks && PdfAccess.Get(document, looks, "I") is not null)
+            throw new NotSupportedException(T("ese botón lleva una imagen, y al cambiar su aspecto la perdería. El nombre, la ayuda, el sitio y lo que hace sí se pueden cambiar."));
+        PdfObject? kept = scripts is null || was.Kind == FormKind.Text && SameScripts(scripts, ReadScripts(source, name)) ? before is null ? null : PdfAccess.Get(document, before, "AA") : null;
+        if (kept is not null) scripts = null;
+        byte[] bytes = Add(Remove(source, name), to with { Page = was.Page });
+        if (to.Kind is FormKind.Combo or FormKind.List) bytes = WithOptions(bytes, to, FlagsOf(document, before), [to.Name]);
+        // Otra casilla que se calcule con esta la busca por su nombre: con otro, su total se quedaría parado.
+        if (to.Name != name) bytes = Renamed(bytes, name, to.Name);
+        if (was.Order == TabOrder.List)
+            bytes = SetTabOrder(bytes, was.Page, TabOrder.List, [.. all.Where(f => f.Page == was.Page).OrderBy(f => f.Place).Select(f => (f.Name == name ? to.Name : f.Name, WidgetOf(all, f)))]);
+        if (kept is not null)
         {
             PdfDocument made = TextEditService.OpenDocument(bytes);
             var (reference, dictionary) = FieldObject(made, Find(made, to.Name, 0))!.Value;
             var update = new PdfIncrementalUpdateBuilder(made);
-            update.ReplaceObject(reference.ObjectNumber, PdfAccess.With(dictionary, ("AA", scripts)));
-            return Recalculate(update.Build(), [to.Name]);
+            update.ReplaceObject(reference.ObjectNumber, PdfAccess.With(dictionary, ("AA", kept)));
+            return Recalculate(InOrder(update.Build()), [to.Name]);
         }
-        return to.Kind == FormKind.Text ? SetScripts(bytes, to.Name, format, decimals, total, of) : bytes;
+        return to.Kind == FormKind.Text && scripts is not null ? SetScripts(bytes, to.Name, scripts, was.IsNumber || was.Computed) : bytes;
     }
 
-    // ───────────────────────── Formato y cálculo ─────────────────────────
+    /// <summary>Cómo queda el nombre entero de una casilla al ponerle otro: el de delante del punto es el del grupo, y no cambia.</summary>
+    public static string After(string name, string to) => to == name || !name.Contains('.') ? to : name[..(name.LastIndexOf('.') + 1)] + to;
+
+    /// <summary>Solo cambian el nombre, la ayuda, el sitio, lo que hace o si es obligatoria: el dibujo y lo que se puede escribir son los mismos.</summary>
+    private static bool SameLook(FormField a, FormField b) =>
+        a.Kind == b.Kind && a.Value == b.Value && a.Values.SequenceEqual(b.Values) && a.Options.SequenceEqual(b.Options) && a.OnValue == b.OnValue && a.Default == b.Default && a.Caption == b.Caption
+        && a.Multiline == b.Multiline && a.Password == b.Password && a.Comb == b.Comb && a.Editable == b.Editable && a.MultiSelect == b.MultiSelect && a.MaxLength == b.MaxLength && a.Mark == b.Mark
+        && a.Align == b.Align && Math.Abs(a.FontSize - b.FontSize) < 0.01 && a.Ink == b.Ink && a.Fill == b.Fill && a.Border == b.Border && (a.Border is null || a.Edge == b.Edge && Math.Abs(a.Line - b.Line) < 0.01);
+
+    private static bool SameScripts(FormScripts a, FormScripts b) =>
+        a.Format == b.Format && (a.Format is FormFormat.None or FormFormat.Date || a.Decimals == b.Decimals) && a.Total == b.Total && a.Rule == b.Rule
+        && a.Total switch { FormTotal.None => true, FormTotal.Formula => a.Formula.Trim() == b.Formula.Trim(), _ => a.Of.SequenceEqual(b.Of) };
+
+    /// <summary>El motor crea las listas con lo que se ve y nada más: aquí se les pone lo que guarda cada opción, lo que había elegido y si admiten varias.</summary>
+    private static byte[] WithOptions(byte[] source, FormField to, long flags, IReadOnlyList<string> names)
+    {
+        string[] chosen = [.. (to.Values.Count > 0 ? to.Values : to.Value.Length > 0 ? [to.Value] : []).Where(v => to.Editable || to.Options.Any(o => o.Value == v)).Distinct()];
+        if (!to.MultiSelect && chosen.Length > 1) chosen = chosen[..1];
+        if (to.Options.All(o => o.Value == o.Text) && !to.MultiSelect && chosen.Length == 0) return source;
+        PdfDocument document = TextEditService.OpenDocument(source);
+        ILookup<string, FormField> now = Read(document, hidden: true).ToLookup(f => f.Name);
+        var update = new PdfIncrementalUpdateBuilder(document);
+        foreach (string name in names)
+        {
+            if (now[name].FirstOrDefault() is not { } made || FieldObject(document, made) is not var (reference, dictionary)) continue;
+            update.ReplaceObject(reference.ObjectNumber, PdfAccess.With(dictionary,
+                // Ordenada, sin corrector y «avisar al elegir» no se enseñan, pero no se pueden perder.
+                ("Ff", new PdfInteger(FlagsOf(document, dictionary) | flags & (1 << 19 | 1 << 22 | 1 << 26) | (to.MultiSelect ? (uint)MultiFlag : 0))), ("V", null), ("I", null),
+                ("DV", to.Default.Length > 0 && to.Options.Any(o => o.Value == to.Default) ? PdfAccess.Text(to.Default) : null),
+                ("Opt", new PdfArray(to.Options.Select(o => o.Value == o.Text ? PdfAccess.Text(o.Text) : (PdfObject)new PdfArray([PdfAccess.Text(o.Value), PdfAccess.Text(o.Text)]))))));
+        }
+        byte[] listed = update.Build();
+        if (chosen.Length == 0) return listed;
+        var editor = new PdfIncrementalPageEditor(TextEditService.OpenDocument(listed));
+        Set(editor, to, chosen);
+        return editor.Build();
+    }
+
+    private static long FlagsOf(PdfDocument document, PdfDictionary? field) => field is not null && PdfAccess.Get(document, field, "Ff") is PdfInteger flags ? flags.Value : 0;
+
+    /// <summary>Cuál es entre las casillas que llevan su mismo nombre.</summary>
+    private static int WidgetOf(IReadOnlyList<FormField> all, FormField field) => all.Where(f => f.Name == field.Name).TakeWhile(f => f.ObjectNumber != field.ObjectNumber).Count();
+
+    /// <summary>Las cuentas que nombraban una casilla, con su nombre nuevo. Solo las que se entienden enteras: las de otros programas no se tocan.</summary>
+    private static byte[] Renamed(byte[] source, string from, string to)
+    {
+        PdfDocument document = TextEditService.OpenDocument(source);
+        string[] names = [.. PdfFormCalculation.ReadValues(document).Keys];
+        foreach (PdfFormFieldScript s in PdfFormCalculation.ReadScripts(document).Where(s => s.Trigger == PdfFormScriptTrigger.Calculate && s.Script.Contains(Quoted(from), StringComparison.Ordinal)))
+        {
+            FormScripts now = ReadScripts(source, s.FieldName, from);
+            if (now.Own) continue;
+            if (now.Total != FormTotal.Formula) now = now with { Of = [.. now.Of.Select(o => o == from ? to : o)] };
+            else if (Formula.Parse(now.Formula, [.. names, from], out _) is { } formula) now = now with { Formula = formula.With(from, to).ToString() };
+            source = SetScripts(source, s.FieldName, now);
+        }
+        return source;
+    }
+
+    // ───────────────────────── Formato, cálculo y comprobación ─────────────────────────
+
+    /// <summary>Un texto de un programa, sin sus barras. Una que no es de las conocidas deja la letra, como en JavaScript: aquí no puede fallar por lo que traiga un PDF.</summary>
+    internal static string FromScript(string s) => s.Contains('\\') ? Escape().Replace(s, m => m.Groups[1].Value is { Length: > 1 } code ? ((char)int.Parse(code[1..], NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToString()
+        : m.Groups[1].Value switch { "n" => "\n", "r" => "\r", "t" => "\t", var same => same }) : s;
+
+    internal static string Quoted(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n") + "\"";
+
+    /// <summary>Las cuentas escritas a mano, por casilla.</summary>
+    private static Dictionary<string, Formula> Written(IReadOnlyDictionary<string, string> sums, IReadOnlyCollection<string> names)
+    {
+        var found = new Dictionary<string, Formula>();
+        foreach (var (field, script) in sums)
+            if (Formula.Written(script) is { } text && Formula.Parse(text, names, out _, stored: true) is { } formula) found[field] = formula;
+        return found;
+    }
+
+    /// <summary>Las cuentas del formulario, con las fórmulas escritas a mano, que el motor no sabe hacer. Una puede salir de otra: se repite hasta que nada cambia.</summary>
+    private static PdfFormCalculationReport Evaluate(PdfDocument document, Dictionary<string, string> numbers, Dictionary<string, Formula> written)
+    {
+        PdfFormCalculationReport report = PdfFormCalculation.Evaluate(document, numbers);
+        for (int round = 0; written.Count > 0 && round < 12; round++)
+        {
+            var now = report.Fields.ToDictionary(f => f.FieldName, f => f.Value);
+            bool same = true;
+            foreach (var (field, formula) in written)
+            {
+                string made = formula.Result(n => now.TryGetValue(n, out string? v) ? StoredNumber(v) : null) is { } result ? Math.Round(result, 10).ToString("0.##########", CultureInfo.InvariantCulture) : "";
+                if (now.GetValueOrDefault(field, "") == made) continue;
+                numbers[field] = now[field] = made;
+                same = false;
+            }
+            if (same) break;
+            report = PdfFormCalculation.Evaluate(document, numbers);
+        }
+        return report;
+    }
 
     /// <summary>Los guarda con las órdenes de Acrobat, y así también valen al abrirlo allí.</summary>
-    public static byte[] SetScripts(byte[] source, string name, FormFormat format, int decimals, FormTotal total, IReadOnlyList<string> of)
+    /// <param name="stored">Lo que tiene ya está guardado como número. Null: se mira en la casilla.</param>
+    public static byte[] SetScripts(byte[] source, string name, FormScripts to, bool? stored = null)
     {
         PdfDocument document = OpenUpright(ref source);
-        if (FieldObject(document, Find(document, name, 0)) is not var (reference, dictionary)) return source;
-        string args = $"{decimals}, 2, 0, 0, \"{(format == FormFormat.Money ? " €" : "")}\", false";
-        (string? format, string? key) f = format switch
+        FormField field = Find(document, name, 0);
+        if (FieldObject(document, field) is not var (reference, dictionary)) return source;
+        bool written = !(stored ?? field.IsNumber || field.Computed);
+        string args = $"{to.Decimals}, 2, 0, 0, \"{(to.Format == FormFormat.Money ? " €" : "")}\", false";
+        (string? format, string? key) f = to.Format switch
         {
             FormFormat.Number or FormFormat.Money => ($"AFNumber_Format({args});", $"AFNumber_Keystroke({args});"),
-            FormFormat.Percent => ($"AFPercent_Format({decimals}, 2);", $"AFPercent_Keystroke({decimals}, 2);"),
+            FormFormat.Percent => ($"AFPercent_Format({to.Decimals}, 2);", $"AFPercent_Keystroke({to.Decimals}, 2);"),
             FormFormat.Date => ("AFDate_FormatEx(\"dd/mm/yyyy\");", "AFDate_KeystrokeEx(\"dd/mm/yyyy\");"),
             _ => (null, null)
         };
-        string? sum = total == FormTotal.None || of.Count == 0 ? null
-            : $"AFSimple_Calculate(\"{total switch { FormTotal.Sum => "SUM", FormTotal.Product => "PRD", FormTotal.Average => "AVG", FormTotal.Minimum => "MIN", _ => "MAX" }}\", new Array({string.Join(", ", of.Select(Quoted))}));";
+        string? sum = null;
+        if (to.Total == FormTotal.Formula)
+            sum = (Formula.Parse(to.Formula, [.. PdfFormCalculation.ReadValues(document).Keys], out string problem) ?? throw new NotSupportedException(problem)).Script();
+        else if (to.Total != FormTotal.None && to.Of.Count > 0)
+            sum = $"AFSimple_Calculate(\"{to.Total switch { FormTotal.Sum => "SUM", FormTotal.Product => "PRD", FormTotal.Average => "AVG", FormTotal.Minimum => "MIN", _ => "MAX" }}\", new Array({string.Join(", ", to.Of.Select(Quoted))}));";
+        if (sum is not null && Circle(document, name, sum) is { } other)
+            throw new NotSupportedException(other == name ? T("una casilla no se puede calcular con ella misma.") : T($"«{other}» ya se calcula con «{name}»: no pueden salir la una de la otra."));
+        var (check, typed) = to.Rule?.Scripts() ?? (null, null);
         var actions = new List<(string Key, PdfObject Value)>();
         void Script(string key, string? script) { if (script is not null) actions.Add((key, PdfAccess.Dict(("S", PdfAccess.N("JavaScript")), ("JS", PdfAccess.Text(script))))); }
-        Script("F", f.format); Script("K", f.key); Script("C", sum);
+        Script("F", f.format); Script("K", f.key ?? typed); Script("V", check); Script("C", sum);
         if (actions.Count == 0 && !dictionary.ContainsKey(PdfAccess.N("AA"))) return source;
         var update = new PdfIncrementalUpdateBuilder(document);
         update.ReplaceObject(reference.ObjectNumber, PdfAccess.With(dictionary, ("AA", actions.Count == 0 ? null : PdfAccess.Dict([.. actions]))));
-        byte[] bytes = update.Build();
-        document = TextEditService.OpenDocument(bytes);
-        // Un total que se calcula con otro total va detrás de él.
-        IReadOnlyList<PdfFormFieldScript> all = [.. PdfFormCalculation.ReadScripts(document).Where(s => s.Trigger == PdfFormScriptTrigger.Calculate)];
-        var order = new List<string>();
-        void Visit(string field, int depth)
-        {
-            if (order.Contains(field) || depth > 20) return;
-            if (all.FirstOrDefault(s => s.FieldName == field)?.Script is { } script)
-                foreach (PdfFormFieldScript other in all) if (other.FieldName != field && script.Contains(Quoted(other.FieldName))) Visit(other.FieldName, depth + 1);
-            order.Add(field);
-        }
-        foreach (PdfFormFieldScript script in all) Visit(script.FieldName, 0);
-        if (order.Count > 0) bytes = new PdfIncrementalPageEditor(document).SetFormCalculationOrder(order).Build();
-        return Recalculate(bytes, [name]);
-
-        static string Quoted(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        return Recalculate(InOrder(update.Build()), [name], written ? new HashSet<string> { name } : null);
     }
 
-    /// <summary>El formato y el cálculo que tiene puestos, si son de los que sabemos cambiar. «Propio»: los puso otro programa y no se entienden.</summary>
-    public static (FormFormat Format, int Decimals, FormTotal Total, IReadOnlyList<string> Of, bool Own) ReadScripts(byte[] bytes, string name)
+    /// <summary>De qué casilla de esa cuenta se vuelve a la misma. Null: de ninguna.</summary>
+    private static string? Circle(PdfDocument document, string name, string sum)
     {
-        FormFormat format = FormFormat.None; int decimals = 2; FormTotal total = FormTotal.None; List<string> of = []; bool own = false;
-        foreach (PdfFormFieldScript s in PdfFormCalculation.ReadScripts(TextEditService.OpenDocument(bytes)).Where(s => s.FieldName == name))
+        PdfFormFieldScript[] all = [.. PdfFormCalculation.ReadScripts(document).Where(s => s.Trigger == PdfFormScriptTrigger.Calculate && s.FieldName != name)];
+        if (sum.Contains(Quoted(name), StringComparison.Ordinal)) return name;
+        foreach (PdfFormFieldScript first in all.Where(s => sum.Contains(Quoted(s.FieldName), StringComparison.Ordinal)))
         {
-            string script = s.Script.Trim();
-            Match digits = FirstNumber().Match(script);
-            if (s.Trigger == PdfFormScriptTrigger.Format)
+            var seen = new HashSet<string> { first.FieldName };
+            var next = new Queue<PdfFormFieldScript>([first]);
+            while (next.TryDequeue(out PdfFormFieldScript? one))
             {
-                format = script.StartsWith("AFNumber_Format", StringComparison.Ordinal) ? script.Contains("20ac", StringComparison.OrdinalIgnoreCase) || script.Contains('€') ? FormFormat.Money : FormFormat.Number
-                    : script.StartsWith("AFPercent_Format", StringComparison.Ordinal) ? FormFormat.Percent : script.StartsWith("AFDate_Format", StringComparison.Ordinal) ? FormFormat.Date : FormFormat.None;
-                own |= format == FormFormat.None;
-                if (format is not (FormFormat.None or FormFormat.Date) && digits.Success) decimals = int.Parse(digits.Groups[1].Value, CultureInfo.InvariantCulture);
-            }
-            else if (s.Trigger == PdfFormScriptTrigger.Calculate)
-            {
-                Match m = SimpleTotal().Match(script);
-                if (!m.Success) { own = true; continue; }
-                total = m.Groups[1].Value switch { "SUM" => FormTotal.Sum, "PRD" => FormTotal.Product, "AVG" => FormTotal.Average, "MIN" => FormTotal.Minimum, _ => FormTotal.Maximum };
-                of = [.. Quote().Matches(m.Groups[2].Value).Select(q => Regex.Unescape(q.Groups[1].Value))];
+                if (one.Script.Contains(Quoted(name), StringComparison.Ordinal)) return first.FieldName;
+                foreach (PdfFormFieldScript other in all) if (one.Script.Contains(Quoted(other.FieldName), StringComparison.Ordinal) && seen.Add(other.FieldName)) next.Enqueue(other);
             }
         }
-        return (format, decimals, total, of, own);
+        return null;
+    }
+
+    /// <summary>Un total que se calcula con otro total va detrás de él.</summary>
+    private static byte[] InOrder(byte[] bytes)
+    {
+        PdfDocument document = TextEditService.OpenDocument(bytes);
+        IReadOnlyList<PdfFormFieldScript> all = [.. PdfFormCalculation.ReadScripts(document).Where(s => s.Trigger == PdfFormScriptTrigger.Calculate)];
+        var order = new List<string>();
+        var seen = new HashSet<string>();
+        void Visit(string field)
+        {
+            // Un PDF de fuera puede traer dos que se calculan una con otra: cada una entra una vez.
+            if (!seen.Add(field)) return;
+            Limits.Deep();
+            if (all.FirstOrDefault(s => s.FieldName == field)?.Script is { } script)
+                foreach (PdfFormFieldScript other in all) if (other.FieldName != field && script.Contains(Quoted(other.FieldName))) Visit(other.FieldName);
+            order.Add(field);
+        }
+        foreach (PdfFormFieldScript script in all) Visit(script.FieldName);
+        return order.Count > 0 ? new PdfIncrementalPageEditor(document).SetFormCalculationOrder(order).Build() : bytes;
+    }
+
+    /// <summary>El formato, el cálculo y la comprobación que tiene puestos, si son de los que sabemos cambiar.</summary>
+    /// <param name="gone">Un nombre que ya no está y que sus cuentas aún dicen: sin él, la fórmula no se entendería.</param>
+    public static FormScripts ReadScripts(byte[] bytes, string name, string? gone = null)
+    {
+        PdfDocument document = TextEditService.OpenDocument(bytes);
+        var found = new FormScripts();
+        PdfFormFieldScript[] all = [.. PdfFormCalculation.ReadScripts(document).Where(s => s.FieldName == name)];
+        string? Of(PdfFormScriptTrigger trigger) => all.FirstOrDefault(s => s.Trigger == trigger)?.Script.Trim();
+        if (Of(PdfFormScriptTrigger.Format) is { } shape)
+        {
+            FormFormat format = shape.StartsWith("AFNumber_Format", StringComparison.Ordinal) ? shape.Contains("20ac", StringComparison.OrdinalIgnoreCase) || shape.Contains('€') ? FormFormat.Money : FormFormat.Number
+                : shape.StartsWith("AFPercent_Format", StringComparison.Ordinal) ? FormFormat.Percent : shape.StartsWith("AFDate_Format", StringComparison.Ordinal) ? FormFormat.Date : FormFormat.None;
+            // Con otra moneda, otros separadores u otra forma de fecha, ponerle el nuestro lo cambiaría.
+            bool ours = format == FormFormat.Date ? shape.Contains("\"dd/mm/yyyy\"", StringComparison.Ordinal) : NumberScript().Match(shape) is { Success: true } parts && parts.Groups[2].Value.Split(',') is var a && a.Length > 1 && a[1].Trim() == "2"
+                && (format == FormFormat.Percent || a.Length > 3 && a[2].Trim() == "0" && FromScript(Quote().Match(parts.Groups[2].Value).Groups[1].Value).Trim() is "" or "€");
+            found = found with { Format = format, Own = format == FormFormat.None || !ours };
+            if (format is not (FormFormat.None or FormFormat.Date) && FirstNumber().Match(shape) is { Success: true } digits) found = found with { Decimals = int.Parse(digits.Groups[1].Value, CultureInfo.InvariantCulture) };
+        }
+        if (Of(PdfFormScriptTrigger.Calculate) is { } sum)
+        {
+            if (SimpleTotal().Match(sum) is { Success: true } m)
+                found = found with
+                {
+                    Total = m.Groups[1].Value switch { "SUM" => FormTotal.Sum, "PRD" => FormTotal.Product, "AVG" => FormTotal.Average, "MIN" => FormTotal.Minimum, _ => FormTotal.Maximum },
+                    Of = [.. Quote().Matches(m.Groups[2].Value).Select(q => FromScript(q.Groups[1].Value))]
+                };
+            else if (Formula.Written(sum) is { } text && Formula.Parse(text, [.. PdfFormCalculation.ReadValues(document).Keys, .. gone is null ? [] : new[] { gone }], out _, stored: true) is { } formula) found = found with { Total = FormTotal.Formula, Formula = formula.ToString() };
+            else found = found with { Own = true };
+        }
+        string? check = Of(PdfFormScriptTrigger.Validate), typed = Of(PdfFormScriptTrigger.Keystroke);
+        FormRule? rule = FormRule.Read(check, typed);
+        // Lo que se teclea suele ir con el formato («AFNumber_Keystroke»); solo es de otro si no va con ninguno.
+        bool foreign = rule is null && (check is not null || typed is not null && found.Format == FormFormat.None);
+        return found with { Rule = rule, Own = found.Own || foreign };
     }
 
     // ───────────────────────── Reconocer las casillas de un impreso ─────────────────────────
@@ -540,7 +768,7 @@ public static partial class FormService
     public static byte[] Detect(byte[] source, IReadOnlySet<int> pages, out int count, CancellationToken cancel = default)
     {
         PdfDocument document = OpenUpright(ref source);
-        IReadOnlyList<FormField> already = Read(document);
+        IReadOnlyList<FormField> already = Read(document, hidden: true);
         HashSet<string> names = [.. already.Select(f => f.Name)];
         var editor = new PdfIncrementalPageEditor(document);
         var last = new Dictionary<string, int>();
@@ -563,7 +791,9 @@ public static partial class FormService
     [GeneratedRegex(@"([0-9.]+)\s+Tf")] private static partial Regex FontSizeOf();
     [GeneratedRegex(@"^AF(Number|Percent)_Format\s*\((.*)\)\s*;?\s*$", RegexOptions.Singleline)] private static partial Regex NumberScript();
     [GeneratedRegex(@"^[-+]?\d{1,3}(\.\d{3})+(,\d+)?$")] private static partial Regex Grouped();
+    [GeneratedRegex(@"^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$")] private static partial Regex GroupedByComma();
     [GeneratedRegex(@"^[-+]?(\d+\.?\d*|\.\d+)$")] private static partial Regex Plain();
+    [GeneratedRegex(@"\\(u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)", RegexOptions.Singleline)] private static partial Regex Escape();
     [GeneratedRegex(@"\(\s*(\d+)")] private static partial Regex FirstNumber();
     [GeneratedRegex(@"^AFSimple_Calculate\(\s*""(\w+)""\s*,\s*new Array\s*\((.*)\)\s*\)\s*;?$", RegexOptions.Singleline)] private static partial Regex SimpleTotal();
     [GeneratedRegex(@"""((?:[^""\\]|\\.)*)""")] private static partial Regex Quote();

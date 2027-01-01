@@ -1,0 +1,30 @@
+# Encabezado con cuatro márgenes y logotipo, marca de agua con sitio y capa, y Word «igual que la página»
+open /workspace/bench-out/impreso.pdf
+wait 1500
+form encabezado|ai=Empresa de Riego|ad={fecha}|bc=Página {página} de {total}|fecha=larga|primero=7|logo=/workspace/bench-out/logo.png|logo-sitio=ai|encoger=sí
+dialogshot /workspace/bench-out/app/153-encabezado.png
+dialogok
+expect Encabezado y pie
+screenshot /workspace/bench-out/app/153-puesto.png
+form encabezado|bd=Otro|añadir=sí
+dialogok
+expect Encabezado y pie
+undo
+undo
+wait 500
+form marca-de-agua|texto=COPIA|sitio=bd|ancho=30|ángulo=0|opacidad=60
+dialogshot /workspace/bench-out/app/153-marca.png
+dialogok
+expect Marca de agua
+form marca-de-agua|tipo=pdf|pdf=/workspace/bench-out/sello.pdf|hoja=2|sitio=ad|ancho=25|ángulo=0|ver=papel
+dialogshot /workspace/bench-out/app/153-sello.png
+dialogok
+expect Marca de agua
+screenshot /workspace/bench-out/app/153-solo-papel.png
+runtool marca-de-agua|tipo=pdf|pdf=/workspace/bench-out/sello.pdf|hoja=9
+runtool quitar-marcas
+expect Quitadas
+form a-word|forma=igual|imágenes=no
+dialogshot /workspace/bench-out/app/153-word.png
+key Escape
+quit

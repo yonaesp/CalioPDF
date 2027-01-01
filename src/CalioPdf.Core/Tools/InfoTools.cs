@@ -115,7 +115,7 @@ public static partial class InfoTools
             if (!Uri.TryCreate(to, UriKind.Absolute, out Uri? address)) continue;
             // El lector de texto cuenta desde la esquina de la parte visible; las anotaciones, desde el origen de la página.
             var (dx, dy) = (render.GetGeometry(m.PageIndex).CropLeft, render.GetGeometry(m.PageIndex).CropBottom);
-            var have = reader.ReadPage(m.PageIndex);
+            var have = Core.Tools.Links.Read(document, reader, m.PageIndex);
             foreach (PdfContentBounds a in m.Areas.Count > 0 ? m.Areas : [m.Bounds])
             {
                 double left = a.Left + dx, bottom = a.Bottom + dy, right = a.Right + dx, top = a.Top + dy;
@@ -147,21 +147,6 @@ public static partial class InfoTools
     }
 
     public static byte[] RemoveLink(byte[] source, int page, int index) => RemoveLinks(TextEditService.OpenDocument(source), [(page, index)]);
-
-    /// <summary>El mismo enlace, con otro destino. Se cambia en su sitio: quitarlo y ponerlo otra vez perdería su aspecto y su lugar en un documento accesible.</summary>
-    public static byte[] ChangeLink(byte[] source, int page, int index, string? address, int? target)
-    {
-        PdfDocument document = TextEditService.OpenDocument(source);
-        PageNode node = PdfAccess.Pages(document)[page];
-        if (PdfAccess.Get(document, node.Dictionary, "Annots") is not PdfArray notes || index >= notes.Count || PdfAccess.Resolve(document, notes[index]) is not PdfDictionary link) throw new NotSupportedException(T("ese enlace ya no está."));
-        PdfObject? action = address is null ? null : PdfAccess.Dict(("Type", PdfAccess.N("Action")), ("S", PdfAccess.N("URI")), ("URI", PdfAccess.Text(address)));
-        PdfObject? jump = target is { } to ? new PdfArray([PdfAccess.Pages(document)[to].Reference, PdfAccess.N("Fit")]) : null;
-        PdfDictionary changed = PdfAccess.With(link, ("A", action), ("Dest", jump), ("PA", null), ("Contents", PdfAccess.Text(address ?? T($"Ir a la página {target + 1}"))));
-        var update = new PdfIncrementalUpdateBuilder(document);
-        if (notes[index] is PdfIndirectReference own) update.ReplaceObject(own.ObjectNumber, changed);
-        else update.ReplaceObject(node.Reference.ObjectNumber, PdfAccess.With(node.Dictionary, ("Annots", new PdfArray(notes.Select((n, i) => i == index ? changed : n)))));
-        return update.Build();
-    }
 
     /// <summary>Un enlace invisible sobre esa zona (espacio de usuario): a una dirección o a una página.</summary>
     public static byte[] AddLink(byte[] source, int page, PdfContentBounds zone, string? address, int? target) => AnnotationAdder.Add(TextEditService.OpenDocument(source), [page], d =>

@@ -1,0 +1,98 @@
+# Contar, medir una pared y un círculo; la lista por partidas y el Excel
+magnet no
+open /workspace/bench-out/plano.pdf
+wait 1000
+scale 1 m
+place Area
+mouse 1 100,100
+mouse 1 300,100
+mouse 1 300,300
+mouse 1 100,300
+key Enter
+panelset Partida=01.02 Solera
+panelset Precio por m²=30
+place Area
+mouse 1 350,500
+mouse 1 450,500
+mouse 1 450,600
+mouse 1 350,600
+key Enter
+expect 12,45 m²
+# Una pared: la longitud por la altura. El zoom a medias no descoloca lo marcado
+place Perimeter
+mouse 1 100,650
+zoom 150
+mouse 1 300,650
+key Enter
+expect 7,06 m
+zoom 100
+panelset Partida=02.01 Tabique
+panelset Altura (m)=2.5
+measureis 2 17,64 m²
+# Contar: cuatro, uno fuera y otro más en la segunda página
+place Count
+mouse 1 380,150
+mouse 1 420,150
+mouse 1 460,150
+mouse 1 500,150
+mouse 1 420,150
+expect 3
+key Back
+expect 2
+# El botón Deshacer quita el último, no lo que ya había en el documento
+mouse 1 500,250
+expect 3
+undo
+expect 2
+mouse 1 500,200
+mouse 2 100,100
+mouse 2 150,100
+key Escape
+wait 600
+measureis 3 3 ud
+measureis 4 2 ud
+itemis 5
+screenshot /workspace/bench-out/app/146-contar.png
+# Se sigue contando en el mismo
+pickitem 3
+panelpress Seguir contando
+mouse 1 540,200
+key Escape
+wait 400
+measureis 3 4 ud
+itemis 5
+# A medias, guardar no pierde lo contado
+place Count
+mouse 2 300,300
+mouse 2 340,300
+apply
+wait 600
+itemis 6
+mouse 2 380,300
+key Escape
+wait 400
+measureis 5 3 ud
+itemis 6
+# Un círculo, del centro al borde: 2,82 m de radio
+place Circle
+mouse 2 300,500 380,500
+expect 25,02 m²
+panelsays 2,82 m
+# La lista, por partidas
+panelsays Círculo
+measures
+sidesays 01.02 Solera
+sidesays 62,23 m²
+sidesays 1.866,90
+sidesays 02.01 Tabique
+screenshot /workspace/bench-out/app/146-lista.png
+exportmeasures /workspace/bench-out/app/146-medidas.xlsx
+exportmeasures /workspace/bench-out/app/146-medidas.csv
+save /workspace/bench-out/app/146-medidas.pdf
+open /workspace/bench-out/app/146-medidas.pdf
+wait 1200
+itemis 7
+measureis 0 49,78 m²
+pickitem 0
+panelsays Importe: 1.493,40
+quit

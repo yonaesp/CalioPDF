@@ -1,0 +1,38 @@
+# Superponer dos revisiones: sola y a mano, con dos puntos. En la página 2 el plano de antes está corrido
+open /workspace/bench-out/rev-b.pdf
+wait 1200
+runtool superponer|otro=/workspace/bench-out/rev-a.pdf
+wait 1500
+expect 2 planos superpuestos; 1 estaba corrido y se ha encajado (hasta 3,8 mm)
+labels A-00|a01|A-02|A-03
+gopage 2
+tint 2|0.45|0.2
+screenshot /workspace/bench-out/app/149-solo.png
+open /workspace/bench-out/rev-b.pdf
+wait 1200
+runtool superponer|otro=/workspace/bench-out/rev-a.pdf|encajar=no
+wait 1500
+gopage 2
+wait 800
+tint 2|5|0.5
+magnet
+rightclick 2 600,420
+menu Encajar con dos puntos
+wait 400
+lines
+mouse 2 29,27
+mouse 2 36.5,34
+screenshot /workspace/bench-out/app/149-puntos.png
+mouse 2 201,743
+mouse 2 210,746
+wait 1500
+told Plano encajado.
+tint 2|0.45|0.2
+screenshot /workspace/bench-out/app/149-encajado.png
+undo
+wait 900
+tint 2|5|0.5
+redo
+wait 900
+tint 2|0.45|0.2
+quit

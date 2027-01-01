@@ -63,7 +63,7 @@ public sealed class ToolForm : Window
         Background = Paleta.Chrome;
 
         var form = new StackPanel { Spacing = 12, Width = _formWidth - 16, Margin = new Thickness(0, 0, 16, 0) };
-        form.Children.Add(new Label { Text = tool.Description + (tool.Description.EndsWith('…') ? "" : "."), TextWrapping = TextWrapping.Wrap, Foreground = Paleta.TextMuted, FontSize = 12.5 });
+        if (tool.Description.Length > 0) form.Children.Add(new Label { Text = tool.Description + (tool.Description.EndsWith('…') ? "" : "."), TextWrapping = TextWrapping.Wrap, Foreground = Paleta.TextMuted, FontSize = 12.5 });
         foreach (ToolField field in tool.Fields)
         {
             Control row = Row(field);
@@ -78,26 +78,28 @@ public sealed class ToolForm : Window
         {
             if (_running) return;
             _running = true;
+            _weighing?.Cancel();
             _ok.IsEnabled = false;
             Say(T("Trabajando…"), Paleta.TextMuted);
             string? problem = await run(Values, text => Dispatcher.UIThread.Post(() => { if (_running) Say(text, Paleta.TextMuted); }), _closed.Token);
             _running = false;
             _ok.IsEnabled = true;
             if (problem is null) { Accepted = true; Close(); }
-            else Say(problem, Paleta.Bad);
+            else { Say(problem, Paleta.Bad); if (_tool.Weighs) _ = WeighAsync(); }
         };
-        Closed += (_, _) => { _closed.Cancel(); _timer.Stop(); (_image.Source as IDisposable)?.Dispose(); };
+        Closed += (_, _) => { _closed.Cancel(); _weighing?.Cancel(); _timer.Stop(); (_image.Source as IDisposable)?.Dispose(); };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { _cancel, _ok } };
         // Con muchos campos se desplaza el formulario; los botones siempre están a la vista.
         // Con el ancho fijo: un aviso largo empujaba la vista previa fuera de la ventana.
-        var left = new DockPanel { Width = _formWidth, Children = { Dock(new StackPanel { Spacing = 10, Margin = new Thickness(0, 14, 0, 0), Children = { _message, buttons } }), new ScrollViewer { Content = form, MaxHeight = Dialogs.Room(owner, 520, 180), MinHeight = preview ? _previewHeight - 50 : 0 } } };
+        var left = new DockPanel { Width = _formWidth, Children = { Dock(new StackPanel { Spacing = 10, Margin = new Thickness(0, 14, 0, 0), Children = { _weight, _message, buttons } }), new ScrollViewer { Content = form, MaxHeight = Dialogs.Room(owner, 520, 180), MinHeight = preview ? _previewHeight - 50 : 0 } } };
         var root = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 24, Margin = new Thickness(20) };
         root.Children.Add(left);
         if (preview) root.Children.Add(Preview());
         Content = root;
-        _timer.Tick += (_, _) => { _timer.Stop(); _ = RefreshAsync(); };
+        _timer.Tick += (_, _) => { _timer.Stop(); if (_tool.Preview) _ = RefreshAsync(); if (_tool.Weighs) _ = WeighAsync(); };
         ShowRows();
         if (preview) _ = RefreshAsync();
+        if (tool.Weighs) _ = WeighAsync();
 
         static Control Dock(Control control) { DockPanel.SetDock(control, Avalonia.Controls.Dock.Bottom); return control; }
     }
@@ -110,7 +112,35 @@ public sealed class ToolForm : Window
         Values[key] = value;
         if (!_running) Say("", Paleta.TextMuted);
         ShowRows();
-        if (_tool.Preview) { _timer.Stop(); _timer.Start(); }
+        if (_tool.Weighs) _weighing?.Cancel();
+        if (_tool.Preview || _tool.Weighs) { _timer.Stop(); _timer.Start(); }
+    }
+
+    private readonly Label _weight = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13, IsVisible = false };
+    private CancellationTokenSource? _weighing;
+
+    /// <summary>Cuánto va a ocupar con lo elegido. No se calcula a ojo: se hace, y se mira lo que sale.</summary>
+    private async Task WeighAsync()
+    {
+        if (_session is not { } session || _closed.IsCancellationRequested) return;
+        _weighing?.Cancel();
+        var mine = _weighing = new CancellationTokenSource();
+        Settled = false;
+        var values = new Dictionary<string, string>(Values);
+        byte[] source = session.Bytes;
+        string now = PageTools.Size(source.Length);
+        (_weight.Text, _weight.IsVisible) = (T($"Ahora ocupa {now}. Calculando cómo quedaría…"), true);
+        string? said = null;
+        try
+        {
+            byte[]? made = await Task.Run(() => ToolCatalog.Run(_tool, new ToolInput(source, session.DisplayName, values, _fonts) { Cancel = mine.Token }).Document, mine.Token);
+            said = made is null ? T($"Ahora ocupa {now}, y así no bajaría.") : T($"Ahora ocupa {now}. Quedaría en {PageTools.Size(made.Length)}, un {100 - 100.0 * made.Length / source.Length:0} % menos.");
+        }
+        // Si no se puede calcular, no se dice nada: el motivo saldrá al hacerlo.
+        catch (Exception e) when (e is not OutOfMemoryException) { }
+        if (mine != _weighing || mine.IsCancellationRequested) return;
+        (_weight.Text, _weight.IsVisible) = (said, said is not null);
+        Settled = true;
     }
 
     private void ShowRows() { foreach (var (field, row) in _rows) row.IsVisible = field.Shown(Values); }

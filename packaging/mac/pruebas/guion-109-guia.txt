@@ -2,7 +2,8 @@
 guide 1 /workspace/bench-out/app/109-g1.png
 guidecheck
 guide 5
-guide 14
+guide 8 /workspace/bench-out/app/109-g8.png
+guide 17
 guide keys /workspace/bench-out/app/109-gk.png
 guide 2 /workspace/bench-out/app/109-g2.png 420
 guide close
@@ -21,9 +22,9 @@ guide practice 6
 placingis Tachar datos
 view 3
 key Escape
-guide practice 8
+guide practice 9
 toolis Organize
-guide practice 13
+guide practice 16
 toolis Select
 view 4
 key F1

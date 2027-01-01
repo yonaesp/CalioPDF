@@ -3,8 +3,25 @@
 #   +  se ve: tiene que ir en T(...)      k  es una clave que se traduce al enseñarla: va a las tablas, sin T(...)      -  no se ve
 # Lo que ninguna regla decide y parece castellano, «Idiomas mirar» lo da por fallo.
 # La prueba de la guía busca los nombres como se ven.
-q ^MainWindow\.Autotest\.Objects\.cs \| (new HashSet\(collection\)|HashSet\.Add)
+q ^MainWindow\.Autotest\.Objects\.cs \| (new HashSet\(collection\)|HashSet\.Add|MainWindow\.Plain)
 - ^MainWindow\.Autotest
+# 1.5.0: claves y órdenes del PDF, las impresoras de mentira de las pruebas y los valores que se guardan.
+- ^FormRule\.cs \| (var check=>|return Scripts)
+- ^FormService\.Layout\.cs \| var OfField
+- ^Formula\.cs \| return Script
+- ^Links\.cs \| return Dressed
+- ^MarkTools\.cs \| var Dates
+- ^MainWindow\.FieldTool\.cs \| (MainWindow\.Yes\(all\)\(0\)|MainWindow\.Limit)
+- ^MainWindow\.Objects\.cs \| FormatControls\.Letter\(text\)
+q ^MainWindow\.Repeat\.cs \| = SuggestedFileName
+- ^MainWindow\.Shell\.cs \| SimpleMemberAccessExpression\[\]\[\]\(1\)
++ ^PageMarks\.cs \| PdfAccess\.Text
+- ^RevisionOverlay\.cs \| (const Key|StringBuilder\.Append|String\.Create)
+- ^PageLabels\.cs \| PageLabels\.Child
+- ^SheetReplace\.cs \| (var (Stays|Inheritable|Marks)|ForEachStatement)
+- ^PageFit\.cs \| (const Key|ForEachStatement)
+- ^MainWindow\.PrintMany\.cs \| var printers
+- ^MainWindow\.Revisions\.cs \| = \(chosen
 # 1.4.1: claves del PDF y lo que entra en una huella.
 - ^UnseenParts\.cs \|
 - ^PageBoxes\.cs \|

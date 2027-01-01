@@ -17,7 +17,7 @@ public sealed partial class MainWindow
         Rect view = SeenOf(_scroll, page);
         // Con margen por los lados: a las letras cortadas en el borde de un trozo PDFium las corre un píxel.
         int px = Math.Max(0, (int)(view.X * k) - 90), py = Math.Max(0, (int)(view.Y * k) - 90);
-        PageBitmap wanted = _session!.Render.RenderPart(page.PageIndex, page.Scale * k, px, py, (int)(view.Width * k) + 180, (int)(view.Height * k) + 180);
+        PageBitmap wanted = _session!.Render.RenderPart(page.PageIndex, page.Scale * k, px, py, (int)(view.Width * k) + 180, (int)(view.Height * k) + 180, turn: page.Turn);
         using var window = new RenderTargetBitmap(new PixelSize((int)Math.Round(Bounds.Width * k), (int)Math.Round(Bounds.Height * k)), new Vector(96 * k, 96 * k));
         window.Render(this);
         int wide = window.PixelSize.Width, high = window.PixelSize.Height;

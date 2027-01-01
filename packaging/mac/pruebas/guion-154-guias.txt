@@ -1,0 +1,96 @@
+# Guías desde la regla e imán de objetos
+open /workspace/bench-out/impreso.pdf
+wait 1200
+tool edit
+aids rulers
+# De la regla de la izquierda, una guía de arriba abajo; de la de arriba, de lado a lado. Al milímetro.
+mouse 1 4,600 60,600 100,600
+expect Guía a 35 mm del borde izquierdo
+mouse 1 400,4 400,300 400,595
+expect Guía a 210 mm del borde de arriba
+guides
+expect 1|35 · 1-210
+screenshot /workspace/bench-out/app/154-guias.png
+# Se mueve, se quita con Supr y sacándola de la página
+mouse 1 99.2,560 120,560 141.7,560
+expect Guía a 50 mm
+mouse 1 300,595.3 300,500 300,2
+expect Guía quitada
+guides
+expect guías: 1|50
+mouse 1 141.7,560 141.7,560
+expect Guía elegida
+key Delete
+expect Guía quitada
+guides
+# Con Escape a medias vuelve a donde estaba
+mouse 1 4,600 60,600 100,600
+dragkey Escape 1 99.2,560 120,560 141.7,560
+guides
+expect guías: 1|35
+# Un recuadro se engancha a la guía por su borde; con Alt, no
+place Rectangle
+mouse 1 120,620 220,680
+expect Añadido
+box
+snap on
+mouse 1 150,640 140,640 131,640
+expect Movido
+box
+expect caja: 99.2 
+altmouse 1 150,640 151,640 153,640
+expect Movido
+box
+expect caja: 102.2 
+# Otro, alineado con el de antes por arriba. Al ponerlo ya se engancha al centro de la página
+place Rectangle
+mouse 1 300,710 360,750
+expect Añadido
+box
+expect caja: 297.6 
+mouse 1 320,725 320,660 320,637
+expect Movido
+box
+expect 620.0
+# A la cuadrícula, si se ve
+aids grid
+gridstep 20
+mouse 1 320,635 340,635 360,635
+expect Movido
+box
+expect caja: 340.2 
+screenshot /workspace/bench-out/app/154-cuadricula.png
+# Los dos juntos, hasta el centro de la página
+aids rulers
+tool edit
+ctrlmouse 1 90,600 420,700
+box
+mouse 1 103,640 140,640 166,640
+expect 4 movidos
+box
+expect caja: 128.2 
+undo
+# Estirar: el borde derecho, hasta la guía
+tool select
+mouse 1 4,600 300,600 431,600
+expect Guía a 152 mm
+mouse 1 341,650 341,650
+mouse 1 402.5,640 420,640 429,640
+expect Tamaño cambiado
+box
+expect  430.9 
+# Un texto de la página, alineado por la izquierda con la guía de 35 mm
+tool edit
+aids rulers
+wait 500
+mouse 1 90,151 100,160 126,175
+expect Texto movido
+screenshot /workspace/bench-out/app/154-texto.png
+# El menú las quita todas
+tool select
+rightclick 1 99.2,780
+menu Quitar todas las guías
+expect Guías quitadas
+guides
+expect guías: 
+quit

@@ -41,8 +41,18 @@ public sealed class ThumbItem : Border
             HorizontalAlignment = HorizontalAlignment.Center
         };
         _stack.Children.Add(_frame);
-        _stack.Children.Add(new Label { Text = (pageIndex + 1).ToString(), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12, Foreground = Paleta.TextMuted });
+        _stack.Children.Add(_number);
+        SetLabel(null);
     }
+
+    private readonly Label _number = new() { HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12, Foreground = Paleta.TextMuted, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 128 };
+    /// <summary>Su etiqueta de página; null, el número. Con etiqueta, el número se dice al pasar el puntero.</summary>
+    public void SetLabel(string? label)
+    {
+        _number.Text = label ?? (PageIndex + 1).ToString();
+        Avalonia.Controls.ToolTip.SetTip(_number, label is null ? null : T($"{label} · página {PageIndex + 1}"));
+    }
+    public string Shown => _number.Text ?? "";
 
     public void Outdate() => Version = -1;
 
@@ -93,6 +103,18 @@ public static class Dialogs
         // La zona útil no cuenta la barra de tareas; por si no se sabe (pasa en Linux), se descuenta siempre.
         double usable = Math.Min(screen.WorkingArea.Height, screen.Bounds.Height - 48 * scaling) / scaling;
         return Math.Clamp(usable - around, 160, most);
+    }
+
+    /// <summary>Una lista larga dentro de un formulario: se desplaza ella sola, y lo que va encima y debajo queda siempre a la vista.</summary>
+    /// <param name="around">Lo que ocupa el resto del formulario.</param>
+    public static ScrollViewer Rows(Window owner, Control rows, double around) =>
+        new() { Content = rows, MaxHeight = Math.Max(110, Room(owner, 720) - around), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, AllowAutoHide = false };
+
+    /// <summary>Lo que cuesta (una miniatura) se hace cuando la fila llega a verse, no todas a la vez: un juego tiene cientos de hojas.</summary>
+    public static void WhenSeen(Control row, Func<Task> show)
+    {
+        bool done = false;
+        row.EffectiveViewportChanged += async (_, e) => { if (done || !e.EffectiveViewport.Intersects(new Rect(row.Bounds.Size))) return; done = true; await show(); };
     }
 
     private static ScrollViewer Fitted(Window owner, Control content) =>
@@ -166,7 +188,7 @@ public static class Dialogs
     public static async Task<string?> AskTextAsync(Window owner, string title, string message, bool secret = false, string value = "")
     {
         var box = new TextBox { Text = value, PasswordChar = secret ? '●' : '\0' };
-        box.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => box.Focus());
+        box.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { box.Focus(); box.SelectAll(); });
         bool ok = await FormAsync(owner, title, 420, new StackPanel { Spacing = 10, Children = { new Label { Text = message, TextWrapping = TextWrapping.Wrap, Foreground = Paleta.TextMain }, box } }, T("Aceptar"));
         return ok ? box.Text ?? "" : null;
     }

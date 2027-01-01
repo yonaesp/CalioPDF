@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
+using CalioPdf.Core.Conversion;
 using CalioPdf.Core.Documents;
 using CalioPdf.Core.Editing;
 using CalioPdf.Core.Forms;
@@ -40,6 +41,15 @@ public static class FormTools
                 new("fijo", T("Dejarlo fijo, sin casillas"), FieldKind.Check, "sí") { When = "salida=varios" }
             ]
         },
+        new("juntar-formularios", Group, T("Juntar formularios rellenos"), "Table", T("Lo que pone en muchos PDF, en una hoja: una fila por cada uno"), Gather)
+        {
+            Creates = true, Words = T("recoger recopilar compilar respuestas encuestas excel csv"), Accept = T("Juntar"),
+            Fields =
+            [
+                new("ficheros", T("Formularios rellenos"), FieldKind.Files) { Extensions = ["pdf"] },
+                new("formato", T("Formato"), FieldKind.Choice, "xlsx") { Choices = [("xlsx", T("Excel")), ("csv", T("Hoja de cálculo (CSV)"))] }
+            ]
+        },
         new("vaciar-formulario", Group, T("Vaciar el formulario"), "Clear", T("Cada casilla, como al principio"), input =>
         {
             Need(input.Bytes);
@@ -75,14 +85,13 @@ public static class FormTools
         PdfDocument document = TextEditService.OpenDocument(input.Bytes);
         string format = input.Text("formato"), name = Path.GetFileNameWithoutExtension(input.Name) + T("-datos.") + format;
         FormField[] fields = [.. FormService.Read(document).Where(f => f.Kind is not (FormKind.Button or FormKind.Signature)).DistinctBy(f => f.Name)];
-        string Value(FormField f) => f.Kind is FormKind.Check or FormKind.Radio && f.Value == "Off" ? "" : f.Values.Count > 1 ? string.Join("; ", f.Values) : f.Value;
         byte[] data = format switch
         {
             "fdf" => PdfFdfFormData.Write(PdfFormDataExporter.Export(document, input.Name)),
             "xfdf" => PlainStates(PdfXfdfFormData.Write(PdfFormDataExporter.Export(document, input.Name)), fields),
-            "json" => JsonSerializer.SerializeToUtf8Bytes(fields.ToDictionary(f => f.Name, Value), new CoreJson(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).DictionaryStringString),
+            "json" => JsonSerializer.SerializeToUtf8Bytes(fields.ToDictionary(f => f.Name, Shown), new CoreJson(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).DictionaryStringString),
             // Con punto y coma y la marca de UTF-8, el Excel en español lo abre bien con doble clic.
-            _ => [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(string.Join(CsvSeparator, fields.Select(f => Csv(f.Name))) + "\r\n" + string.Join(CsvSeparator, fields.Select(f => Csv(Value(f)))) + "\r\n")]
+            _ => [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(string.Join(CsvSeparator, fields.Select(f => Csv(f.Name))) + "\r\n" + string.Join(CsvSeparator, fields.Select(f => Csv(Shown(f)))) + "\r\n")]
         };
         return new ToolResult(null, T($"{Many(fields.Length, T("dato"), T("datos"))} en {name}.")) { Files = [(name, data)] };
     }
@@ -102,7 +111,7 @@ public static class FormTools
     /// <summary>Un texto que empieza como una fórmula no puede ejecutarse al abrirlo en Excel.</summary>
     private static string Csv(string text)
     {
-        return Conversion.SheetWriter.Cell(text);
+        return SheetWriter.Cell(text);
     }
 
     /// <summary>Las filas de un fichero de datos: por cada una, qué va en cada columna.</summary>
@@ -121,7 +130,7 @@ public static class FormTools
             };
             return rows.Count > 0 ? rows : throw new ToolError(T("el fichero no tiene ninguna fila de datos."));
         }
-        catch (Exception e) when (e is FormatException or JsonException or InvalidDataException or ArgumentException or System.Xml.XmlException) { throw new ToolError(T($"no se entiende el fichero de datos: {Documents.Reason.Of(e)}")); }
+        catch (Exception e) when (e is FormatException or JsonException or InvalidDataException or ArgumentException or System.Xml.XmlException) { throw new ToolError(T($"no se entiende el fichero de datos: {Reason.Of(e)}")); }
     }
 
     /// <summary>Una hoja con una sola letra en la última columna vale por filas de 16.384 casillas: se cuenta antes de leerla.</summary>
@@ -234,6 +243,49 @@ public static class FormTools
         int lost = row.Count(c => !string.IsNullOrWhiteSpace(c.Value) && !fields.Contains(Key(c.Key)));
         return ToolResult.Of(FormService.Fill(input.Bytes, values), $"{Many(values.Count, T("casilla rellenada"), T("casillas rellenadas"))}.{(lost > 0 ? T($" {Many(lost, T("columna no tiene"), T("columnas no tienen"))} casilla.") : "")}");
     }
+
+    /// <summary>Un formulario devuelto por cada persona: una fila por PDF y una columna por casilla, aunque no todos tengan las mismas.</summary>
+    private static ToolResult Gather(ToolInput input)
+    {
+        string[] files = input.Paths("ficheros");
+        if (files.Length == 0) throw new ToolError(T("elige los formularios rellenos."));
+        if (files.Length > 5000) throw new ToolError(T($"son {files.Length} ficheros; el máximo de una vez son 5.000."));
+        var columns = new List<string>();
+        var known = new HashSet<string>();
+        var rows = new List<(string File, Dictionary<string, FormField> Values)>();
+        var left = new List<(string Name, string Value)>();
+        for (int n = 0; n < files.Length; n++)
+        {
+            input.Cancel.ThrowIfCancellationRequested();
+            string name = Path.GetFileName(files[n]);
+            input.Progress?.Invoke(T($"Leyendo {n + 1} de {files.Length}…"));
+            try
+            {
+                using DocumentSession one = DocumentSession.Open(files[n]);
+                if (!one.CanCopy) { left.Add((name, T("su autor no deja copiar el contenido"))); continue; }
+                FormField[] fields = [.. one.Fields.Where(f => f.Show != KillerPdf.Engine.Authoring.PdfFormFieldVisibility.Hidden && f.Kind is not (FormKind.Button or FormKind.Signature)).DistinctBy(f => f.Name)];
+                if (fields.Length == 0) { left.Add((name, T("no tiene casillas"))); continue; }
+                foreach (FormField f in fields) if (known.Add(f.Name)) columns.Add(f.Name);
+                if (columns.Count > 5000) throw new ToolError(T("entre todos tienen demasiadas casillas distintas."));
+                rows.Add((name, fields.ToDictionary(f => f.Name)));
+            }
+            // Uno malo no deja sin los demás, pero se dice cuál es.
+            catch (Exception e) when (e is not (ToolError or OperationCanceledException or OutOfMemoryException)) { left.Add((name, Reason.Of(e))); }
+        }
+        if (rows.Count == 0) throw new ToolError(T("ninguno de esos PDF tiene casillas que leer."));
+        SheetCell Cell(FormField f) => Shown(f) is var text && f.IsNumber && FormService.StoredNumber(f.Value) is { } number ? new SheetCell(number.ToString(Culture), Right: true) { Known = (number, "") } : new SheetCell(text);
+        List<IReadOnlyList<SheetCell?>> table = [[new SheetCell(T("Archivo"), Bold: true), .. columns.Select(c => new SheetCell(c, Bold: true) { Words = true })]];
+        foreach (var (file, values) in rows) table.Add([new SheetCell(file) { Words = true }, .. columns.Select(c => values.TryGetValue(c, out FormField? f) ? Cell(f) : null)]);
+        var block = new SheetBlock(table, [180, .. columns.Select(_ => 90.0)], Ruled: false, Table: true);
+        bool excel = input.Text("formato") != "csv";
+        string called = T("Formularios") + (excel ? ".xlsx" : ".csv");
+        string said = T($"{Many(rows.Count, T("formulario"), T("formularios"))} en {called}, con {Many(columns.Count, T("columna"), T("columnas"))}.");
+        if (left.Count > 0) said += " " + (left.Count == 1 ? T($"Falta {left[0].Name}: {left[0].Value}.") : T($"Faltan {left.Count}, que no se han podido leer: {string.Join(", ", left.Take(5).Select(l => l.Name))}{(left.Count > 5 ? "…" : "")}."));
+        return new ToolResult(null, said) { Files = [(called, excel ? SheetWriter.Excel([(T("Formularios"), [block])]) : SheetWriter.Csv(block, CsvSeparator))], Report = left };
+    }
+
+    /// <summary>Lo que se lee de una casilla: sin marcar es vacío, y de una lista, lo elegido.</summary>
+    private static string Shown(FormField f) => f.Kind is FormKind.Check or FormKind.Radio && f.Value == "Off" ? "" : f.Values.Count > 1 ? string.Join("; ", f.Values) : f.Value;
 
     private static ToolResult Merge(ToolInput input)
     {

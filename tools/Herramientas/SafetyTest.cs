@@ -665,7 +665,7 @@ internal static partial class SafetyTest
         }
     }
 
-    private static CalioPdf.Core.Archive.ArchiveOutcome Archived(byte[] pdf) => CalioPdf.Core.Archive.PdfAConverter.Convert(pdf, Fonts, "prueba", false);
+    internal static CalioPdf.Core.Archive.ArchiveOutcome Archived(byte[] pdf) => CalioPdf.Core.Archive.PdfAConverter.Convert(pdf, Fonts, "prueba", false);
 
     /// <summary>Partir en líneas va ahora de una pasada: tiene que salir lo mismo que midiendo la línea entera cada vez.</summary>
     private static string? SameWrap()

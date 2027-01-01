@@ -19,6 +19,8 @@ namespace CalioPdf.App.Views;
 public sealed partial class MainWindow
 {
     private IReadOnlyList<FormField> _fields = [];
+    /// <summary>También las escondidas, que solo se ven al preparar el formulario.</summary>
+    private IReadOnlyList<FormField> _everyField = [];
     private bool _preparing;
     /// <summary>La casilla a la que se ha llegado con Tab y que no se escribe (una para marcar, un desplegable): Espacio la cambia.</summary>
     private FormField? _focusField;
@@ -29,11 +31,14 @@ public sealed partial class MainWindow
     private static readonly IPen RequiredPen = new Pen(new SolidColorBrush(Color.Parse("#C62828")), 1);
     private static readonly IPen FieldPen = new Pen(new SolidColorBrush(Color.Parse("#3D6FB6")), 1);
 
+    private static readonly IPen UnseenPen = new Pen(new SolidColorBrush(Color.Parse("#8A8A8A")), 1, DashStyle.Dash);
+
     // ───────────────────────── Verlas ─────────────────────────
 
     private void ShowFields(IReadOnlyList<FormField> fields)
     {
-        _fields = fields;
+        _everyField = fields;
+        _fields = fields = _preparing ? fields : [.. fields.Where(f => f.Show != PdfFormFieldVisibility.Hidden)];
         if (_focusField is { } focus) _focusField = Same(focus);
         if (_filling is { } writing && !fields.Any(f => f.Name == writing.Field.Name)) StopFilling();
         foreach (PageView page in _pages)
@@ -53,7 +58,9 @@ public sealed partial class MainWindow
             bool focus = _focusField is { } now && now.Name == f.Name && now.ObjectNumber == f.ObjectNumber;
             if (_preparing)
             {
-                context.DrawRectangle(FieldFill, FieldPen, r);
+                bool unseen = f.Show is PdfFormFieldVisibility.Hidden or PdfFormFieldVisibility.HiddenButPrintable;
+                context.DrawRectangle(unseen ? null : FieldFill, unseen ? UnseenPen : FieldPen, r);
+                if (_zone?.Draw is not null) continue;
                 if (r.Width < 24 || r.Height < 9) continue;
                 var name = new FormattedText(f.Name, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, Math.Clamp(r.Height * 0.55, 7, 12), FieldPen.Brush)
                     { MaxTextWidth = Math.Max(1, r.Width - 6), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
@@ -70,30 +77,33 @@ public sealed partial class MainWindow
 
     private int WidgetOf(FormField field) => Math.Max(0, _fields.Where(f => f.Name == field.Name).ToList().FindIndex(f => f.ObjectNumber == field.ObjectNumber));
 
-    /// <summary>El orden de Tab: de arriba abajo y de izquierda a derecha, página a página.</summary>
-    private List<FormField> TabOrder()
+    /// <summary>El orden de Tab, página a página: por filas, por columnas o el que se le haya puesto a mano.</summary>
+    private List<FormField> TabOrder() => [.. _fields.Where(f => f.Fillable).GroupBy(f => f.Page).OrderBy(g => g.Key).SelectMany(g => InTabOrder(_pages[g.Key], g))];
+
+    private static IEnumerable<FormField> InTabOrder(PageView view, IEnumerable<FormField> fields)
     {
+        List<FormField> own = [.. fields];
+        if (own.Count == 0) return own;
+        if (own[0].Order == Core.Forms.TabOrder.List) return own.OrderBy(f => f.Place);
+        // Por columnas es lo mismo con la página tumbada.
+        bool down = own[0].Order == Core.Forms.TabOrder.Columns;
+        var left = own.Select(f => (Field: f, Box: view.FromUser(f.Bounds) is var r && down ? new Rect(r.Y, r.X, r.Height, r.Width) : r)).OrderBy(f => f.Box.Top).ToList();
         var order = new List<FormField>();
-        foreach (var page in _fields.Where(f => f.Fillable).GroupBy(f => f.Page).OrderBy(g => g.Key))
+        var taken = new bool[left.Count];
+        for (int i = 0; i < left.Count; i++)
         {
-            PageView view = _pages[page.Key];
-            var left = page.Select(f => (Field: f, Box: view.FromUser(f.Bounds))).OrderBy(f => f.Box.Top).ToList();
-            var taken = new bool[left.Count];
-            for (int i = 0; i < left.Count; i++)
-            {
-                if (taken[i]) continue;
-                var row = new List<(FormField Field, Rect Box)> { left[i] };
-                // Van por altura: en cuanto una empieza por debajo de la fila, las demás también.
-                for (int j = i + 1; j < left.Count && left[j].Box.Top < left[i].Box.Bottom; j++)
-                    if (!taken[j] && left[j].Box.Center.Y < left[i].Box.Bottom) { row.Add(left[j]); taken[j] = true; }
-                order.AddRange(row.OrderBy(f => f.Box.Left).Select(f => f.Field));
-            }
+            if (taken[i]) continue;
+            var row = new List<(FormField Field, Rect Box)> { left[i] };
+            // Van por altura: en cuanto una empieza por debajo de la fila, las demás también.
+            for (int j = i + 1; j < left.Count && left[j].Box.Top < left[i].Box.Bottom; j++)
+                if (!taken[j] && left[j].Box.Center.Y < left[i].Box.Bottom) { row.Add(left[j]); taken[j] = true; }
+            order.AddRange(row.OrderBy(f => f.Box.Left).Select(f => f.Field));
         }
         return order;
     }
 
     private StandardCursorType? FieldCursor(PageView page, Point point) => _tool != Tool.Select || FieldAt(page, point) is not { } f || OverlayAt(page, point) is not null ? null
-        : f is { Kind: FormKind.Signature, Value: "" } ? StandardCursorType.Hand : !f.Fillable ? null : f.Kind == FormKind.Text ? StandardCursorType.Ibeam : StandardCursorType.Hand;
+        : f is { Kind: FormKind.Signature, Value: "" } or { Kind: FormKind.Button } ? StandardCursorType.Hand : !f.Fillable ? null : f.Kind == FormKind.Text ? StandardCursorType.Ibeam : StandardCursorType.Hand;
 
     // ───────────────────────── Rellenar ─────────────────────────
 
@@ -104,7 +114,7 @@ public sealed partial class MainWindow
         if (_focusField is not null) { _focusField = null; foreach (PageView p in _pages) p.Redraw(); }
         if (_tool is not (Tool.Select or Tool.Hand) || _session is not { CanFill: true } || OverlayAt(page, point) is not null || FieldAt(page, point) is not { } field) return false;
         if (field is { Kind: FormKind.Signature, Value: "" }) { _ = SignWithCertificateAsync(field); return true; }
-        if (field.Kind == FormKind.Button) { SetStatus(T("Ese botón lleva un programa dentro del PDF, y aquí no se ejecuta.")); return true; }
+        if (field.Kind == FormKind.Button) { _ = PressAsync(field); return true; }
         if (!field.Fillable) return false;
         Pick(null);
         ClearTextSelection();
@@ -159,13 +169,14 @@ public sealed partial class MainWindow
 
     private void StartFilling(FormField field)
     {
+        StopFilling();
         PageView page = _pages[field.Page];
         ScrollTo(page, field.Bounds);
         Rect r = page.FromUser(field.Bounds);
         double size = field.FontSize > 0 ? field.FontSize * page.Scale : Math.Min(r.Height * 0.68, 12 * page.Scale);
         var box = new TextBox
         {
-            Text = field.IsNumber ? field.Value.Replace('.', ',') : field.Value, AcceptsReturn = field.Multiline, TextWrapping = field.Multiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            Text = field is { IsNumber: true, Point: false } ? field.Value.Replace('.', ',') : field.Value, AcceptsReturn = field.Multiline, TextWrapping = field.Multiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
             FontFamily = new FontFamily("Arial, Liberation Sans, Inter"), FontSize = Math.Max(6, size), Width = r.Width, MinHeight = 0, MinWidth = 0, Height = Math.Max(r.Height, size + 4),
             Padding = new Thickness(2, 0), CornerRadius = new CornerRadius(0), BorderThickness = new Thickness(1), BorderBrush = Paleta.AccentBrush,
             VerticalContentAlignment = field.Multiline ? VerticalAlignment.Top : VerticalAlignment.Center, MaxLength = field.MaxLength,
@@ -222,16 +233,19 @@ public sealed partial class MainWindow
     {
         if (_filling is not { } f) return true;
         string text = f.Box.Text ?? "";
-        if (f.Field.IsNumber && text.Trim().Length > 0 && FormService.ParseNumber(text) is null) { SetStatus(T($"{f.Field.Label}: ahí va un número."), Paleta.Bad); f.Box.Focus(); return false; }
+        if (f.Field.IsNumber && text.Trim().Length > 0 && FormService.ParseNumber(text, f.Field.Point) is null) { SetStatus(T($"{f.Field.Label}: ahí va un número."), Paleta.Bad); f.Box.Focus(); return false; }
         if (f.Field.IsDate && text.Trim().Length > 0)
         {
             string[] shapes = ["d/M/yyyy", "d-M-yyyy", "d.M.yyyy", "d/M/yy", "d-M-yy", "yyyy-MM-dd"];
             if (!DateTime.TryParseExact(text.Trim(), shapes, null, System.Globalization.DateTimeStyles.None, out DateTime day)) { SetStatus(T($"{f.Field.Label}: ahí va una fecha, como 31/12/2026."), Paleta.Bad); f.Box.Focus(); return false; }
             text = day.ToString("dd'/'MM'/'yyyy");
         }
+        bool same = text.ReplaceLineEndings("\n") == f.Field.Value.ReplaceLineEndings("\n") || f.Field.IsNumber && text.Trim().Length > 0 && FormService.ParseNumber(text, f.Field.Point) == FormService.StoredNumber(f.Field.Value);
+        // Lo que no se ha tocado no se mira: si ya venía mal, no se puede encerrar a nadie en la casilla.
+        if (!same && f.Field.Rule?.Problem(text, f.Field.Point) is { } wrong) { SetStatus($"{f.Field.Label}: {wrong}", Paleta.Bad); f.Box.Focus(); return false; }
         StopFilling();
         RememberWritten(f.Field, text);
-        return text.ReplaceLineEndings("\n") == f.Field.Value.ReplaceLineEndings("\n") || f.Field.IsNumber && FormService.ParseNumber(text) == FormService.ParseNumber(f.Field.Value) && text.Trim().Length > 0 || await FillAsync(f.Field, text);
+        return same || await FillAsync(f.Field, text);
     }
 
     private async Task StepFieldAsync(FormField from, int by)
@@ -276,9 +290,10 @@ public sealed partial class MainWindow
         if (!session.CanModify) { SetStatus(LockedMessage, Paleta.Bad); return; }
         if (!await CommitAllAsync() || !await SignedChangeAcceptedAsync()) return;
         SetTool(Tool.Select);
+        Straighten();
         _preparing = true;
         _focusField = null;
-        ShowFields(_fields);
+        ShowFields(_everyField);
         SetStatus(_fields.Count == 0 ? T("Pon casillas con el panel de la derecha, o deja que se reconozcan solas.") : T("Clic en una casilla para moverla o cambiarla; doble clic, sus propiedades."));
         UpdatePanel();
     }
@@ -289,7 +304,7 @@ public sealed partial class MainWindow
         _preparing = false;
         StopZone();
         if (_picked?.Field is not null) Pick(null);
-        ShowFields(_fields);
+        ShowFields(_everyField);
         UpdatePanel();
         SetStatus("");
     }
@@ -300,8 +315,10 @@ public sealed partial class MainWindow
         panel.Children.Add(Muted(T("Elige una casilla y arrastra en la página, o haz un clic, para ponerla.")));
         panel.Children.Add(ToolGrid(
             (Icons.FieldText, T("Texto"), () => _ = NewFieldAsync(FormKind.Text)), (Icons.FieldCheck, T("Marcar"), () => _ = NewFieldAsync(FormKind.Check)), (Icons.FieldRadio, T("Opciones"), () => _ = NewOptionsAsync()),
-            (Icons.FieldCombo, T("Desplegable"), () => _ = NewFieldAsync(FormKind.Combo)), (Icons.FieldList, T("Lista"), () => _ = NewFieldAsync(FormKind.List)), (Icons.Signature, T("Firma"), () => _ = NewFieldAsync(FormKind.Signature))));
+            (Icons.FieldCombo, T("Desplegable"), () => _ = NewFieldAsync(FormKind.Combo)), (Icons.FieldList, T("Lista"), () => _ = NewFieldAsync(FormKind.List)), (Icons.Signature, T("Firma"), () => _ = NewFieldAsync(FormKind.Signature)),
+            (Icons.Pointer, T("Botón"), () => _ = NewFieldAsync(FormKind.Button))));
         panel.Children.Add(WideButton(Icons.Detect, T("Reconocerlas solas"), () => _ = OpenToolAsync(ToolCatalog.Find("reconocer-casillas")!)));
+        if (_fields.Count > 1) panel.Children.Add(WideButton(Icons.Interleave, T("Orden de Tab…"), () => _ = TabOrderAsync()));
         if (_fields.Count > 0) panel.Children.Add(Muted(Plural(_fields.Select(f => f.Name).Distinct().Count(), T("campo"), T("campos")) + T(" en el documento.")));
         panel.Children.Add(WideButton(Icons.Close, T("Terminar (Esc)"), StopPreparing));
     }
@@ -313,7 +330,7 @@ public sealed partial class MainWindow
 
     private async Task NewFieldAsync(FormKind kind)
     {
-        (double, double) size = kind switch { FormKind.Check => (13, 13), FormKind.List => (140, 60), FormKind.Signature => (170, 50), _ => (150, 18) };
+        (double, double) size = kind switch { FormKind.Check => (13, 13), FormKind.List => (140, 60), FormKind.Signature => (170, 50), FormKind.Button => (96, 22), _ => (150, 18) };
         await StartZoneAsync(new ZoneMode(KindName(kind), T("Arrastra en la página para ponerla con su tamaño, o haz un clic."), T("Poner"))
         {
             Immediate = true, DefaultSize = size,
@@ -322,6 +339,7 @@ public sealed partial class MainWindow
                 var (page, area) = zones[0];
                 string name = FormService.FreeName(_fields, kind);
                 var field = new FormField { Page = page, Name = name, Kind = kind, Bounds = area, OnValue = "Si", Multiline = kind == FormKind.Text && area.Height > 34 };
+                if (kind == FormKind.Button) field = field with { Caption = T("Vaciar"), Fill = "#E6E6E6", Border = "#8A8A8A", Action = new FieldAction(ActionKind.Clear) };
                 if (!await RunEditAsync(b => FormService.Add(b, field), T("Casilla puesta. Doble clic para sus propiedades."))) return false;
                 StopZone();
                 PickField(_fields.FirstOrDefault(f => f.Name == name));
@@ -358,8 +376,9 @@ public sealed partial class MainWindow
         panel.Children.Add(new Label { Text = field.Name, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold });
         if (field.Tooltip.Length > 0 && field.Tooltip != field.Name) panel.Children.Add(Muted(field.Tooltip));
         panel.Children.Add(Muted(T("Arrástrala para moverla o usa los tiradores para cambiar su tamaño.")));
-        if (field.Kind != FormKind.Button) panel.Children.Add(WideButton(Icons.Tools, T("Propiedades…"), () => _ = FieldPropertiesAsync(field)));
+        panel.Children.Add(WideButton(Icons.Tools, T("Propiedades…"), () => _ = FieldPropertiesAsync(field)));
         if (field.Kind is not (FormKind.Radio or FormKind.Button)) panel.Children.Add(WideButton(Icons.Copy, T("Otra igual"), () => _ = CloneFieldAsync(field)));
+        if (field.Kind is not (FormKind.Radio or FormKind.Signature)) panel.Children.Add(WideButton(Icons.Grid, T("Repetirla…"), () => _ = RepeatFieldAsync(field)));
         panel.Children.Add(WideButton(Icons.Trash, T("Quitarla"), () => _ = RemoveFieldAsync(field)));
         panel.Children.Add(WideButton(Icons.Close, T("Terminar (Esc)"), StopPreparing));
     }
@@ -368,8 +387,9 @@ public sealed partial class MainWindow
     {
         PickField(field);
         var menu = new ContextMenu();
-        if (field.Kind != FormKind.Button) menu.Items.Add(Item(T("Propiedades…"), "", () => _ = FieldPropertiesAsync(field)));
+        menu.Items.Add(Item(T("Propiedades…"), "", () => _ = FieldPropertiesAsync(field)));
         if (field.Kind is not (FormKind.Radio or FormKind.Button)) menu.Items.Add(Item(T("Otra igual"), "", () => _ = CloneFieldAsync(field)));
+        if (field.Kind is not (FormKind.Radio or FormKind.Signature)) menu.Items.Add(Item(T("Repetirla…"), "", () => _ = RepeatFieldAsync(field)));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item(T("Quitarla"), "Delete", () => _ = RemoveFieldAsync(field)));
         _openMenu = menu;
@@ -399,77 +419,12 @@ public sealed partial class MainWindow
         if (await RunEditAsync(x => FormService.Add(x, copy), T("Casilla copiada debajo."))) PickField(_fields.FirstOrDefault(f => f.Name == name));
     }
 
-    /// <summary>Las propiedades de una casilla, con el mismo formulario que las herramientas.</summary>
-    private DocumentTool FieldTool(FormField field, (FormFormat Format, int Decimals, FormTotal Total, IReadOnlyList<string> Of, bool Own) now)
-    {
-        string old = field.Name;
-        bool text = field.Kind == FormKind.Text, group = field.Kind == FormKind.Radio || _fields.Count(f => f.Name == old) > 1;
-        string others = string.Join(", ", _fields.Where(f => f.Kind == FormKind.Text && f.Name != old).Select(f => f.Name).Distinct().Take(30));
-        var asks = new List<ToolField>
-        {
-            new("nombre", T("Nombre"), FieldKind.Text, field.Name), new("ayuda", T("Ayuda"), FieldKind.Text, field.Tooltip == field.Name ? "" : field.Tooltip) { Hint = T("Lo que se lee al pasar por ella.") },
-            new("obligatoria", T("Obligatoria"), FieldKind.Check, field.Required ? "sí" : "no"), new("fija", T("Que no se pueda cambiar"), FieldKind.Check, field.ReadOnly ? "sí" : "no")
-        };
-        if (text && !group)
-        {
-            asks.Add(new("líneas", T("Varias líneas"), FieldKind.Check, field.Multiline ? "sí" : "no"));
-            asks.Add(new("límite", T("Letras como mucho"), FieldKind.Number, field.MaxLength.ToString()) { Min = 0, Max = 5000, Hint = T("0: sin límite.") });
-            asks.Add(new("cuadros", T("Un cuadro por letra"), FieldKind.Check, field.Comb ? "sí" : "no") { Hint = T("Necesita un límite. Para un IBAN o un código.") });
-            if (now.Own) asks.Add(new("propio", T("Dejar sus cálculos como están"), FieldKind.Check, "sí") { Hint = T("Los puso otro programa.") });
-            string? when = now.Own ? "propio=no" : null;
-            asks.Add(new("formato", T("Formato"), FieldKind.Choice, now.Format.ToString()) { When = when, Choices = [("None", T("Ninguno")), ("Number", T("Número", "cifra")), ("Money", T("Euros")), ("Percent", T("Porcentaje")), ("Date", T("Fecha"))] });
-            asks.Add(new("decimales", T("Decimales"), FieldKind.Number, now.Decimals.ToString()) { Min = 0, Max = 6, When = "formato=Number|Money|Percent" });
-            asks.Add(new("cálculo", T("Se calcula sola"), FieldKind.Choice, now.Total.ToString()) { When = when, Choices = [("None", T("No")), ("Sum", T("Suma")), ("Product", T("Multiplicación")), ("Average", T("Media")), ("Minimum", T("La menor")), ("Maximum", T("La mayor"))] });
-            asks.Add(new("de", T("Con estas casillas"), FieldKind.Lines, string.Join('\n', now.Of)) { When = "cálculo=Sum|Product|Average|Minimum|Maximum", Hint = T("Una por línea. Hay: ") + others });
-        }
-        if (field.Kind is FormKind.Combo or FormKind.List && !group) asks.Add(new("opciones", T("Opciones"), FieldKind.Lines, string.Join('\n', field.Options.Select(o => o.Text))) { Hint = T("Una por línea.") });
-        if (field.Kind == FormKind.Combo && !group) asks.Add(new("otra", T("Se puede escribir otra"), FieldKind.Check, field.Editable ? "sí" : "no"));
-        if (field.Kind is FormKind.Text or FormKind.Combo or FormKind.List && !group)
-        {
-            asks.Add(new("letra", T("Tamaño de la letra"), FieldKind.Number, field.FontSize.ToString(System.Globalization.CultureInfo.InvariantCulture)) { Min = 0, Max = 72, Hint = T("0: según la altura.") });
-            if (field.Kind != FormKind.List) asks.Add(new("lado", T("Alineación"), FieldKind.Choice, field.Align.ToString()) { Choices = [("Left", T("Izquierda")), ("Center", T("Centro")), ("Right", T("Derecha"))] });
-        }
-        if (!group) asks.Add(new("borde", T("Con borde y fondo"), FieldKind.Check, field.Bare ? "no" : "sí"));
-        return new DocumentTool("casilla", "", KindName(field.Kind), "", "", input =>
-        {
-            string name = input.Text("nombre").Trim();
-            if (name.Length == 0) throw new ToolError(T("la casilla necesita un nombre."));
-            if (name.Contains('.') && name != old) throw new ToolError(T("el nombre no puede llevar puntos."));
-            string[] Lines(string key) => input.Text(key).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            FormField to = field with { Name = name, Tooltip = input.Text("ayuda").Trim(), Required = input.On("obligatoria"), ReadOnly = input.On("fija"), Bare = !group && !input.On("borde") };
-            if (text) to = to with { Multiline = input.On("líneas"), MaxLength = input.Integer("límite"), Comb = input.On("cuadros") && input.Integer("límite") > 0 };
-            if (field.Kind is FormKind.Combo or FormKind.List && !group)
-            {
-                if (Lines("opciones") is not { Length: > 0 } options) throw new ToolError(T("hace falta al menos una opción."));
-                to = to with { Options = [.. options.Distinct().Select(o => (o, o))], Editable = input.On("otra") };
-            }
-            if (!group) to = to with { FontSize = input.Number("letra"), Align = Enum.TryParse(input.Text("lado"), out PdfTextFieldAlignment side) ? side : field.Align };
-            Enum.TryParse(input.Text("formato"), out FormFormat format);
-            Enum.TryParse(input.Text("cálculo"), out FormTotal total);
-            string[] of = Lines("de");
-            if (text && total != FormTotal.None)
-            {
-                if (of.Length == 0) throw new ToolError(T("escribe con qué casillas se calcula."));
-                HashSet<string> known = [.. FormService.Read(input.Bytes).Select(f => f.Name)];
-                if (of.FirstOrDefault(o => !known.Contains(o) || o == old) is { } wrong) throw new ToolError(T($"no hay otra casilla que se llame «{wrong}»."));
-            }
-            return ToolResult.Of(FormService.Change(input.Bytes, old, to, format, input.Integer("decimales", 2), total, of, now.Own && input.On("propio")), T("Casilla cambiada."));
-        }) { Fields = asks, Accept = T("Cambiar") };
-    }
-
-    private async Task<DocumentTool?> FieldToolAsync(FormField field)
-    {
-        if (_session is not { } session) return null;
-        byte[] bytes = session.Bytes;
-        return FieldTool(field, await Task.Run(() => FormService.ReadScripts(bytes, field.Name)));
-    }
-
     private async Task FieldPropertiesAsync(FormField field)
     {
         if (await FieldToolAsync(field) is not { } tool) return;
         await OpenToolAsync(tool, tool.Defaults());
-        // Con otro nombre ya no se encuentra sola: se busca por su sitio.
-        if (_preparing) PickField(_fields.FirstOrDefault(f => f.Page == field.Page && f.Kind == field.Kind && Math.Abs(f.Bounds.Left - field.Bounds.Left) < 2 && Math.Abs(f.Bounds.Bottom - field.Bounds.Bottom) < 2));
+        // Con otro nombre o en otro sitio ya no se encuentra sola.
+        if (_preparing) PickField(_fields.FirstOrDefault(f => f.Name == _changedTo && f.Page == field.Page) ?? _fields.FirstOrDefault(f => f.Name == field.Name));
     }
 
     // ───────────────────────── Pruebas con guion ─────────────────────────
@@ -497,6 +452,21 @@ public sealed partial class MainWindow
                 if (parts[0] == "Radio") await NewOptionsAsync(); else await NewFieldAsync(Enum.Parse<FormKind>(parts[0]));
                 await Settle(100);
                 return true;
+            case "pressbutton": if (_fields.FirstOrDefault(f => f.Name == arg) is { } push) { await PressAsync(push); await Settle(200); log($"  al pulsar: {_status.Text}"); } else log($"  FALLO: no hay botón «{arg}»"); return true;
+            case "taborder": await TabOrderAsync(); await Settle(200); return true;
+            case "tabs": log($"  orden de Tab: {string.Join(" > ", TabOrder().Select(f => f.Name))}"); return true;
+            case "savetabs": if (_zone?.Draw is not null && _saveOrder is { } save) await save(); else log("  FALLO: no se está ordenando"); await Settle(200); return true;
+            case "repeatfield":
+            {
+                if (_picked?.Field is not { } one) { log("  FALLO: no hay ninguna casilla elegida"); return true; }
+                DocumentTool again = RepeatTool(one);
+                Dictionary<string, string> asked = again.Defaults();
+                foreach (string p in parts) { string[] kv = p.Split('=', 2); if (!asked.ContainsKey(kv[0])) log($"  FALLO: no existe «{kv[0]}»"); asked[kv[0]] = kv[1]; }
+                log(await RunToolAsync(again, asked, _ => { }, CancellationToken.None) is { } no ? $"  no se pudo: {no}" : $"  {_status.Text}");
+                await LoadOverlaysAsync();
+                await Settle(200);
+                return true;
+            }
             case "applyzones": await ApplyZonesAsync(); await Settle(200); return true;
             case "pickfield": PickField(_fields.FirstOrDefault(f => f.Name == arg)); await Settle(100); return true;
             case "openfield": _ = FieldPropertiesAsync(_picked!.Field!); await Settle(500); return true;

@@ -43,6 +43,12 @@ public sealed class PageView : Canvas
     public static bool Night { get; set; }
     public static bool Grid { get; set; }
     public static bool Rulers { get; set; }
+    /// <summary>La separación de la cuadrícula, en milímetros.</summary>
+    public static double GridStep { get; set; } = 10;
+    /// <summary>Las guías de la página, en píxeles de ahora.</summary>
+    public Func<IEnumerable<(bool Vertical, double At, bool Chosen)>>? Guides { get; set; }
+    /// <summary>Mientras se arrastra algo, las rayas que enseñan con qué ha quedado alineado.</summary>
+    public IReadOnlyList<(Point From, Point To)> Aligned { get; set; } = [];
     public EditableBlock? Hover { get; set; }
     public EditableBlock? Editing { get; set; }
 
@@ -64,6 +70,8 @@ public sealed class PageView : Canvas
     public (Rect From, Rect To)? Ghost { get; set; }
     /// <summary>Lo que se está dibujando a mano o con el ratón, antes de pasar al PDF.</summary>
     public Action<DrawingContext>? Preview { get; set; }
+    /// <summary>Se están marcando puntos en ella: lo dibujado se queda aunque la página se vuelva a pintar.</summary>
+    public bool Drawing { get; set; }
     /// <summary>A qué se ha enganchado el puntero al medir.</summary>
     public (Point At, SnapKind Kind)? Caught { get; set; }
 
@@ -97,20 +105,26 @@ public sealed class PageView : Canvas
     private static readonly IBrush FoundFill = new SolidColorBrush(Color.Parse("#66FFD400"));
     private static readonly IBrush CurrentFoundFill = new SolidColorBrush(Color.Parse("#99FF9900"));
     private static readonly IPen ImagePen = new Pen(new SolidColorBrush(Color.Parse("#8C1473E6")), 1, new DashStyle([4, 3], 0));
-    private static readonly IPen SelectionPen = new Pen(Paleta.AccentBrush, 1.5);
+    private static readonly IPen SelectionPen = new Pen(Paleta.AccentBrush, 1.5), HalfPen = new Pen(Paleta.AccentBrush, 1);
     private static readonly IPen PathPen = new Pen(new SolidColorBrush(Color.Parse("#8C7A5AA6")), 1, new DashStyle([2, 3], 0));
     private static readonly IBrush FrameFill = new SolidColorBrush(Color.Parse("#221473E6")), CrossingFill = new SolidColorBrush(Color.Parse("#2222A052"));
     private static readonly IPen CrossingPen = new Pen(new SolidColorBrush(Color.Parse("#1B8A45")), 1.5, new DashStyle([4, 3], 0));
     /// <summary>Con más recuadros que estos en la página (un plano, un mapa), solo se marca el que hay bajo el ratón.</summary>
-    private const int MostOutlines = 300;
+    public const int MostOutlines = 300;
 
     private static readonly IBrush NightPaper = new SolidColorBrush(Color.Parse("#1E1E1E"));
     private readonly PageSurface _surface;
 
-    public void Select(Rect? rect, IReadOnlyList<Point>? handles = null)
+    /// <summary>Los tiradores son los puntos de una forma, y desde este, las mitades de sus lados. En una caja, -1.</summary>
+    public int FirstSmall { get; private set; } = -1;
+    /// <summary>El punto elegido, que se ve relleno.</summary>
+    public int Marked { get; set; } = -1;
+
+    public void Select(Rect? rect, IReadOnlyList<Point>? handles = null, int firstSmall = -1)
     {
         Selection = rect;
         Handles = rect is null ? [] : handles ?? [];
+        (FirstSmall, Marked) = (Handles.Count == 0 ? -1 : firstSmall, -1);
         Redraw();
     }
 
@@ -170,9 +184,13 @@ public sealed class PageView : Canvas
         Redraw();
     }
 
-    public void SetGeometry(PageGeometry geometry)
+    /// <summary>Cuartos de vuelta que se le dan solo para mirarla. <see cref="Geometry"/> ya los lleva.</summary>
+    public int Turn { get; private set; }
+
+    public void SetGeometry(PageGeometry geometry, int turn = 0)
     {
-        Geometry = geometry;
+        if (turn != Turn) { Bitmap?.Dispose(); Bitmap = null; BitmapVersion = -1; DropPart(); }
+        (Geometry, Turn) = (geometry.Turned(turn), turn);
         SetScale(Scale, _density);
     }
 
@@ -192,7 +210,7 @@ public sealed class PageView : Canvas
     /// <summary>Lo arrastrado se queda a la vista hasta que la página nueva está pintada: así no salta atrás un instante.</summary>
     private void Shown(int version)
     {
-        if (version != _shown) { Ghost = null; Preview = null; }
+        if (version != _shown) { Ghost = null; if (!Drawing) Preview = null; }
         _shown = version;
         Redraw();
     }
@@ -340,10 +358,19 @@ public sealed class PageView : Canvas
     private static readonly IPen GridStrongPen = new Pen(new SolidColorBrush(Color.Parse("#661473E6")), 1);
     private static readonly IPen RulerPen = new Pen(Paleta.RulerLine, 1);
 
-    /// <summary>Un cuadro por centímetro, y más marcado cada cinco.</summary>
+    private static readonly IPen GuidePen = new Pen(new SolidColorBrush(Color.Parse("#00A0B8")), 1), GuideChosenPen = new Pen(new SolidColorBrush(Color.Parse("#00A0B8")), 2.5);
+    private static readonly IPen AlignedPen = new Pen(new SolidColorBrush(Color.Parse("#E91E8C")), 1);
+
+    private void PaintGuides(DrawingContext context, Rect bounds)
+    {
+        foreach (var (vertical, at, chosen) in Guides?.Invoke() ?? [])
+            context.DrawLine(chosen ? GuideChosenPen : GuidePen, vertical ? new Point(at, 0) : new Point(0, at), vertical ? new Point(at, bounds.Height) : new Point(bounds.Width, at));
+    }
+
+    /// <summary>Un cuadro cada tantos milímetros (un centímetro, de fábrica), y más marcado cada cinco.</summary>
     private void PaintGrid(DrawingContext context, Rect bounds)
     {
-        double cm = 72 / 2.54 * Scale;
+        double cm = GridStep * 72 / 25.4 * Scale;
         if (Math.Max(bounds.Width, bounds.Height) > 2000 * cm || cm < 3) return; // en un plano enorme o muy de lejos solo sería una mancha
         for (int i = 1; i * cm < bounds.Width; i++) context.DrawLine(i % 5 == 0 ? GridStrongPen : GridPen, new Point(i * cm, 0), new Point(i * cm, bounds.Height));
         for (int i = 1; i * cm < bounds.Height; i++) context.DrawLine(i % 5 == 0 ? GridStrongPen : GridPen, new Point(0, i * cm), new Point(bounds.Width, i * cm));
@@ -435,14 +462,19 @@ public sealed class PageView : Canvas
         Zones?.Invoke(context);
         Preview?.Invoke(context);
         if (Caught is { } caught) DrawCaught(context, caught.At, caught.Kind);
-        if (Rulers) PaintRulers(context, bounds);
+        if (Rulers) { PaintRulers(context, bounds); PaintGuides(context, bounds); }
+        foreach (var (from, to) in Aligned) context.DrawLine(AlignedPen, from, to);
         foreach (Rect r in Picks) context.DrawRectangle(FrameFill, SelectionPen, r.Translate(PicksShift).Inflate(1));
         if (Frame is { } frame) context.DrawRectangle(frame.Crossing ? CrossingFill : FrameFill, frame.Crossing ? CrossingPen : SelectionPen, frame.Box);
         if (Selection is { } selected)
         {
             context.DrawRectangle(null, SelectionPen, selected);
-            foreach (Point h in Handles)
-                context.DrawRectangle(Brushes.White, SelectionPen, new Rect(h.X - 4, h.Y - 4, 8, 8), 1, 1);
+            for (int i = 0; i < Handles.Count; i++)
+            {
+                Point h = Handles[i];
+                if (FirstSmall >= 0 && i >= FirstSmall) context.DrawEllipse(Brushes.White, HalfPen, h, 2.5, 2.5);
+                else context.DrawRectangle(i == Marked ? Paleta.AccentBrush : Brushes.White, SelectionPen, new Rect(h.X - 4, h.Y - 4, 8, 8), 1, 1);
+            }
         }
     }
 }

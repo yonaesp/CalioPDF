@@ -1,0 +1,51 @@
+# Etiquetas de página: se ven, se va a ellas, F2 las cambia y siguen a su hoja
+open /workspace/bench-out/sin-etiquetas.pdf
+wait 900
+labels 1|2|3|4
+boxis 1 / 4
+gopage 3
+boxis 3 / 4
+open /workspace/bench-out/etiquetas.pdf
+wait 900
+labels i|ii|1|2|E-03|E-4|E-5|E-6
+boxis i (1 / 8)
+gopage e03
+boxis E-03 (5 / 8)
+gopage 2
+boxis 2 (4 / 8)
+gopage 8
+boxis E-6 (8 / 8)
+gopage E-77
+told No hay ninguna página «E-77»
+boxis E-6 (8 / 8)
+gopage E-03
+screenshot /workspace/bench-out/app/147-etiquetas.png
+# F2 en la que se ve
+key F2
+dialogshot /workspace/bench-out/app/147-cuadro.png
+typedialog E-03 bis
+dialogok
+wait 700
+labels i|ii|1|2|E-03 bis|E-4|E-5|E-6
+boxis E-03 bis (5 / 8)
+undo
+wait 700
+labels i|ii|1|2|E-03|E-4|E-5|E-6
+# En Organizar: bajo las casillas, y al mover van con su hoja
+tool organize
+wait 900
+labels i|ii|1|2|E-03|E-4|E-5|E-6
+select 5
+move 1
+wait 900
+labels E-03|i|ii|1|2|E-4|E-5|E-6
+screenshot /workspace/bench-out/app/147-organizar.png
+select 2
+delete
+wait 900
+labels E-03|ii|1|2|E-4|E-5|E-6
+save /workspace/bench-out/app/147-etiquetas.pdf
+open /workspace/bench-out/app/147-etiquetas.pdf
+wait 900
+labels E-03|ii|1|2|E-4|E-5|E-6
+quit

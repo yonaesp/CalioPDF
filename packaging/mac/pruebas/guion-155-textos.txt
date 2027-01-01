@@ -1,0 +1,77 @@
+# Viñetas, numeración, superíndice, interlineado, orden y enlaces a otros ficheros
+open /workspace/bench-out/impreso.pdf
+wait 1200
+save /workspace/bench-out/app/155-base.pdf
+# Una lista: Intro pone la viñeta siguiente, y en una vacía la quita
+place Text
+mouse 1 300,640 300,640
+type • Tubería
+selectin 9 9
+enterin
+writes • Tubería/• 
+enterin
+writes • Tubería/
+type uno
+selectin 0 3
+panelpress Numeración
+writes 1. uno
+panelpress Viñetas
+writes • uno
+panelpress Viñetas
+writes uno
+type Caudal: 10-4 m3/s
+selectin 10 12
+panelpress Superíndice: lo seleccionado, más pequeño y arriba
+writes Caudal: 10⁻⁴ m3/s
+panelset Interlineado=1.5
+screenshot /workspace/bench-out/app/155-escribiendo.png
+apply
+expect Texto añadido
+items
+# Una lista larga, con el cuadro estrecho: lo que sigue cae bajo el texto
+place Text
+mouse 1 90,640 90,640
+type • Una línea larga que no cabe entera en este cuadro
+apply
+# Dos rectángulos que se pisan: un paso adelante y atrás
+place Rectangle
+mouse 1 300,700 360,740
+place Rectangle
+mouse 1 330,720 400,770
+order backward
+expect Un paso atrás
+order backward
+expect Ya está detrás
+order forward
+expect Un paso adelante
+order forward
+expect Ya está delante
+rightclick 1 400,745
+menu ?
+menu Orden > Un paso atrás
+expect Un paso atrás
+key Escape
+# Un enlace a una web pasa a llevar a otro fichero, con marco
+link ejemplo.es
+screenshot /workspace/bench-out/app/155-enlace-panel.png
+mouse 1 420,60 520,90
+applyzones
+expect Enlace creado
+dialoglink
+combo 1 2
+pickfile /workspace/bench-out/app/155-otro.exe
+dialogpress Elegir…
+dialogok
+dialogshot /workspace/bench-out/app/155-enlace-mal.png
+pickfile /workspace/bench-out/app/155-base.pdf
+dialogpress Elegir…
+combo 2 1
+dialogshot /workspace/bench-out/app/155-enlace.png
+dialogok
+expect Enlace cambiado
+topos 0
+screenshot /workspace/bench-out/app/155-marco.png
+follow
+dialogshot /workspace/bench-out/app/155-abrir.png
+dialogcancel
+quit

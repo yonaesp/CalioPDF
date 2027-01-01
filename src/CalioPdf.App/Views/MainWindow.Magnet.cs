@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     private bool _magnetInTests;
     private bool _magnetOn => _prefs.Magnet && (!_testing || _magnetInTests);
 
-    private Avalonia.Controls.MenuItem MagnetItem() => CheckItem(T("_Imán al medir"), "", _prefs.Magnet, on => { _prefs.Magnet = on; _prefs.Save(); DropMagnet(); });
+    private Avalonia.Controls.MenuItem MagnetItem() => CheckItem(T("_Imán al medir y dibujar"), "", _prefs.Magnet, on => { _prefs.Magnet = on; _prefs.Save(); DropMagnet(); });
 
     private LineMap? LinesOf(PageView page)
     {
@@ -40,7 +40,7 @@ public sealed partial class MainWindow
     private Point Magnet(PageView page, Point point, KeyModifiers keys)
     {
         (Point, SnapKind)? caught = null;
-        if (_magnetOn && _placingSpec is { IsMeasure: true } && (keys & KeyModifiers.Alt) == 0 && LinesOf(page) is { } lines)
+        if (_magnetOn && (_placingSpec is { Snaps: true } || _zone?.Click is not null || _drag is { } drag && Reshaping(drag)) && (keys & KeyModifiers.Alt) == 0 && LinesOf(page) is { } lines)
         {
             var (x, y) = page.Geometry.ToUser(point.X, point.Y, page.Scale);
             if (lines.Near(x, y, MagnetReach / page.Scale) is { } near)
@@ -52,6 +52,9 @@ public sealed partial class MainWindow
         if (page.Caught != caught) { page.Caught = caught; page.Redraw(); }
         return caught?.Item1 ?? point;
     }
+
+    /// <summary>Se está llevando a otro sitio un punto de una medida.</summary>
+    private bool Reshaping(Drag drag) => (drag.Mode == DragMode.Vertex || drag is { Mode: DragMode.Resize, HandleCount: 2 }) && _picked?.Overlay?.Spec is { Snaps: true };
 
     private void DropMagnet() { foreach (PageView page in _pages) if (page.Caught is not null) { page.Caught = null; page.Redraw(); } }
 }

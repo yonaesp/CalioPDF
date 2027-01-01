@@ -6,15 +6,17 @@ using static CalioPdf.Core.Conversion.Package;
 namespace CalioPdf.Core.Conversion;
 
 /// <summary>Un Word que se parece a la página y se puede editar: párrafos de verdad, tablas, listas e imágenes.</summary>
-public static class WordWriter
+public static partial class WordWriter
 {
     private const string Ns = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" "
-        + "xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"";
+        + "xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" "
+        + "xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\"";
 
-    public static byte[] Write(IReadOnlyList<FlowPage> pages, string title)
+    /// <param name="still">Cada cosa en su sitio exacto, en cuadros de texto. Si no, el texto fluye de una página a otra, que es lo cómodo para seguir escribiendo.</param>
+    public static byte[] Write(IReadOnlyList<FlowPage> pages, string title, bool still = false)
     {
         var build = new Builder(pages);
-        string body = build.Body();
+        string body = still ? build.Still() : build.Body();
         var zip = new Package();
         zip.Add("[Content_Types].xml", Xml + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
             + "<Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpg\" ContentType=\"image/jpeg\"/>"
@@ -61,7 +63,7 @@ public static class WordWriter
             + "<w:pPr><w:ind w:left=\"360\" w:hanging=\"360\"/></w:pPr><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:hint=\"default\"/></w:rPr></w:lvl></w:abstractNum>";
     }
 
-    private sealed class Builder(IReadOnlyList<FlowPage> pages)
+    private sealed partial class Builder(IReadOnlyList<FlowPage> pages)
     {
         private readonly FlowStyles _styles = new(pages);
         private readonly StringBuilder _out = new();
@@ -183,9 +185,7 @@ public static class WordWriter
                     case FlowImage i:
                     {
                         double before = Give(Math.Max(0, y - i.Box.Top), cell);
-                        // La misma imagen, repetida en cien páginas, va una sola vez en el fichero.
-                        string print = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(i.Data));
-                        if (!_media.TryGetValue(print, out int id)) { Media.Add(i); _media[print] = id = Media.Count; }
+                        int id = Stored(i);
                         long cx = (long)(i.Box.Width * 12700), cy = (long)(i.Box.Height * 12700);
                         _out.Append("<w:p><w:pPr>").Append(newPage ? "<w:pageBreakBefore/>" : "").Append($"<w:spacing w:before=\"{I(before * 20)}\" w:after=\"0\"/>").Append(Indent(i.Box.Left - left, 0)).Append("</w:pPr><w:r><w:rPr><w:sz w:val=\"2\"/></w:rPr>")
                             .Append($"<w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{++_drawn}\" name=\"Imagen {id}\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">")
@@ -220,6 +220,14 @@ public static class WordWriter
             }
             // Una celda acaba siempre en un párrafo, y también lo pide Word detrás de una tabla.
             if (cell ? items.Count == 0 || items[^1] is FlowTable : table) Spacer(1, false);
+        }
+
+        /// <summary>La misma imagen, repetida en cien páginas, va una sola vez en el fichero.</summary>
+        private int Stored(FlowImage i)
+        {
+            string print = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(i.Data));
+            if (!_media.TryGetValue(print, out int id)) { Media.Add(i); _media[print] = id = Media.Count; }
+            return id;
         }
 
         private void Spacer(double height, bool newPage) => _out.Append("<w:p><w:pPr>").Append(newPage ? "<w:pageBreakBefore/>" : "").Append($"<w:spacing w:before=\"0\" w:after=\"0\" w:line=\"{Math.Max(20, I(height * 20))}\" w:lineRule=\"exact\"/><w:rPr><w:sz w:val=\"2\"/></w:rPr></w:pPr></w:p>");

@@ -201,7 +201,8 @@ public sealed partial class MainWindow
     private Border BuildSearchBar()
     {
         MakeSearchToggles();
-        _searchSoon.Tick += (_, _) => { _searchSoon.Stop(); _ = SearchAsync(); };
+        // Un mismo texto puede avisar dos veces: lo que ya se ha buscado, o se está buscando, no se repite.
+        _searchSoon.Tick += (_, _) => { _searchSoon.Stop(); if (!SearchedThis || !_searchDone && _searching.IsCompleted) _ = SearchAsync(); };
         _searchBox.TextChanged += (_, _) => { _searchSoon.Stop(); _searchSoon.Start(); };
         _searchBox.KeyDown += async (_, e) =>
         {

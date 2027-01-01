@@ -21,7 +21,7 @@ public sealed record BatchOutcome(string File, IReadOnlyList<string> Made, strin
 public static class Batch
 {
     /// <summary>Las que valen para un lote: las que cambian el documento o lo convierten en ficheros.</summary>
-    public static IEnumerable<DocumentTool> Steps => ToolCatalog.All.Where(t => !t.Creates && t.Id is not ("propiedades" or "reemplazar" or "comparar" or "accesibilidad" or "analizar" or "imprenta"));
+    public static IEnumerable<DocumentTool> Steps => ToolCatalog.All.Where(t => !t.Creates && t.Id is not ("propiedades" or "reemplazar" or "comparar" or "superponer" or "accesibilidad" or "analizar" or "imprenta"));
 
     public static IReadOnlyList<BatchOutcome> Run(IReadOnlyList<string> files, IReadOnlyList<BatchStep> steps, string folder, FontResolver fonts, Action<string>? progress = null, CancellationToken cancel = default, bool alone = false)
     {

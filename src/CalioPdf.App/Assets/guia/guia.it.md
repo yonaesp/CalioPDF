@@ -87,6 +87,21 @@ Seleziona un testo con il mouse e accanto compare una barra con le azioni più c
 3. Ai commenti si risponde, e si segnano come risolti, nel pannello di destra. Per vederli tutti insieme, cercarli e ordinarli, apri la scheda dei commenti a sinistra.
 > [[U]] evidenzia; [[Maiusc+U]] passa a sottolineare e a barrare.
 > **Copia il formato** ([[Ctrl+Maiusc+C]]) porta il colore e il carattere da un elemento aggiunto a un altro.
+> Quando sposti qualcosa che hai aggiunto, si aggancia ai bordi e al centro della pagina e degli altri oggetti; con [[Alt]] si libera. Con i righelli visibili (**Vista › Righelli**), trascina da uno per creare una guida.
+
+# Ripetere le annotazioni
+@icono Number
+@prueba 3 leer
+@slug ripetere-le-annotazioni
+Quello che metti tante volte, fatto una volta sola.
+1. **Commenta › Contrassegno numerato**: ogni clic mette il numero successivo. Davanti può avere un testo, come “F-1”, e vanno bene anche le lettere.
+2. Clic destro › **Ripeti in altre pagine** porta un’annotazione, un timbro o una firma nello stesso punto delle pagine che indichi.
+3. Clic destro › **Salva in I miei strumenti** la lascia nel pannello a destra per un altro giorno. Le prime nove, con i tasti da [[1]] a [[9]].
+> Ne hai cancellata una ed è rimasto un buco? Clic destro su un’altra della stessa serie › **Rinumera senza buchi**.
+> **Raggruppa** unisce più annotazioni per spostarle, copiarle e salvarle come se fossero una. Con un doppio clic ne scegli una sola del gruppo.
+> Le linee e le forme possono essere tratteggiate o punteggiate, con una punta a ogni estremità e un tratteggio all’interno. La misura esatta si scrive nel pannello.
+> Un timbro può avere sotto il tuo nome, la data, l’ora e il nome del file.
+> **I miei strumenti** si salvano in un file per portarli su un altro computer: lì, **Strumenti › Importa strumenti**.
 
 # Pagine: ordinare, unire e dividere
 @icono Pages
@@ -100,6 +115,7 @@ Le pagine, come carte sul tavolo.
 > Puoi anche trascinare un PDF da Esplora file e lasciarlo tra due pagine.
 > Con il clic destro estrai le pagine scelte, le estrai e le togli, o salvi ognuna nel suo PDF.
 > [[Ctrl+Maiusc+D]] elimina la pagina che stai guardando; [[Ctrl+Maiusc+T]] ne mette una vuota dopo.
+> I segnalibri del pannello sinistro si trascinano per ordinarli o metterli dentro un altro, e possono essere in grassetto, in corsivo o a colori.
 
 # Scansioni, Word ed Excel
 @icono Ocr
@@ -110,7 +126,19 @@ Dalla foto di un foglio a qualcosa che si può cercare, copiare o modificare.
 3. **File › Converti** lo trasforma in Word, Excel, PowerPoint o testo.
 > **File › Apri** trasforma in PDF un file Word, una foto del telefono o un’e-mail salvata (.eml o .msg), con i suoi allegati dentro.
 > Le tabelle arrivano in Excel con gli importi come numeri, pronti da sommare.
+> In Word il testo può scorrere per continuare a scrivere, o apparire uguale al PDF, con ogni cosa al suo posto.
 > Solo una tabella: **Modifica › Copia una tabella per Excel**, trascina intorno e incollala nel tuo foglio.
+
+# Creare un modulo
+@icono Form
+@slug creare-un-modulo
+Un modulo che altri compilano sul loro computer, con i conti già fatti.
+1. **Strumenti › Riconosci i campi** mette i campi dove vede uno spazio vuoto. Quelli che mancano, a mano con **Strumenti › Prepara modulo**: trascina dove va ciascuno.
+2. Scegli un campo e, a destra, indica come si chiama, che cosa accetta e che aspetto ha: una data, un IBAN, un indirizzo e-mail, un numero tra due.
+3. Per un totale, scrivi il conto con i nomi dei campi: “quantità * prezzo”.
+> L’ordine in cui salta [[Tab]] si cambia nello stesso pannello: fai clic sui campi uno dopo l’altro.
+> Un campo si ripete in altre pagine, o in righe e colonne.
+> **Strumenti › Raccogli moduli compilati** legge quelli che ti restituiscono e crea un foglio di calcolo con una riga per ciascuno.
 
 # Stampare
 @icono Print
@@ -122,6 +150,7 @@ Quello che vedi nell’anteprima è quello che esce dalla stampante.
 > **Opuscolo** ordina le pagine per piegare i fogli a metà e pinzarli.
 > **Poster su più fogli** divide un disegno grande in fogli da incollare, con i segni di taglio.
 > **Solo i dati compilati** stampa i dati sopra un modulo che hai già su carta.
+> **File › Stampa più PDF** li manda uno dopo l’altro con le stesse impostazioni, ognuno sulla carta delle sue pagine.
 
 # Disegni tecnici
 @icono Ruler
@@ -130,9 +159,24 @@ Si aprono, si misurano e si stampano in scala, anche quelli di AutoCAD.
 1. **File › Apri** trasforma in PDF un disegno DWG o DXF: ogni layout nel suo foglio, con i suoi livelli.
 2. **Commenta › Misura una distanza**. Se il disegno ha già la sua scala, si usa da sola, e se ne ha più di una, ogni zona si misura con la sua. Altrimenti sceglila in **Commenta › Scala per misurare**, per tutto il documento o solo per una pagina.
 3. Trascina da un punto all’altro. La calamita porta il puntatore alle estremità e agli incroci delle linee; con [[Alt]] si stacca.
-> Misura anche perimetri, aree e angoli. **Commenta › Esporta le misure in Excel** li mette in un elenco, con i totali.
+> Misura anche perimetri, aree, cerchi e angoli. Scegli una misura e trascina i suoi punti per correggerla; da un’area si sottraggono i vuoti.
+> Dai a ogni misura la sua voce e il suo prezzo nel pannello di destra, e altezza, spessore o pendenza in “Altri dati”: una lunghezza diventa una parete e un’area, un volume.
+> **Commenta › Conta** conta porte, prese o luci con un clic su ognuna.
+> Il pannello di sinistra le raccoglie per voce, e **Commenta › Esporta le misure in Excel** le esporta con i totali e gli importi.
 > I livelli si accendono e si spengono nel pannello di sinistra ([[F4]]), e si stampa quello che vedi.
 > Quando converti un disegno, ti viene detto che cosa non è stato possibile disegnare, come i solidi 3D. Le foto compaiono se sono nella stessa cartella.
+
+# Serie di disegni
+@icono PageNumbers
+@slug serie-di-disegni
+Tanti fogli e una revisione al mese: sapere quale disegno è ciascuno e che cosa è cambiato.
+1. **Strumenti › Etichette dal cartiglio**: trascina sul numero di un disegno, e ogni pagina prende il nome del suo, “E-03” invece di “14”. Prima di metterle le controlli in un elenco.
+2. **Strumenti › Sovrapponi due disegni** mette la revisione di prima in rosso e quella di ora in blu. Ciò che non cambia resta nero, e un disegno spostato si allinea da solo.
+3. **Strumenti › Sostituisci i fogli revisionati** cambia ogni foglio con la sua revisione. Le annotazioni, i commenti, i segnalibri e ciò che è compilato nei campi restano, e i fogli vecchi si possono conservare alla fine con il timbro “ANNULLATO”.
+> [[F2]] cambia l’etichetta della pagina che stai guardando. Con [[Ctrl+G]] vai a una pagina dalla sua etichetta.
+> Se due disegni non combaciano, fai clic destro sulla sovrapposizione e scegli **Allinea con due punti**.
+> “Prima” e “Ora” sono due livelli: si accendono e si spengono nel pannello di sinistra ([[F4]]).
+> **Strumenti › Confronta due PDF** segna le modifiche una per una, e allinea anche i fogli spostati.
 
 # Farlo su molti file in una volta
 @icono Magic
@@ -161,4 +205,5 @@ Le piccole cose che si usano cento volte al giorno.
 > Sempre gli stessi documenti? In **Modifica › Preferenze**, “Riapri ciò che c’era l’ultima volta” li riapre all’avvio, alla pagina in cui eri.
 > **Vista › Due documenti alla volta** mette un altro PDF accanto e li muove insieme; l’anello li separa. Un clic sull’altro, ed è quello che modifichi.
 > Preferisci la finestra scura? **Modifica › Preferenze**, “Aspetto della finestra”. La modalità notte, in **Vista**, scurisce anche la pagina.
+> Un disegno scansionato di lato? **Vista › Ruota la vista a destra** lo ruota solo sul tuo schermo: il documento non cambia.
 > Nel menu **Vista** ci sono le due pagine, la modalità notte, la lente e la lettura ad alta voce.

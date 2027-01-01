@@ -1,0 +1,43 @@
+# Imprimir varios PDF seguidos: cada uno con su papel, y el que no se puede se salta y se dice
+open /workspace/bench-out/marcado.pdf
+wait 1000
+printmany /workspace/bench-out/con-clave.pdf|/workspace/bench-out/juegos/juego.pdf|/workspace/bench-out/juegos/sin-imprimir.pdf|/workspace/bench-out/juegos/roto.pdf|/workspace/bench-out/juegos/etiquetas.pdf
+dialogshot /workspace/bench-out/app/151-lista.png
+asks Se imprimen en este orden
+dialogok
+wait 1500
+printsees 5 PDF, enteros. Aquí se ve «juego.pdf»
+dialogshot /workspace/bench-out/app/151-ajustes.png
+printset Copias=2
+dialogok
+wait 3000
+asks Enviado a Impresora de prueba: 2 PDF, 14 hojas.
+asks con-clave.pdf: pide una contraseña para abrirlo.
+asks sin-imprimir.pdf: su autor no permite imprimirlo.
+asks roto.pdf
+dialogshot /workspace/bench-out/app/151-saltados.png
+dialogok
+told Sin imprimir: 3.
+manyis 1|juego.pdf hojas=6 papel=A3+A4 copias=2 páginas=1,2,3,4,5,6
+manyis 2|etiquetas.pdf hojas=8 papel=A4 copias=2 páginas=1,2,3,4,5,6,7,8
+manyis 3|(nada)
+# Las páginas pares, al revés y con el papel elegido: en los dos igual
+printmany /workspace/bench-out/juego.pdf|/workspace/bench-out/juegos/etiquetas.pdf
+dialogok
+wait 1500
+printset Papel=A4
+dialogpress Más opciones
+printset De esas páginas=Pares
+printset De la última a la primera=sí
+dialogok
+wait 3000
+told Enviado a Impresora de prueba: 2 PDF, 7 hojas.
+manyis 1|juego.pdf hojas=3 papel=A4 páginas=6,4,2
+manyis 2|etiquetas.pdf hojas=4 papel=A4 páginas=8,6,4,2
+# Ninguno se puede
+printmany /workspace/bench-out/con-clave.pdf
+dialogok
+wait 1000
+asks No se ha imprimido nada.
+dialogok
+quit

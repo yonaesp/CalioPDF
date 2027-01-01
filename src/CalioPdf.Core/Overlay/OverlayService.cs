@@ -6,6 +6,7 @@ using CalioPdf.Core.Pdf;
 using KillerPdf.Engine.Authoring;
 using KillerPdf.Engine.Documents;
 using KillerPdf.Engine.Editing;
+using KillerPdf.Engine.Filters;
 using KillerPdf.Engine.Fonts;
 using KillerPdf.Engine.Objects;
 using KillerPdf.Engine.Writing;
@@ -28,6 +29,7 @@ public sealed partial class OverlayService(FontResolver fonts)
         // La misma anotación puede estar nombrada miles de veces: se lee la primera. Y entre todas, con un tope: un fichero de unos KB llenaba la memoria al abrirlo.
         var seen = new HashSet<(int Page, int Number)>();
         long room = 200_000_000;
+        var turns = new int?[pages.Count];
         for (int p = 0; p < pages.Count && items.Count < MostItems && room > 0; p++)
         {
             if (Get(document, pages[p].Dictionary, "Annots") is not PdfArray annots) continue;
@@ -47,11 +49,28 @@ public sealed partial class OverlayService(FontResolver fonts)
                 // Un texto que no cabe entero no se ofrece para cambiarlo: al guardarlo se perdería lo que falta.
                 if (item.Contents.Length == 100_000) item = item with { Spec = null, Foreign = true };
                 else if (item.Spec is null) item = item with { Spec = Understand(document, a, subtype, item.Bounds, item.Contents), Foreign = true };
+                if (item is { Foreign: false, Spec: { Turn: null } old } && (old.Strokes ?? old.Holes) is not null) item = item with { Spec = old with { Turn = DrawnTurn(document, a) } };
+                if (item.Spec is { Turn: not null } made) item = item with { Spec = made.Framed(turns[p] ??= TurnOf(document, pages[p])) };
                 // La descripción que se le puso por ser un PDF etiquetado no es un comentario.
                 items.Add(item.Spec is { Text: "" } && item.Contents == item.Label ? item with { Contents = "" } : item);
             }
         }
         return items;
+    }
+
+    /// <summary>Los cuartos de vuelta con que se ve una página.</summary>
+    internal static int TurnOf(PdfDocument document, PageNode page) =>
+        Inherited(document, page.Dictionary, "Rotate") is { } rotate && NumberArray(document, new PdfArray([rotate])) is [var angle] && Math.Abs(angle) < 1e6 ? (((int)Math.Round(angle / 90)) % 4 + 4) % 4 : 0;
+
+    /// <summary>El giro de la página al hacer una marca de antes de la 1.5.0, que no lo apuntaba: su dibujo empieza girándose.</summary>
+    internal static int? DrawnTurn(PdfDocument document, PdfDictionary annotation)
+    {
+        if (Get(document, annotation, "AP") is not PdfDictionary looks || Get(document, looks, "N") is not PdfStream { EncodedData.Length: < 4000 } look) return null;
+        string start;
+        try { byte[] all = PdfStreamDecoder.Decode(look); start = Encoding.Latin1.GetString(all, 0, Math.Min(200, all.Length)); }
+        catch (Exception e) when (e is InvalidDataException or NotSupportedException or FormatException) { return null; }
+        string[] words = start.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return words is ["q", var a, var b, var c, _, _, _, "cm", ..] ? (a, b, c) switch { ("0", "1", "-1") => 1, ("-1", "0", "0") => 2, ("0", "-1", "1") => 3, _ => 0 } : 0;
     }
 
     private static string Cut(string? text, int most) => text is null ? "" : text.Length <= most ? text : text[..most];
@@ -63,6 +82,7 @@ public sealed partial class OverlayService(FontResolver fonts)
     {
         PdfDocument document = TextEditService.OpenDocument(source);
         if (replaces is not null) replaces = Here(document, replaces);
+        spec = spec with { Turn = rotation & 3 };
         bool side = rotation % 2 != 0;
         double w = Math.Max(1, side ? box.Height : box.Width), h = Math.Max(1, side ? box.Width : box.Height);
         PdfContentStreamBuilder inner = Draw(spec, w, h, box, image);
@@ -126,6 +146,19 @@ public sealed partial class OverlayService(FontResolver fonts)
         return moved;
     }
 
+    /// <summary>Cambia solo la ficha (la partida, el precio) de varios objetos: su dibujo es el mismo y no se rehace.</summary>
+    public static byte[] SetSpecs(byte[] source, IReadOnlyList<(OverlayItem Item, OverlaySpec Spec)> changes)
+    {
+        PdfDocument document = TextEditService.OpenDocument(source);
+        var update = new PdfIncrementalUpdateBuilder(document);
+        foreach (var (item, spec) in changes)
+        {
+            int number = Here(document, item).ObjectNumber;
+            update.ReplaceObject(number, With((PdfDictionary)Resolve(document, document.Resolve(number)), (SpecKey, PdfAccess.Text(spec.ToJson()))));
+        }
+        return update.Build();
+    }
+
     private static double[] MapPoints(double[] points, Affine move)
     {
         var result = new double[points.Length];
@@ -134,7 +167,8 @@ public sealed partial class OverlayService(FontResolver fonts)
     }
 
     /// <summary>Otra copia del objeto, desplazada, en la misma página o en otra.</summary>
-    public static byte[] Duplicate(byte[] source, OverlayItem item, int toPage, double dx, double dy)
+    /// <param name="seed">Un texto distinto en cada uso: lo que iba agrupado forma otro grupo.</param>
+    public static byte[] Duplicate(byte[] source, OverlayItem item, int toPage, double dx, double dy, string? seed = null)
     {
         PdfDocument document = TextEditService.OpenDocument(source);
         item = Here(document, item);
@@ -143,6 +177,7 @@ public sealed partial class OverlayService(FontResolver fonts)
         PageNode page = Pages(document)[toPage];
         PdfDictionary copy = Relocate(document, With(annotation, ("NM", null), ("Popup", null), ("StructParent", null), ("P", page.Reference)), item,
             new PdfContentBounds(b.Left + dx, b.Bottom + dy, b.Right + dx, b.Top + dy));
+        copy = Regrouped(copy, item, seed);
         var update = new PdfIncrementalUpdateBuilder(document);
         PdfIndirectReference added = update.AddObject(copy);
         PdfArray annots = Get(document, page.Dictionary, "Annots") as PdfArray ?? new PdfArray([]);
@@ -151,7 +186,7 @@ public sealed partial class OverlayService(FontResolver fonts)
     }
 
     /// <summary>Trae objetos de otro documento, o de una versión anterior de este, con sus fuentes e imágenes. Los enlaces a una página de allí no se traen.</summary>
-    public static byte[] Bring(byte[] target, byte[] source, IReadOnlyList<OverlayItem> items, int toPage, double dx, double dy)
+    public static byte[] Bring(byte[] target, byte[] source, IReadOnlyList<OverlayItem> items, int toPage, double dx, double dy, string? seed = null)
     {
         PdfDocument from = TextEditService.OpenDocument(source), document = TextEditService.OpenDocument(target);
         PageNode page = Pages(document)[toPage];
@@ -163,7 +198,7 @@ public sealed partial class OverlayService(FontResolver fonts)
             var annotation = (PdfDictionary)Resolve(from, from.Resolve(item.ObjectNumber));
             PdfContentBounds b = item.Bounds;
             PdfDictionary moved = Relocate(from, With(annotation, ("NM", null), ("Popup", null), ("IRT", null), ("StructParent", null), ("P", null), ("OC", null), ("Dest", null)), item, new PdfContentBounds(b.Left + dx, b.Bottom + dy, b.Right + dx, b.Top + dy));
-            return update.AddObject(With((PdfDictionary)CalioPdf.Core.Tools.PageMarks.Copy(from, moved, update, copied), ("P", page.Reference)));
+            return update.AddObject(With((PdfDictionary)CalioPdf.Core.Tools.PageMarks.Copy(from, Regrouped(moved, item, seed), update, copied), ("P", page.Reference)));
         })];
         PdfArray annots = Get(document, page.Dictionary, "Annots") as PdfArray ?? new PdfArray([]);
         update.ReplaceObject(page.Reference.ObjectNumber, With(page.Dictionary, ("Annots", new PdfArray(annots.Concat(added)))));
@@ -323,7 +358,9 @@ public sealed partial class OverlayService(FontResolver fonts)
         PdfRgbColor c = Rgb(spec.Color);
         PdfArray color = Numbers(c.Red, c.Green, c.Blue);
         PdfDictionary d = With(stamp, (SpecKey, PdfAccess.Text(spec.ToJson())), ("CA", R(spec.Opacity)));
-        PdfDictionary border = Dict(("W", R(spec.Stroke)), ("S", N("S")));
+        // La ficha va como se ve la página; lo que leen los demás programas, sobre el papel.
+        spec = spec.Framed(0);
+        PdfDictionary border = BorderOf(spec);
         PdfArray? fill = spec.Fill is { } f ? Numbers(Rgb(f).Red, Rgb(f).Green, Rgb(f).Blue) : null;
         (double X, double Y) At(double x, double y) => (box.Left + x * box.Width, box.Top - y * box.Height);
         switch (spec.Kind)
@@ -339,7 +376,7 @@ public sealed partial class OverlayService(FontResolver fonts)
                 var (x0, y0) = At(s[0], s[1]);
                 var (x1, y1) = At(s[2], s[3]);
                 return With(d, ("Subtype", N("Line")), ("Name", null), ("C", color), ("BS", border), ("L", Numbers(x0, y0, x1, y1)),
-                    ("LE", new PdfArray([N("None"), N(spec.Kind == OverlayKind.Arrow ? "ClosedArrow" : "None")])));
+                    ("LE", EndsOf(spec)));
             case OverlayKind.Ink when spec.Strokes is { } strokes:
                 return With(d, ("Subtype", N("Ink")), ("Name", null), ("C", color), ("BS", border), ("InkList", new PdfArray(strokes.Select(stroke =>
                     (PdfObject)Numbers([.. Enumerable.Range(0, stroke.Length / 2).SelectMany(i => { var (x, y) = At(stroke[2 * i], stroke[2 * i + 1]); return new[] { x, y }; })])))));
@@ -349,7 +386,7 @@ public sealed partial class OverlayService(FontResolver fonts)
             case OverlayKind.Note:
                 // Que no se gire ni crezca con el zoom, como las notas de Acrobat.
                 return With(d, ("Subtype", N("Text")), ("Name", N("Comment")), ("C", color), ("F", new PdfInteger(4 | 8 | 16)));
-            case OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud or OverlayKind.Callout or OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle:
+            case OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud or OverlayKind.Callout or OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle or OverlayKind.Circle:
                 return DescribeShape(d, spec, color, fill, border, At);
             default:
                 return With(d, ("Name", N(spec.Kind == OverlayKind.Signature ? "Firma" : "Image")));
@@ -374,27 +411,23 @@ public sealed partial class OverlayService(FontResolver fonts)
         {
             case OverlayKind.Text or OverlayKind.Stamp: DrawText(c, spec, w, h, color); break;
             case OverlayKind.Seal: DrawSeal(c, spec, w, h, image); break;
+            case OverlayKind.Image when image is not null && spec.Text.Length > 0: DrawCaptioned(c, spec, image, w, h); break;
+            case OverlayKind.Number: DrawNumber(c, spec, w, h, color); break;
             case OverlayKind.Image: c.DrawImage(image ?? throw new ArgumentNullException(nameof(image)), 0, 0, w, h); break;
             case OverlayKind.Signature when image is not null: c.DrawImage(image, 0, 0, w, h); break;
             case OverlayKind.Rectangle or OverlayKind.Ellipse:
                 if (spec.Fill is { } fill) { PdfRgbColor f = Rgb(fill); c.SetFillRgb(f.Red, f.Green, f.Blue); }
-                if (spec.Kind == OverlayKind.Rectangle) c.Rectangle(inset, inset, Math.Max(0.1, w - spec.Stroke), Math.Max(0.1, h - spec.Stroke));
-                else Oval(c, w / 2, h / 2, Math.Max(0.1, w / 2 - inset), Math.Max(0.1, h / 2 - inset));
-                if (spec.Fill is null) c.Stroke(); else if (spec.Stroke < 0.05) c.Fill(); else c.FillAndStroke();
+                Paint(c, spec, () =>
+                {
+                    if (spec.Kind == OverlayKind.Rectangle) c.Rectangle(inset, inset, Math.Max(0.1, w - spec.Stroke), Math.Max(0.1, h - spec.Stroke));
+                    else Oval(c, w / 2, h / 2, Math.Max(0.1, w / 2 - inset), Math.Max(0.1, h / 2 - inset));
+                }, w, h);
                 break;
             case OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Ink or OverlayKind.Signature:
                 if (spec.Path is { } path) DrawPath(c, path, w, h);
                 foreach (double[] s in spec.Strokes ?? []) DrawStroke(c, spec, s, w, h);
                 break;
-            case OverlayKind.Check:
-                c.SetLineWidth(Math.Min(w, h) * 0.14).SetLineCap(PdfLineCap.Round).SetLineJoin(PdfLineJoin.Round)
-                    .MoveTo(w * 0.14, h * 0.48).LineTo(w * 0.40, h * 0.18).LineTo(w * 0.86, h * 0.84).Stroke();
-                break;
-            case OverlayKind.Cross:
-                c.SetLineWidth(Math.Min(w, h) * 0.14).SetLineCap(PdfLineCap.Round)
-                    .MoveTo(w * 0.16, h * 0.16).LineTo(w * 0.84, h * 0.84).MoveTo(w * 0.16, h * 0.84).LineTo(w * 0.84, h * 0.16).Stroke();
-                break;
-            case OverlayKind.Dot: Oval(c, w / 2, h / 2, w * 0.36, h * 0.36); c.Fill(); break;
+            case OverlayKind.Check or OverlayKind.Cross or OverlayKind.Dot: DrawMark(c, spec.Kind, 0, 0, w, h, spec.Stroke); break;
             case OverlayKind.Highlight:
                 foreach (double[] q in spec.Quads ?? []) c.Rectangle(q[0] - box.Left, q[1] - box.Bottom, q[2] - q[0], q[3] - q[1]).Fill();
                 break;
@@ -408,7 +441,7 @@ public sealed partial class OverlayService(FontResolver fonts)
             case OverlayKind.Squiggly:
                 foreach (double[] q in spec.Quads ?? []) DrawSquiggle(c, q[0] - box.Left, q[2] - box.Left, q[1] - box.Bottom, q[3] - q[1], Math.Clamp(MostWaves / spec.Quads!.Length, 1, 3000));
                 break;
-            case OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud or OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle:
+            case OverlayKind.Polygon or OverlayKind.PolyLine or OverlayKind.Cloud or OverlayKind.Distance or OverlayKind.Perimeter or OverlayKind.Area or OverlayKind.Angle or OverlayKind.Count or OverlayKind.Circle:
                 DrawShape(c, spec, w, h);
                 break;
             case OverlayKind.Callout: DrawCallout(c, spec, w, h, color); break;
@@ -440,16 +473,8 @@ public sealed partial class OverlayService(FontResolver fonts)
         double Y(int i) => h - s[2 * i + 1] * h;
         c.SetLineWidth(Math.Max(0.1, spec.Stroke)).SetLineCap(PdfLineCap.Round).SetLineJoin(PdfLineJoin.Round);
         if (n == 1) { Oval(c, X(0), Y(0), spec.Stroke / 2, spec.Stroke / 2); c.Fill(); return; }
-        if (spec.Kind == OverlayKind.Arrow)
-        {
-            double angle = Math.Atan2(Y(1) - Y(0), X(1) - X(0)), head = Math.Max(6, spec.Stroke * 4.5);
-            (double X, double Y) Back(double turn, double length) => (X(1) - Math.Cos(angle + turn) * length, Y(1) - Math.Sin(angle + turn) * length);
-            var (ax, ay) = Back(0.42, head);
-            var (bx, by) = Back(-0.42, head);
-            var (ex, ey) = Back(0, head * 0.8);
-            c.MoveTo(X(0), Y(0)).LineTo(ex, ey).Stroke().MoveTo(X(1), Y(1)).LineTo(ax, ay).LineTo(bx, by).ClosePath().Fill();
-            return;
-        }
+        if (spec.Kind is OverlayKind.Line or OverlayKind.Arrow) { DrawLine(c, spec, [(X(0), Y(0)), (X(1), Y(1))]); return; }
+        StartDash(c, spec);
         c.MoveTo(X(0), Y(0));
         if (n == 2 || spec.IsLine) c.LineTo(X(1), Y(1));
         else
@@ -464,6 +489,7 @@ public sealed partial class OverlayService(FontResolver fonts)
             c.LineTo(X(n - 1), Y(n - 1));
         }
         c.Stroke();
+        StopDash(c, spec);
     }
 
     private static void DrawPath(PdfContentStreamBuilder c, string path, double w, double h)
@@ -489,9 +515,10 @@ public sealed partial class OverlayService(FontResolver fonts)
 
     internal TrueTypeFont FontFor(OverlaySpec spec)
     {
-        string text = spec.Text.Replace("\n", " ") + " ";
+        string text = spec.Text.Replace("\n", " ") + " ", flat = TextMarks.Flattened(text);
         return (fonts.Find(spec.Family, spec.Bold, spec.Italic, text)
-            ?? fonts.Resolve(new FontRequest(spec.Family, spec.Bold, spec.Italic, text), null)
+            ?? (flat != text ? fonts.Find(spec.Family, spec.Bold, spec.Italic, flat) : null)
+            ?? fonts.Resolve(new FontRequest(spec.Family, spec.Bold, spec.Italic, flat), null)
             ?? throw new NotSupportedException(T("no hay ninguna fuente que pueda escribir este texto."))).Font;
     }
 
@@ -500,27 +527,37 @@ public sealed partial class OverlayService(FontResolver fonts)
     {
         TrueTypeFont font = FontFor(spec);
         var lines = Wrap(font, spec, width is { } w ? w - 2 * Padding : double.MaxValue);
-        return (width ?? lines.Max(l => Width(font, l, spec.Size)) + 2 * Padding + 0.5, lines.Count * spec.Size * LineHeight + 2 * Padding);
+        bool drawn = TextMarks.Drawn(font, spec.Text);
+        return (width ?? lines.Max(l => l.Indent + Width(font, l.Text, spec.Size, drawn)) + 2 * Padding + 0.5, lines.Count * LineOf(spec) + 2 * Padding);
     }
 
-    internal static double Width(TrueTypeFont font, string text, double size) =>
-        text.EnumerateRunes().Sum(r => font.GetAdvanceWidth(font.GetGlyphId(r.Value))) * size / font.UnitsPerEm;
+    /// <summary>De una línea a la siguiente, en puntos.</summary>
+    public static double LineOf(OverlaySpec spec) => spec.Size * LineHeight * (spec.Kind == OverlayKind.Text ? spec.Leading ?? 1 : 1);
 
-    private static List<string> Wrap(TrueTypeFont font, OverlaySpec spec, double width)
+    internal static double Width(TrueTypeFont font, string text, double size, bool drawn = false) =>
+        text.EnumerateRunes().Sum(r => TextMarks.Units(font, r, drawn)) * size / font.UnitsPerEm;
+
+    /// <summary>Las líneas que salen, y lo que se mete cada una: lo que sigue a una viñeta cae debajo de su texto, no de la viñeta.</summary>
+    private static List<(string Text, double Indent)> Wrap(TrueTypeFont font, OverlaySpec spec, double width)
     {
-        var lines = new List<string>();
-        long Units(string s) => s.EnumerateRunes().Sum(r => (long)font.GetAdvanceWidth(font.GetGlyphId(r.Value)));
-        bool Over(long u) => u * spec.Size / font.UnitsPerEm > width;
+        var lines = new List<(string Text, double Indent)>();
+        bool drawn = TextMarks.Drawn(font, spec.Text);
+        long hang = 0, left = 0;
+        long Units(string s) => s.EnumerateRunes().Sum(r => TextMarks.Units(font, r, drawn));
+        bool Over(long u) => (u + left) * spec.Size / font.UnitsPerEm > width;
+        void Put(string line) { lines.Add((line, left * spec.Size / font.UnitsPerEm)); left = hang; }
         long space = Units(" ");
         foreach (string paragraph in spec.Text.Replace("\r\n", "\n").Split('\n'))
         {
             // El ancho se lleva sumado, en unidades de la fuente: volver a medir la línea a cada paso, con un texto largo, no acaba.
             var line = new StringBuilder();
             long units = 0;
+            (hang, left) = (0, 0);
+            if (spec is { Kind: OverlayKind.Text, Align: TextAlign.Left } && TextMarks.Prefix(paragraph) is > 0 and int prefix && Units(paragraph[..prefix]) is var bullet && bullet * spec.Size / font.UnitsPerEm < width / 2) hang = bullet;
             foreach (string word in paragraph.Split(' '))
             {
                 long own = Units(word);
-                if (line.Length > 0 && Over(units + space + own)) { lines.Add(line.ToString()); line.Clear().Append(word); units = own; }
+                if (line.Length > 0 && Over(units + space + own)) { Put(line.ToString()); line.Clear().Append(word); units = own; }
                 else
                 {
                     if (line.Length > 0) { line.Append(' '); units += space; }
@@ -538,36 +575,38 @@ public sealed partial class OverlayService(FontResolver fonts)
                     while (end < all.Length)
                     {
                         Rune.DecodeFromUtf16(all.AsSpan(end), out Rune rune, out int used);
-                        long one = font.GetAdvanceWidth(font.GetGlyphId(rune.Value));
+                        long one = TextMarks.Units(font, rune, drawn);
                         if (end > start && Over(part + one)) break;
                         part += one;
                         end += used;
                     }
                     if (end >= all.Length) break;
-                    lines.Add(all[start..end]);
+                    Put(all[start..end]);
                     units -= part;
                     start = end;
                 }
                 line.Clear().Append(all, start, all.Length - start);
             }
-            lines.Add(line.ToString());
+            Put(line.ToString());
         }
         return lines;
     }
 
     private void DrawText(PdfContentStreamBuilder c, OverlaySpec spec, double w, double h, PdfRgbColor color)
     {
+        if (spec.Kind == OverlayKind.Stamp && spec.Text.Contains('\n')) { DrawStamp(c, spec, w, h); return; }
         TrueTypeFont font = FontFor(spec);
         double size = spec.Size, padding = Padding;
-        List<string> lines;
+        bool drawn = TextMarks.Drawn(font, spec.Text);
+        List<(string Text, double Indent)> lines;
         if (spec.Kind == OverlayKind.Stamp)
         {
             // El sello llena su caja: marco redondeado y el texto, tan grande como quepa.
             double line = Math.Max(1, h * 0.05);
             c.SetLineWidth(line).RoundedRectangle(line / 2, line / 2, w - line, h - line, Math.Min(w, h) * 0.16).Stroke();
-            lines = [.. spec.Text.Split('\n')];
+            lines = [.. spec.Text.Split('\n').Select(l => (l, 0.0))];
             padding = h * 0.14;
-            size = Math.Min((w - 2 * padding) / lines.Max(l => Math.Max(0.01, Width(font, l, 1))), (h - 2 * padding) / (lines.Count * LineHeight));
+            size = Math.Min((w - 2 * padding) / lines.Max(l => Math.Max(0.01, Width(font, l.Text, 1, drawn))), (h - 2 * padding) / (lines.Count * LineHeight));
         }
         else
         {
@@ -580,15 +619,21 @@ public sealed partial class OverlayService(FontResolver fonts)
         }
         double top = spec.Kind == OverlayKind.Stamp ? (h + lines.Count * size * LineHeight) / 2 : h - padding;
         double ascent = font.Ascender / (double)font.UnitsPerEm, descent = -font.Descender / (double)font.UnitsPerEm;
-        double lead = (LineHeight - (ascent + descent)) / 2;
+        double lead = (LineHeight - (ascent + descent)) / 2, step = spec.Kind == OverlayKind.Stamp ? size * LineHeight : LineOf(spec);
+        // El aire que da o quita el interlineado se reparte arriba y abajo de cada línea, como al escribirlo.
+        double extra = (step - size * LineHeight) / 2;
         TextAlign align = spec.Kind == OverlayKind.Stamp ? TextAlign.Center : spec.Align;
         for (int i = 0; i < lines.Count; i++)
         {
-            if (lines[i].Trim().Length == 0) continue;
-            double width = Width(font, lines[i], size);
-            double x = align == TextAlign.Center ? (w - width) / 2 : align == TextAlign.Right ? w - padding - width : padding;
-            double y = top - i * size * LineHeight - (lead + ascent) * size;
-            c.BeginText().SetFont(font, size).MoveText(x, y).ShowUnicodeText(lines[i]).EndText();
+            if (lines[i].Text.Trim().Length == 0) continue;
+            double width = Width(font, lines[i].Text, size, drawn);
+            double x = align == TextAlign.Center ? (w - width) / 2 : align == TextAlign.Right ? w - padding - width : padding + lines[i].Indent;
+            double y = top - i * step - extra - (lead + ascent) * size, at = x;
+            foreach (var (piece, part, rise) in TextMarks.Pieces(lines[i].Text, drawn))
+            {
+                c.BeginText().SetFont(font, size * part).MoveText(at, y + rise * size).ShowUnicodeText(piece).EndText();
+                at += Width(font, piece, size * part);
+            }
             if (spec.Underlined) c.SetLineWidth(size * 0.06).MoveTo(x, y - size * 0.12).LineTo(x + width, y - size * 0.12).Stroke();
         }
     }
@@ -618,15 +663,15 @@ public sealed partial class OverlayService(FontResolver fonts)
         TrueTypeFont font = FontFor(label);
         const double pad2 = 5;
         double room = w - left - 2 * pad2, size = 11;
-        List<string> lines;
+        List<(string Text, double Indent)> lines;
         // La letra más grande con la que caben todas las líneas.
         do { size -= 0.25; lines = Wrap(font, label with { Size = size }, room); }
         while (size > 3 && lines.Count * size * LineHeight > h - 2 * pad2);
         double top = (h + lines.Count * size * LineHeight) / 2;
         c.SetFillRgb(0.1, 0.1, 0.12);
         for (int i = 0; i < lines.Count; i++)
-            if (lines[i].Trim().Length > 0)
-                c.BeginText().SetFont(font, size).MoveText(left + pad2, top - i * size * LineHeight - size * 0.95).ShowUnicodeText(lines[i]).EndText();
+            if (lines[i].Text.Trim().Length > 0)
+                c.BeginText().SetFont(font, size).MoveText(left + pad2 + lines[i].Indent, top - i * size * LineHeight - size * 0.95).ShowUnicodeText(lines[i].Text).EndText();
     }
 
     public static DateTimeOffset? ReadDate(string? value)

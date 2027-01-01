@@ -1,0 +1,94 @@
+# Cada medida, con la escala de su sitio. La de la medida anterior no se hereda, ni en otro plano
+places on
+open /workspace/bench-out/plano-1a50.pdf
+wait 1200
+place Distance
+mouse 1 100,200 300,200
+expect 3,53 m
+scale 1 m
+place Distance
+mouse 1 100,300 300,300
+expect 7,06 m
+open /workspace/bench-out/plano.pdf
+wait 1000
+scale 2 m
+place Distance
+mouse 1 100,300 300,300
+expect 14,11 m
+# Un plano con la planta a 1:100, un detalle a 1:20, otra lámina a 1:50 y otra que no la dice
+open /workspace/bench-out/escalas.pdf
+wait 1000
+place Distance
+expect varias escalas
+mouse 1 100,100 300,100
+expect 7,06 m · 1 cm = 1 m
+place Distance
+mouse 1 80,600 280,600
+expect 1,41 m · 1 cm = 0,2 m
+place Area
+mouse 1 80,560
+mouse 1 180,560
+mouse 1 180,660
+mouse 1 80,660
+dblclick 1 80,660
+expect 0,50 m² · 1 cm = 0,2 m
+place Distance
+mouse 1 200,600 450,600
+expect va de una zona a otra
+page 2
+place Distance
+mouse 2 100,100 300,100
+expect 3,53 m · 1 cm = 0,5 m
+place Distance
+mouse 2 100,600 300,600
+expect no dice su escala
+itemis 6
+# Pegada en una zona con otra escala: lo dice el panel, y se arregla con un clic
+pickitem 0
+copypicked
+page 2
+pickitem 4
+paste
+screenshot /workspace/bench-out/app/144-otra.png
+panelpress Medir con la escala de aquí
+expect 3,53 m
+undo
+undo
+itemis 6
+# A mano, solo en una página
+page 3
+dialogscale
+asks Solo en esta página
+asks cada zona con la suya
+dialogshot /workspace/bench-out/app/144-dialogo.png
+printset Usar las que trae el plano, cada zona con la suya=no
+printset Escala del plano=1:200
+dialogok
+place Distance
+mouse 3 100,100 300,100
+expect 14,11 m · 1 cm = 2 m
+page 1
+place Distance
+mouse 1 100,150 300,150
+expect 7,06 m · 1 cm = 1 m
+# En todo el documento: pregunta por lo ya medido
+dialogscale
+printset Escala del plano=1:500
+printset Solo en esta página, la 1=no
+dialogok
+asks 8 medidas hechas con otra escala
+dialogpress Volver a calcular
+wait 1500
+measureis 0 35,28 m
+measureis 1 35,28 m
+undo
+measureis 0 7,06 m
+measureis 1 1,41 m
+# Y vuelta a las del plano
+dialogscale
+printset Usar las que trae el plano, cada zona con la suya=sí
+dialogok
+expect la escala que trae el plano
+scaleis 1 m
+save /workspace/bench-out/app/144-escalas.pdf
+quit

@@ -19,8 +19,10 @@ public sealed partial class OverlayService
         double stroke = border is not null ? Number(Get(document, border, "W"), 1) : Get(document, a, "Border") is PdfArray { Count: >= 3 } old ? Number(Resolve(document, old[2]), 1) : 1;
         var spec = new OverlaySpec
         {
-            Text = contents, Color = Hex(document, a, "C") ?? "#000000", Fill = Hex(document, a, "IC"), Stroke = stroke, Opacity = Math.Clamp(Number(Get(document, a, "CA"), 1), 0.05, 1)
+            // Sus puntos van sobre el papel, sin girar.
+            Turn = 0, Text = contents, Color = Hex(document, a, "C") ?? "#000000", Fill = Hex(document, a, "IC"), Stroke = stroke, Opacity = Math.Clamp(Number(Get(document, a, "CA"), 1), 0.05, 1)
         };
+        if (border is not null && (Get(document, border, "S") as PdfName)?.ValueAsLatin1() == "D") spec = spec with { Dash = DashLike(NumberArray(document, Get(document, border, "D")), stroke) };
         double[] Unit(double[] p) => [.. Enumerable.Range(0, p.Length / 2).SelectMany(i => new[] { (p[2 * i] - box.Left) / box.Width, (box.Top - p[2 * i + 1]) / box.Height })];
         double[]? Points(string key) => NumberArray(document, Get(document, a, key));
         bool cloudy = Get(document, a, "BE") is PdfDictionary effect && (Get(document, effect, "S") as PdfName)?.ValueAsLatin1() == "C";
@@ -42,9 +44,10 @@ public sealed partial class OverlayService
             case "Square" or "Circle" when !cloudy: return spec with { Kind = subtype == "Square" ? OverlayKind.Rectangle : OverlayKind.Ellipse };
             case "Line" when Points("L") is { Length: 4 } l:
                 string[] ends = Get(document, a, "LE") is PdfArray { Count: 2 } le ? [.. le.Select(e => (Resolve(document, e) as PdfName)?.ValueAsLatin1() ?? "None")] : ["None", "None"];
-                bool first = ends[0].Contains("Arrow"), last = ends[1].Contains("Arrow");
-                if (first && last || ends.Any(e => e != "None" && !e.Contains("Arrow"))) return null;
-                return spec with { Kind = first || last ? OverlayKind.Arrow : OverlayKind.Line, Strokes = [Unit(first ? [l[2], l[3], l[0], l[1]] : l)] };
+                return WithEnds(spec with { Kind = OverlayKind.Line, Strokes = [Unit(l)] }, ends[0], ends[1]);
+            case "PolyLine" when Points("Vertices") is { Length: >= 4 } p && Get(document, a, "LE") is PdfArray { Count: 2 } tips:
+                string Tip(int i) => (Resolve(document, tips[i]) as PdfName)?.ValueAsLatin1() ?? "None";
+                return WithEnds(spec with { Kind = OverlayKind.PolyLine, Strokes = [Unit(p)] }, Tip(0), Tip(1));
             case "Polygon" or "PolyLine" when Points("Vertices") is { Length: >= 4 } v:
                 return spec with { Kind = subtype == "PolyLine" ? OverlayKind.PolyLine : cloudy ? OverlayKind.Cloud : OverlayKind.Polygon, Strokes = [Unit(v)] };
             case "Ink" when Get(document, a, "InkList") is PdfArray { Count: > 0 } ink:

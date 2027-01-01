@@ -75,6 +75,8 @@ public static partial class DocumentRepair
                 if (Item(page.Dictionary, "Contents") is PdfArray parts) foreach (PdfObject part in parts) Read(part);
                 Resources(page.Resources, 0);
             }
+            // En uno firmado no: añadirle algo sin que nadie lo pida haría que su firma dijera «cambiado después».
+            if (source.AsSpan().IndexOf("/ByteRange"u8) < 0 && PageLabels.Mended(strict) is { } labels) fixes.TryAdd(labels.Number, labels.Root);
             if (fixes.Count == 0) return source;
             var update = new PdfIncrementalUpdateBuilder(strict);
             foreach (var (number, value) in fixes) update.ReplaceObject(number, value);

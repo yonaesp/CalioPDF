@@ -1,0 +1,84 @@
+# Formularios de la 1.5.0: fórmula, lo que admite, aspecto, escondidas, orden de Tab, copias y botones
+open /workspace/bench-out/impreso.pdf
+wait 1500
+zoom 70
+wait 800
+prepare
+addfield Text
+mouse 1 400,600 520,620
+wait 500
+fieldprops nombre=Cantidad|borde=Solid|color-borde=#3D6FB6|admite=Range|mínimo=1|máximo=100
+addfield Text
+mouse 1 400,630 520,650
+wait 500
+fieldprops nombre=Precio|borde=Solid|formato=Money
+addfield Text
+mouse 1 400,660 520,680
+wait 500
+fieldprops nombre=Importe|borde=Solid|formato=Money|cálculo=Formula|fórmula=Cantidad * Precio * 1,21
+# Una fórmula mala lo dice y no cambia nada
+pickfield Importe
+fieldprops fórmula=Cantidad * Nada
+fieldprops fórmula=Importe + 1
+pickfield Importe
+openfield
+dialogshot /workspace/bench-out/app/152-propiedades.png
+key Escape
+addfield Text
+mouse 1 400,690 520,710
+wait 500
+fieldprops nombre=NIF|borde=Solid|admite=SpanishId
+addfield Text
+mouse 1 400,720 520,740
+wait 500
+fieldprops nombre=Interno|borde=Solid|ver=Hidden
+tabs
+# Al preparar se ven todas; al acabar, la escondida no
+screenshot /workspace/bench-out/app/152-preparar.png
+taborder
+mouse 1 460,700
+mouse 1 460,640
+screenshot /workspace/bench-out/app/152-orden.png
+savetabs
+tabs
+undo
+wait 500
+tabs
+key Ctrl+Y
+wait 500
+# Copias
+pickfield Cantidad
+repeatfield dónde=tabla|filas=1|columnas=2|hueco-lado=4
+tabs
+pickfield NIF
+repeatfield dónde=tabla|filas=50|columnas=1
+undo
+wait 500
+pickfield NIF
+repeatfield dónde=tabla|filas=3|columnas=1|hueco-abajo=12
+# Un botón que vacía
+addfield Button
+mouse 1 60,720 150,742
+wait 500
+screenshot /workspace/bench-out/app/152-boton.png
+endprepare
+fields
+fill Cantidad|200
+key Escape
+fill Cantidad|4
+expect Cantidad
+fill Precio|12,5
+fields
+fill NIF|12345678A
+screenshot /workspace/bench-out/app/152-no-vale.png
+key Escape
+fill NIF|12345678Z
+fields
+screenshot /workspace/bench-out/app/152-relleno.png
+mouse 1 105,731
+wait 800
+fields
+undo
+wait 500
+fields
+quit

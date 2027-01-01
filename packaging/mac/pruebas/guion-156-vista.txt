@@ -1,0 +1,70 @@
+# Girar solo la vista, arrastrar marcadores y el tamaño antes de comprimir
+open /workspace/bench-out/marcadores.pdf
+wait 1500
+side Bookmarks
+wait 500
+marksare Uno+/-Dos/Tres/Cuatro
+# Un clic va a su sitio: con el zoom y el lado que diga; «página entera» no cambia el zoom
+markdrag 2 2 quieto
+onpage 3
+zoomis 200
+leftis 393
+markdrag 0 0 quieto
+onpage 1
+zoomis 200
+markdrag 3 3 quieto
+onpage 4
+zoom fit
+# Arrastrar
+markdrag 3 0 antes /workspace/bench-out/app/156-arrastre.png
+expect Marcador movido
+marksare Cuatro/Uno+/-Dos/Tres
+markdrag 3 0 dentro
+expect Marcador movido
+marksare Cuatro+/-Tres/Uno+/-Dos
+undo
+wait 600
+marksare Cuatro+/Uno+/-Dos/Tres
+markdrag 1 2 dentro
+marksare Cuatro+/Uno+/-Dos/Tres
+bookmarkmenu 0 Aspecto…
+tick 1
+dialogshot /workspace/bench-out/app/156-aspecto.png
+dialogok
+expect Marcador cambiado
+screenshot /workspace/bench-out/app/156-marcadores.png
+# La vista girada: se lee, se selecciona y no cambia el documento
+open /workspace/bench-out/impreso.pdf
+wait 1200
+turnview 1
+expect Vista girada
+turnis 1
+screenshot /workspace/bench-out/app/156-girada.png
+sharp 1 girada
+zoom 300
+sharp 1 girada
+zoom fit
+turnview 1
+turnis 2
+turnview -1
+turnis 1
+# Al editar, se endereza sola
+tool EditText
+turnis 0
+tool Select
+turnview -1
+turnis 3
+place Rectangle
+turnis 0
+mouse 1 300,700 360,740
+expect añadid
+turnview 1
+mouse 1 142,300 142,300
+key Escape
+turnview 0
+# Comprimir dice antes cuánto va a ocupar
+form comprimir|nivel=96
+wait 1500
+dialogshot /workspace/bench-out/app/156-comprimir.png
+dialogcancel
+quit

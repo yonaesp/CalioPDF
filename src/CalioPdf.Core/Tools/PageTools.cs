@@ -32,7 +32,7 @@ public static class PageTools
     [
         new("comprimir", Optimize, T("Comprimir"), "Compress", T("Que ocupe menos, bajando la resolución de las imágenes"), Compress)
         {
-            Words = T("reducir tamaño peso optimizar correo"), Accept = T("Comprimir"),
+            Words = T("reducir tamaño peso optimizar correo"), Accept = T("Comprimir"), Weighs = true,
             Fields =
             [
                 new("nivel", T("Cuánto"), FieldKind.Choice, "150") { Choices = [("220", T("Poco: para imprimir")), ("150", T("Normal: para leer y enviar")), ("96", T("Mucho: solo para pantalla")), ("medida", T("A medida"))] },
@@ -301,20 +301,18 @@ public static class PageTools
         using PdfiumDocument render = PdfiumDocument.Open(i.Bytes);
         var (pw, ph) = Paper(i.Text("papel"), i.Number("ancho", 210), i.Number("alto", 297));
         double margin = i.Number("margen") * Mm;
-        var changes = new Dictionary<int, PdfPageTransform>();
+        var changes = new Dictionary<int, PageFit.Placing>();
         foreach (int p in i.Pages(render.PageCount))
         {
-            PageGeometry g = render.GetGeometry(p);
-            var (w, h) = g.Displayed;
+            var (w, h) = render.GetGeometry(p).Displayed;
             bool wide = i.Text("sentido") switch { "vertical" => false, "horizontal" => true, _ => w > h };
             var (tw, th) = wide == pw > ph ? (pw, ph) : (ph, pw);
             if (margin * 2 >= Math.Min(tw, th)) throw new ToolError(T("el margen es mayor que el papel."));
             double s = i.Text("contenido") == "igual" ? 1 : Math.Min((tw - 2 * margin) / w, (th - 2 * margin) / h);
-            Affine m = Affine.Translate(-g.CropLeft, -g.CropBottom).Then(PageMarks.Upright(g.Width, g.Height, g.Rotation * 90)).Then(new Affine(s, 0, 0, s, (tw - w * s) / 2, (th - h * s) / 2));
-            changes[p] = new PdfPageTransform(m.A, m.B, m.C, m.D, m.E, m.F, tw, th);
+            changes[p] = new(s, (tw - w * s) / 2, (th - h * s) / 2, tw, th);
         }
         if (changes.Count == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, T("No hay páginas que cambiar."));
-        return ToolResult.Of(PdfPageTransformer.Transform(TextEditService.OpenDocument(i.Bytes), changes), T($"{Count(changes.Count, T("página cambiada"), T("páginas cambiadas"))} a {pw / Mm:0} × {ph / Mm:0} mm."));
+        return ToolResult.Of(PageFit.Apply(i.Bytes, changes), T($"{Count(changes.Count, T("página cambiada"), T("páginas cambiadas"))} a {pw / Mm:0} × {ph / Mm:0} mm."));
     }
 
     private static ToolResult Halve(ToolInput i)
