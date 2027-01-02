@@ -18,7 +18,7 @@ public static class FormatControls
     /// <summary>Un número. Avisa cuando el usuario deja de cambiarlo un instante, no a cada paso.</summary>
     public static Control Number(double value, double min, double max, double step, string format, string tip, Action<double> changed)
     {
-        var box = new NumericUpDown
+        var box = new NumberBox
         {
             Minimum = (decimal)min, Maximum = (decimal)max, Increment = (decimal)step, FormatString = format,
             Value = (decimal)Math.Clamp(value, min, max), Width = 118, MinHeight = 30, FontSize = 13
@@ -46,7 +46,7 @@ public static class FormatControls
     /// <summary>Un número que puede no estar. Vacío, null.</summary>
     public static NumericUpDown Optional(double? value, double max, double step, string format, string tip, Action<double?> changed)
     {
-        var box = new NumericUpDown { Minimum = 0, Maximum = (decimal)max, Increment = (decimal)step, FormatString = format, Value = value is { } v ? (decimal)Math.Clamp(v, 0, max) : null, Width = 118, MinHeight = 30, FontSize = 13 };
+        var box = new NumberBox { Minimum = 0, Maximum = (decimal)max, Increment = (decimal)step, FormatString = format, Value = value is { } v ? (decimal)Math.Clamp(v, 0, max) : null, Width = 118, MinHeight = 30, FontSize = 13 };
         ToolTip.SetTip(box, tip);
         decimal? last = box.Value;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };

@@ -29,7 +29,7 @@ public sealed partial class MainWindow
     {
         var kinds = new ComboBox { ItemsSource = new[] { T("A una dirección web"), T("A una página"), T("A otro fichero") }, SelectedIndex = c.Kind, HorizontalAlignment = HorizontalAlignment.Stretch };
         var web = new TextBox { Text = c.Address, PlaceholderText = T("https://…") };
-        var page = new NumericUpDown { Value = c.Page, Minimum = 1, Maximum = Math.Max(1, _pages.Count), FormatString = "0" };
+        var page = new NumberBox { Value = c.Page, Minimum = 1, Maximum = Math.Max(1, _pages.Count), FormatString = "0" };
         var name = new Label { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12.5 };
         var pick = new Button { Content = T("Elegir…") };
         DockPanel.SetDock(pick, Dock.Left);

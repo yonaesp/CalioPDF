@@ -65,7 +65,7 @@ public sealed partial class MainWindow
         bool closed = false, filling = true;
 
         static ComboBox Wide(params string[] options) { var box = Choice(options); box.Width = 214; return box; }
-        static NumericUpDown Number(double min, double max, double value, double step = 1) => new() { Minimum = (decimal)min, Maximum = (decimal)max, Value = (decimal)Math.Clamp(value, min, max), Increment = (decimal)step, FormatString = "0", Width = 118, FontSize = 13 };
+        static NumberBox Number(double min, double max, double value, double step = 1) => new() { Minimum = (decimal)min, Maximum = (decimal)max, Value = (decimal)Math.Clamp(value, min, max), Increment = (decimal)step, FormatString = "0", Width = 118, FontSize = 13 };
         static CheckBox Check(string text, bool on) => new() { Content = new Label { Text = text, TextWrapping = TextWrapping.Wrap }, IsChecked = on, MinHeight = 26 };
 
         var printer = Choice([.. printers]);

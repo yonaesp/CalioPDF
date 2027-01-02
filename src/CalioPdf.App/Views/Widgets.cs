@@ -134,7 +134,7 @@ public static class Dialogs
             ShowInTaskbar = false,
             Background = Paleta.Chrome
         };
-        var number = new NumericUpDown { Minimum = min, Maximum = max, Value = Math.Clamp(value, min, max), Increment = 1, FormatString = "0", Width = 120, HorizontalAlignment = HorizontalAlignment.Left };
+        var number = new NumberBox { Minimum = min, Maximum = max, Value = Math.Clamp(value, min, max), Increment = 1, FormatString = "0", Width = 120, HorizontalAlignment = HorizontalAlignment.Left };
         var cancel = new Button { Content = T("Cancelar"), Padding = new Thickness(14, 6), IsCancel = true };
         var ok = new Button { Content = T("Aceptar"), Padding = new Thickness(14, 6), IsDefault = true, Background = Paleta.AccentBrush, Foreground = Brushes.White };
         cancel.Click += (_, _) => dialog.Close();

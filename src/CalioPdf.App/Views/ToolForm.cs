@@ -168,7 +168,7 @@ public sealed class ToolForm : Window
                 return Labelled(combo);
             case FieldKind.Number:
                 double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double start);
-                var number = new NumericUpDown { Minimum = (decimal)field.Min, Maximum = (decimal)field.Max, Increment = (decimal)field.Step, Value = (decimal)start, FormatString = "0.##", Width = 128, FontSize = 13 };
+                var number = new NumberBox { Minimum = (decimal)field.Min, Maximum = (decimal)field.Max, Increment = (decimal)field.Step, Value = (decimal)start, FormatString = "0.##", Width = 128, FontSize = 13 };
                 number.ValueChanged += (_, _) => { if (number.Value is { } v) Set(field.Key, v.ToString(CultureInfo.InvariantCulture)); };
                 return Beside(number);
             case FieldKind.Color:

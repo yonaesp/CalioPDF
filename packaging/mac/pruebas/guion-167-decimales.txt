@@ -1,0 +1,39 @@
+# Un número con decimales vale lo mismo escrito con coma o con punto, esté Windows en el idioma que esté. «12.5» se leía 125 en español, y «12,5», 125 en inglés
+open /workspace/bench-out/impreso.pdf
+wait 1200
+save /tmp/decimales.pdf
+open /tmp/decimales.pdf
+wait 1200
+zoom 100
+place Distance
+mouse 1 100,400 300,400
+wait 900
+picks 1 0
+wait 600
+panelfocus Partida
+keys Zócalo{Tab}
+wait 1500
+picks 1 0
+wait 600
+panelfocus Precio por mm
+keys 12,5{Ctrl+S}
+wait 700
+specsays "Price":12.5,
+specsays no: "Price":125
+panelfocus Precio por mm
+keys {Ctrl+A}7.25{Ctrl+S}
+wait 700
+specsays "Price":7.25,
+specsays no: "Price":725
+panelfocus Precio por mm
+keys {Ctrl+A}0,5{Tab}
+wait 1500
+specsays "Price":0.5,
+picks 1 0
+wait 600
+# Lo que no es un número no cambia nada
+panelfocus Precio por mm
+keys {Ctrl+A}hola{Tab}
+wait 1500
+specsays "Price":0.5,
+quit
