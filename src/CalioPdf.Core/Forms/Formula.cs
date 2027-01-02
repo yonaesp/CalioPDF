@@ -49,7 +49,7 @@ public sealed partial class Formula
     {
         problem = "";
         if (text.Length > MostLetters) { problem = T("la fórmula es demasiado larga."); return null; }
-        var reader = new Reader(text, names, !stored && Texts.Culture.NumberFormat.NumberDecimalSeparator == ",");
+        var reader = new Reader(text, names, !stored && !Texts.DecimalPoint);
         try
         {
             Node root = reader.Sum();
@@ -178,7 +178,7 @@ public sealed partial class Formula
     // ───────────────────────── Escribir ─────────────────────────
 
     /// <summary>Como se le enseña a la persona.</summary>
-    public override string ToString() => Write(_root, n => n, v => v.ToString("0.##########", CultureInfo.CurrentCulture));
+    public override string ToString() => Write(_root, n => n, v => v.ToString("0.##########", Texts.Culture));
 
     /// <summary>La orden para el PDF, igual que la escribe Acrobat: allí se puede cambiar desde su cuadro de «Calcular».</summary>
     public string Script()

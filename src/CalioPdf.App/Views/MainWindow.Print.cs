@@ -222,7 +222,7 @@ public sealed partial class MainWindow
             PrintSheet one = job.Sheets[index];
             PrintPiece? first = one.Pieces.FirstOrDefault();
             document.Text = first is null ? T("Cara en blanco") : T($"Página {first.Page.Index + 1}: {Millimetres(first.Page.Area.Width, first.Page.Area.Height)}");
-            onPaper.Text = $"{one.Paper.Name} · {Millimetres(one.Width, one.Height)}" + (first is null ? "" : $" · {T($"al {(first.Scale * 100).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)} %")}");
+            onPaper.Text = $"{one.Paper.Name} · {Millimetres(one.Width, one.Height)}" + (first is null ? "" : $" · {T($"al {(first.Scale * 100).ToString("0.#", Texts.Culture)} %")}");
             int both = job.Papers;
             at.Text = job.Sides == PrintSides.One ? T($"Hoja {index + 1} de {job.Sheets.Count}") : T($"Cara {index + 1} de {job.Sheets.Count}") + " · " + Plural(both, T("hoja"), T("hojas"));
             // Lo que se va a perder o a encoger, antes de gastar papel.

@@ -287,7 +287,7 @@ public sealed partial class MainWindow
         }
         bool same = text.ReplaceLineEndings("\n") == f.Field.Value.ReplaceLineEndings("\n") || f.Field.IsNumber && text.Trim().Length > 0 && FormService.ParseNumber(text, f.Field.Point) == FormService.StoredNumber(f.Field.Value);
         // Lo que no se ha tocado no se mira: si ya venía mal, no se puede encerrar a nadie en la casilla.
-        if (!same && f.Field.Rule?.Problem(text, f.Field.Point) is { } wrong) { SetStatus($"{f.Field.Label}: {wrong}", Paleta.Bad); f.Box.Focus(); return null; }
+        if (!same && f.Field.Rule?.Problem(text, f.Field.IsNumber ? f.Field.Point : DecimalPoint) is { } wrong) { SetStatus($"{f.Field.Label}: {wrong}", Paleta.Bad); f.Box.Focus(); return null; }
         if (!stay) StopFilling();
         if (same) return Task.FromResult(true);
         RememberWritten(f.Field, text);

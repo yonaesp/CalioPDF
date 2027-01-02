@@ -311,7 +311,7 @@ public static partial class FormService
             string? shape = formats.GetValueOrDefault(name) is { Length: < 2000 } f && NumberScript().IsMatch(f) ? f : null;
             bool byHand = typed?.Contains(name) == true || shape is null && !computed.Contains(name);
             // «21%» en una casilla de porcentaje son veintiuno por ciento; «21», como en Acrobat, dos mil cien.
-            double? read = byHand ? ParseNumber(said, shape is not null && WithPoint(shape)) : StoredNumber(said);
+            double? read = byHand ? ParseNumber(said, shape is null ? Texts.DecimalPoint : WithPoint(shape)) : StoredNumber(said);
             if (byHand && shape is not null && said.TrimEnd().EndsWith('%') && NumberScript().Match(shape).Groups[1].Value == "Percent") read /= 100;
             if (read is { } v) numbers[name] = v.ToString("0.##########", CultureInfo.InvariantCulture);
         }

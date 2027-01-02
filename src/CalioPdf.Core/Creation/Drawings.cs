@@ -109,7 +109,7 @@ public static class Drawings
             if (exact < 1) round = 1 / Math.Max(1, Math.Floor(1 / exact));
             scale = perUnit / round;
             measure = ScaleOf(drawing.Header.InsUnits, scale);
-            notes.Add(round >= 1 ? T($"Escala 1:{round.ToString("0.##", CultureInfo.CurrentCulture)}, contando que el plano está en {UnitName(drawing.Header.InsUnits)}.") : T($"Escala {1 / round:0}:1, contando que el plano está en {UnitName(drawing.Header.InsUnits)}."));
+            notes.Add(round >= 1 ? T($"Escala 1:{round.ToString("0.##", Texts.Culture)}, contando que el plano está en {UnitName(drawing.Header.InsUnits)}.") : T($"Escala {1 / round:0}:1, contando que el plano está en {UnitName(drawing.Header.InsUnits)}."));
         }
         double k = scale * Mm, width = paperW * Mm, height = paperH * Mm;
         Place place = Place.Move(new(width / 2 - (l + r) / 2 * k, height / 2 - (b + t) / 2 * k)).Of(Place.Size(k, k, k));

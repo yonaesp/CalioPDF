@@ -32,7 +32,7 @@ public sealed partial record FormRule(RuleKind Kind, double? Min = null, double?
     {
         ({ } a, { } b) => T($"tiene que estar entre {Say(a)} y {Say(b)}."), ({ } a, null) => T($"tiene que ser {Say(a)} o más."), (null, { } b) => T($"tiene que ser {Say(b)} o menos."), _ => ""
     };
-    private static string Say(double v) => v.ToString("#,0.##########", CultureInfo.CurrentCulture);
+    private static string Say(double v) => v.ToString("#,0.##########", Texts.Culture);
 
     private bool Fits(string text)
     {

@@ -18,11 +18,15 @@ internal static class CloudTest
         }
 
         string win = Make("win"), one = Make("win", "OneDrive"), work = Make("win", "OneDrive - Empresa SL"), g = Make("unidad-g"), box = Make("win", "Dropbox");
+        string unused = Make("nuevo"); File.WriteAllText(Path.Combine(Make("nuevo", "OneDrive"), "desktop.ini"), "");
+        foreach (string used in new[] { one, work }) File.WriteAllText(Path.Combine(used, "nota.txt"), "");
         Make("win", "iCloudDrive"); Make("win", "Local", "Dropbox"); Make("win", "Mi unidad");
         File.WriteAllText(Path.Combine(win, "Local", "Dropbox", "info.json"), $$$"""{"personal": {"path": "{{{box}}}", "host": 1}, "business": {"path": "{{{root}}}/no-existe"}}""");
         Check("Windows con las cuatro", win, new() { ["OneDrive"] = work, ["OneDriveConsumer"] = one, ["OneDriveCommercial"] = work }, [g],
             "OneDrive=win/OneDrive", "OneDrive - Empresa SL=win/OneDrive - Empresa SL", "Google Drive=unidad-g", "iCloud Drive=win/iCloudDrive", "Dropbox=win/Dropbox");
         Check("Google Drive sin unidad propia", win, [], [], "OneDrive=win/OneDrive", "Google Drive=win/Mi unidad", "iCloud Drive=win/iCloudDrive", "Dropbox=win/Dropbox");
+
+        Check("OneDrive de fábrica, sin usar", unused, new() { ["OneDrive"] = Path.Combine(unused, "OneDrive") }, []);
 
         string mac = Make("mac");
         Make("mac", "Library", "CloudStorage", "GoogleDrive-alguien@example.com"); Make("mac", "Library", "CloudStorage", "OneDrive-Personal"); Make("mac", "Library", "CloudStorage", "Dropbox");

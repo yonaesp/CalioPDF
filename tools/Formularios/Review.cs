@@ -1,3 +1,4 @@
+using CalioPdf.Core;
 using System.Globalization;
 using CalioPdf.Core.Editing;
 using CalioPdf.Core.Forms;
@@ -114,14 +115,26 @@ static class Review
 
         // ── 14. «1.000» en una fórmula ──
         CultureInfo before = CultureInfo.CurrentCulture;
-        foreach (var (culture, text, result) in new[] { ("es-ES", "2 * 1.000", 2000.0), ("es-ES", "1.234.567,5 + 0", 1234567.5), ("es-ES", "1.5 * 2", 3), ("es-ES", "1,625 * 2", 3.25), ("en-US", "1.625 * 2", 3.25), ("de-DE", "1.000", 1000) })
+        foreach (var (culture, language, text, result) in new[] { ("es-ES", "es", "2 * 1.000", 2000.0), ("es-ES", "es", "1.234.567,5 + 0", 1234567.5), ("es-ES", "es", "1.5 * 2", 3), ("es-ES", "es", "1,625 * 2", 3.25), ("en-US", "en", "1.625 * 2", 3.25), ("de-DE", "de", "1.000", 1000),
+            // La app en un idioma y el equipo en otra región: lo que se enseña tiene que volver a leerse igual.
+            ("es-MX", "es", "1.625 * 2", 3.25), ("es-ES", "en", "1.625 * 2", 3.25), ("en-US", "es", "1,625 * 2", 3.25), ("en-US", "de", "1,625 * 2", 3.25), ("es-MX", "es", "1,625", 1.625) })
         {
-            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+            Texts.UseRegion(CultureInfo.GetCultureInfo(culture)); Texts.Use(language);
             Formula? made = Formula.Parse(text, [], out string why);
             Formula? stored = made is null ? null : Formula.Parse(Formula.Written(made.Script())!, [], out _, stored: true);
-            Check($"14: «{text}» ({culture})", made?.Result(_ => null) == result && stored?.Result(_ => null) == result && Formula.Parse(made.ToString(), [], out _)?.Result(_ => null) == result, $"{made?.Result(_ => null)} {stored?.Result(_ => null)} {made} {why}");
+            Check($"14: «{text}» ({culture}, la app en {language})", made?.Result(_ => null) == result && stored?.Result(_ => null) == result && Formula.Parse(made.ToString(), [], out _)?.Result(_ => null) == result, $"{made?.Result(_ => null)} {stored?.Result(_ => null)} {made} {why}");
         }
-        CultureInfo.CurrentCulture = before;
+        // Lo mismo en una casilla sin formato, y en los topes de otra.
+        byte[] loose = FormService.SetScripts(FormService.Add(FormService.Add(blank, Text("Peso", 50, 700)), Text("Doble", 50, 660)), "Doble", new(FormFormat.None, 2, FormTotal.Formula) { Formula = "Peso * 2" });
+        foreach (var (culture, language, total, tope) in new[] { ("es-ES", "es", "5250", "1,5"), ("en-US", "en", "5.25", "1.5"), ("es-MX", "es", "5.25", "1.5"), ("en-US", "es", "5250", "1,5") })
+        {
+            Texts.UseRegion(CultureInfo.GetCultureInfo(culture)); Texts.Use(language);
+            string made = Value(FormService.Fill(loose, "Peso", "2.625"), "Doble");
+            Check($"14: «2.625» por dos en una casilla sin formato ({culture}, la app en {language})", made == total, made);
+            string? limit = new FormRule(RuleKind.Range, 1.5, 9).Problem("20", Texts.DecimalPoint);
+            Check($"14: y el tope se dice «{tope}»", limit?.Contains(tope) == true, limit);
+        }
+        Texts.UseRegion(before); Texts.Use("es");
         byte[] rate = FormService.SetScripts(sums, "Cuota", new(FormFormat.Money, 2, FormTotal.Formula) { Formula = "Importe * 1,625" });
         Check("14: y guardada en el PDF no cambia", Value(FormService.Fill(rate, "Importe", "2"), "Cuota") == "3.25", Value(FormService.Fill(rate, "Importe", "2"), "Cuota"));
 

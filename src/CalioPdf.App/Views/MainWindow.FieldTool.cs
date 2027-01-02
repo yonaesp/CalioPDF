@@ -67,8 +67,8 @@ public sealed partial class MainWindow
             {
                 When = when, Choices = [("None", T("Cualquier cosa")), ("Range", T("Un número entre dos")), ("SpanishId", T("Un NIF, NIE o CIF")), ("Iban", T("Un IBAN")), ("PostCode", T("Un código postal")), ("Email", T("Un correo")), ("Mask", T("Un código con esta forma"))]
             });
-            asks.Add(new("mínimo", T("Desde"), FieldKind.Text, now.Rule?.Min?.ToString(CultureInfo.CurrentCulture) ?? "") { When = "admite=Range", Hint = T("Vacío: sin mínimo") });
-            asks.Add(new("máximo", T("Hasta"), FieldKind.Text, now.Rule?.Max?.ToString(CultureInfo.CurrentCulture) ?? "") { When = "admite=Range", Hint = T("Vacío: sin máximo") });
+            asks.Add(new("mínimo", T("Desde"), FieldKind.Text, now.Rule?.Min?.ToString("0.##########", Texts.Culture) ?? "") { When = "admite=Range", Hint = T("Vacío: sin mínimo") });
+            asks.Add(new("máximo", T("Hasta"), FieldKind.Text, now.Rule?.Max?.ToString("0.##########", Texts.Culture) ?? "") { When = "admite=Range", Hint = T("Vacío: sin máximo") });
             asks.Add(new("máscara", T("Forma del código"), FieldKind.Text, now.Rule?.Mask ?? "") { When = "admite=Mask", Hint = T("9, una cifra; A, una letra; O, las dos; X, lo que sea") });
             asks.Add(new("cálculo", T("Se calcula sola"), FieldKind.Choice, now.Total.ToString()) { When = when, Choices = [("None", T("No")), ("Sum", T("Suma")), ("Product", T("Multiplicación")), ("Average", T("Media")), ("Minimum", T("La menor")), ("Maximum", T("La mayor")), ("Formula", T("Con una fórmula"))] });
             asks.Add(new("de", T("Con estas casillas"), FieldKind.Lines, string.Join('\n', now.Of)) { When = "cálculo=Sum|Product|Average|Minimum|Maximum", Hint = T("Una por línea. Hay: ") + others });
@@ -167,7 +167,7 @@ public sealed partial class MainWindow
             return mask.Length is > 0 and <= 60 ? new FormRule(kind, Mask: mask) : throw new ToolError(T("escribe la forma del código, como 99-AAA."));
         }
         if (kind != RuleKind.Range) return new FormRule(kind);
-        double? Limit(string key) => input.Text(key).Trim() is not { Length: > 0 } said ? null : FormService.ParseNumber(said) ?? throw new ToolError(T($"«{said}» no es un número."));
+        double? Limit(string key) => input.Text(key).Trim() is not { Length: > 0 } said ? null : FormService.ParseNumber(said, Texts.DecimalPoint) ?? throw new ToolError(T($"«{said}» no es un número."));
         double? from = Limit("mínimo"), to = Limit("máximo");
         if (from is null && to is null) throw new ToolError(T("escribe desde qué número o hasta cuál."));
         return from > to ? throw new ToolError(T("el primer número es mayor que el segundo.")) : new FormRule(kind, from, to);
