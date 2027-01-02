@@ -607,7 +607,7 @@ public sealed partial class MainWindow
             case "selis": log(SelectedText() == arg ? $"  bien, seleccionado «{arg}»" : $"  FALLO seleccionado «{SelectedText()}», y se esperaba «{arg}»"); return true;
             case "onpage": log(CurrentPage() + 1 == int.Parse(arg) ? $"  bien, en la página {arg}" : $"  FALLO en la página {CurrentPage() + 1}, y se esperaba la {arg}"); return true;
             case "pagesare": log(_pages.Count == int.Parse(arg) ? $"  bien, {arg} páginas" : $"  FALLO {_pages.Count} páginas, y se esperaban {arg}"); return true;
-            case "singlekeys": _prefs.SingleKeys = arg == "on"; return true;
+            case "singlekeys": _prefs.LetterTools = arg == "on"; return true;
             case "shiftup": RaiseEvent(new KeyEventArgs { RoutedEvent = KeyUpEvent, Key = Key.LeftShift }); await Settle(1200); log($"  {_status.Text}"); return true;
             case "last":
             {

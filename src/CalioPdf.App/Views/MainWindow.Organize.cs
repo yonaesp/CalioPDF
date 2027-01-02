@@ -44,7 +44,8 @@ public sealed partial class MainWindow
 
     private void ShowOrganizer()
     {
-        if (_editorBox is not null) CloseEditor();
+        // Lo que se está aplicando se cierra solo al acabar.
+        if (_editorBox is not null && !_applying) CloseEditor();
         // La cuadrícula ya son las miniaturas: el panel izquierdo sobra mientras se organiza.
         _leftPanelBeforeOrganizing = _leftPanel.IsVisible;
         _leftPanel.IsVisible = false;

@@ -4,7 +4,7 @@
 @slug cambiare-un-testo
 @imagen texto | Una locandina con la data riquadrata e il cursore dentro, pronta da cambiare
 Fai clic su una parola, scrivine un’altra e resta con il carattere dell’originale.
-1. Premi **Modifica** nella barra, o il tasto [[T]].
+1. Premi **Modifica** nella barra.
 2. Fai clic sul testo e correggilo.
 3. [[Ctrl+Invio]] lo applica; anche un clic fuori. [[Esc]] lo lascia com’era.
 > In basso a sinistra vedi con quale carattere è stato scritto: in verde, quello del documento o uno identico; in arancione, uno simile.
@@ -83,9 +83,9 @@ Un rettangolo nero sopra non cancella nulla: il testo è ancora sotto. Qui si to
 @imagen comentar | La barra accanto a un testo selezionato: commentare, barrare, sottolineare, evidenziare e copiare
 Seleziona un testo con il mouse e accanto compare una barra con le azioni più comuni.
 1. Scegli copiare, evidenziare, sottolineare, barrare o commentare.
-2. Per una nota sciolta, [[S]] e un clic. Per indicare con una freccia, **Commenta › Didascalia**.
+2. Per una nota sciolta, **Commenta › Nota** e un clic. Per indicare con una freccia, **Commenta › Didascalia**.
 3. Ai commenti si risponde, e si segnano come risolti, nel pannello di destra. Per vederli tutti insieme, cercarli e ordinarli, apri la scheda dei commenti a sinistra.
-> [[U]] evidenzia; [[Maiusc+U]] passa a sottolineare e a barrare.
+> Preferisci la tastiera? Attiva “Scegli gli strumenti con un solo tasto” in **Modifica › Preferenze**: [[S]] mette una nota, [[U]] evidenzia e [[Maiusc+U]] passa a sottolineare e a barrare.
 > **Copia il formato** ([[Ctrl+Maiusc+C]]) porta il colore e il carattere da un elemento aggiunto a un altro.
 > Quando sposti qualcosa che hai aggiunto, si aggancia ai bordi e al centro della pagina e degli altri oggetti; con [[Alt]] si libera. Con i righelli visibili (**Vista › Righelli**), trascina da uno per creare una guida.
 
@@ -96,7 +96,7 @@ Seleziona un testo con il mouse e accanto compare una barra con le azioni più c
 Quello che metti tante volte, fatto una volta sola.
 1. **Commenta › Contrassegno numerato**: ogni clic mette il numero successivo. Davanti può avere un testo, come “F-1”, e vanno bene anche le lettere.
 2. Clic destro › **Ripeti in altre pagine** porta un’annotazione, un timbro o una firma nello stesso punto delle pagine che indichi.
-3. Clic destro › **Salva in I miei strumenti** la lascia nel pannello a destra per un altro giorno. Le prime nove, con i tasti da [[1]] a [[9]].
+3. Clic destro › **Salva in I miei strumenti** la lascia nel pannello a destra per un altro giorno. Le prime nove, con i tasti da [[1]] a [[9]], se attivi “Scegli gli strumenti con un solo tasto” in **Modifica › Preferenze**.
 > Ne hai cancellata una ed è rimasto un buco? Clic destro su un’altra della stessa serie › **Rinumera senza buchi**.
 > **Raggruppa** unisce più annotazioni per spostarle, copiarle e salvarle come se fossero una. Con un doppio clic ne scegli una sola del gruppo.
 > Le linee e le forme possono essere tratteggiate o punteggiate, con una punta a ogni estremità e un tratteggio all’interno. La misura esatta si scrive nel pannello.
@@ -196,13 +196,14 @@ Se lo fai tutti i mesi, lascialo fare al programma.
 @slug muoversi-in-fretta
 Le piccole cose che si usano cento volte al giorno.
 1. [[Alt+←]] torna alla vista di prima, dopo un link, un salto o uno zoom.
-2. [[Z]] e trascina: quella zona riempie la finestra.
+2. **Vista › Ingrandisci una zona** e trascina: quella zona riempie la finestra.
 3. Trascina con la rotellina del mouse premuta per muoverti nella pagina, con qualsiasi strumento. Senza rotellina, tieni premuto [[Spazio]] e trascina.
-> [[G]] copia una zona come immagine, pronta da incollare in un’e-mail, o il suo testo, anche da una scansione.
+> **Modifica › Istantanea: copia una zona come immagine** la lascia pronta da incollare in un’e-mail. **Modifica › Copia il testo di una zona** ne prende il testo, anche da una scansione.
 > Con molto zoom, un riquadro nella miniatura mostra quale parte stai vedendo: trascinalo per andare altrove.
 > In [[Ctrl+F]] puoi chiedere la parola intera o distinguere le maiuscole, e vedere tutti i risultati in un elenco.
 > Ogni documento si apre dove l’hai lasciato. In **File › Apri recente**, la puntina ne tiene uno sempre in alto.
 > Sempre gli stessi documenti? In **Modifica › Preferenze**, “Riapri ciò che c’era l’ultima volta” li riapre all’avvio, alla pagina in cui eri.
+> Se il programma si chiude all’improvviso o va via la corrente, alla riapertura propone di recuperare ciò che non avevi salvato. Fa una copia ogni mezzo minuto, tranne per i PDF con password.
 > **Vista › Due documenti alla volta** mette un altro PDF accanto e li muove insieme; l’anello li separa. Un clic sull’altro, ed è quello che modifichi.
 > Preferisci la finestra scura? **Modifica › Preferenze**, “Aspetto della finestra”. La modalità notte, in **Vista**, scurisce anche la pagina.
 > Un disegno scansionato di lato? **Vista › Ruota la vista a destra** lo ruota solo sul tuo schermo: il documento non cambia.

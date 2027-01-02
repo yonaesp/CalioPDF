@@ -3,7 +3,7 @@
 @prueba 1 editar
 @imagen texto | Un cartel con la fecha recuadrada y el cursor dentro, lista para cambiarla
 Pinchas en una palabra, escribes otra y sigue con la letra del original.
-1. Pulsa **Editar** en la barra, o la tecla [[T]].
+1. Pulsa **Editar** en la barra.
 2. Haz clic en el texto y corrígelo.
 3. [[Ctrl+Intro]] lo aplica; también un clic fuera. [[Esc]] lo deja como estaba.
 > Abajo a la izquierda se ve con qué letra se ha escrito: en verde, la del documento o una idéntica; en naranja, una parecida.
@@ -76,9 +76,9 @@ Un rectángulo negro encima no borra nada: el texto sigue debajo. Aquí se quita
 @imagen comentar | La barra que sale junto a un texto seleccionado, con comentar, tachar, subrayar, resaltar y copiar
 Selecciona un texto con el ratón y sale una barra al lado con lo que se suele hacer.
 1. Elige copiar, resaltar, subrayar, tachar o comentar.
-2. Para una nota suelta, [[S]] y un clic. Para señalar con una flecha, **Comentar › Llamada**.
+2. Para una nota suelta, **Comentar › Nota** y un clic. Para señalar con una flecha, **Comentar › Llamada**.
 3. Los comentarios se responden y se marcan como resueltos en el panel de la derecha. Todos juntos, para buscarlos y ordenarlos, en la pestaña de comentarios de la izquierda.
-> [[U]] resalta; [[Mayús+U]] pasa a subrayar y a tachar.
+> ¿Prefieres ir con el teclado? Enciende «Elegir herramientas con una sola tecla» en **Edición › Preferencias**: [[S]] pone una nota, [[U]] resalta y [[Mayús+U]] pasa a subrayar y a tachar.
 > **Copiar el formato** ([[Ctrl+Mayús+C]]) lleva el color y la letra de un añadido a otro.
 > Al mover algo que has añadido, se engancha a los bordes y al centro de la página y de lo demás; con [[Alt]] se suelta. Con las reglas a la vista (**Ver › Reglas**), arrastra desde una para sacar una guía.
 
@@ -88,7 +88,7 @@ Selecciona un texto con el ratón y sale una barra al lado con lo que se suele h
 Lo que pones muchas veces, hecho una sola.
 1. **Comentar › Marca numerada**: cada clic pone el número siguiente. Delante puede llevar un texto, como «F-1», y también van letras.
 2. Con el botón derecho, **Repetir en otras páginas** lleva una marca, un sello o una firma al mismo sitio de las páginas que digas.
-3. Con el botón derecho, **Guardar en Mis herramientas** la deja en el panel de la derecha para otro día. Las nueve primeras, con las teclas [[1]] a [[9]].
+3. Con el botón derecho, **Guardar en Mis herramientas** la deja en el panel de la derecha para otro día. Las nueve primeras, con las teclas [[1]] a [[9]], si enciendes «Elegir herramientas con una sola tecla» en **Edición › Preferencias**.
 > ¿Has borrado una y queda un hueco? Botón derecho en otra de la misma serie › **Renumerar sin huecos**.
 > **Agrupar** junta varias marcas para moverlas, copiarlas y guardarlas como si fueran una. Con doble clic eliges una sola del grupo.
 > Las líneas y las formas pueden ir a guiones o a puntos, con punta en cada extremo y con rayado por dentro. Su medida exacta se escribe en el panel.
@@ -180,13 +180,14 @@ Si lo haces todos los meses, que lo haga el programa.
 @prueba 4 leer
 Lo pequeño que se usa cien veces al día.
 1. [[Alt+←]] vuelve a la vista de antes, tras un enlace, un salto o un zoom.
-2. [[Z]] y arrastra: esa zona llena la ventana.
+2. **Ver › Ampliar una zona** y arrastra: esa zona llena la ventana.
 3. Arrastra con la rueda del ratón pulsada para moverte por la página, con cualquier herramienta. Sin rueda, mantén [[Espacio]] y arrastra.
-> [[G]] copia una zona como imagen, lista para pegar en un correo, o su texto, también si es un escaneo.
+> **Edición › Instantánea: copiar una zona como imagen** la deja lista para pegar en un correo. **Edición › Copiar el texto de una zona** saca su texto, también de un escaneo.
 > Con mucho zoom, un recuadro en la miniatura enseña qué parte estás viendo: arrástralo para ir a otra.
 > En [[Ctrl+F]] puedes pedir la palabra entera o distinguir mayúsculas, y ver todos los resultados en una lista.
 > Cada documento se abre por donde lo dejaste. En **Archivo › Abrir reciente**, el alfiler deja uno siempre arriba.
 > ¿Siempre los mismos documentos? En **Edición › Preferencias**, «Volver a abrir lo de la última vez» los pone al arrancar, por la página donde estabas.
+> Si el programa se cierra de golpe o se va la luz, al volver a abrirlo te ofrece recuperar lo que no habías guardado. Hace una copia cada medio minuto, menos de los PDF con contraseña.
 > **Ver › Dos documentos a la vez** pone otro PDF al lado y los mueve juntos; el eslabón los suelta. Un clic en el otro, y es ese el que editas.
 > ¿Prefieres la ventana oscura? **Edición › Preferencias**, «Aspecto de la ventana». El modo noche, en **Ver**, oscurece también la página.
 > ¿Un plano escaneado de lado? **Ver › Girar la vista a la derecha** lo gira solo en tu pantalla: el documento no cambia.

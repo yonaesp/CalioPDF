@@ -77,7 +77,7 @@ public sealed partial class MainWindow
         var box = new TextBox { Text = now, PlaceholderText = T("Sin partida"), MaxLength = 200, MinHeight = 30, FontSize = 13 };
         Avalonia.Automation.AutomationProperties.SetName(box, T("Partida"));
         void Say() { string next = (box.Text ?? "").Trim(); if (next == now) return; now = next; changed(next); }
-        box.LostFocus += (_, _) => Say();
+        PanelBox.On(box, "partida", () => (box.Text ?? "").Trim() != now, Say);
         box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Say(); } };
         List<string> used = UsedParts();
         if (used.Count == 0) return box;

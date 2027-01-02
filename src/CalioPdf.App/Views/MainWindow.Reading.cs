@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using System.Diagnostics;
 using System.Text.Json;
 using Avalonia.Controls;
@@ -125,10 +126,23 @@ public sealed partial class MainWindow
 
     // ───────────────────────── Recuperar ─────────────────────────
 
-    internal sealed record Rescue(string Name, string? Path, DateTime Saved);
+    /// <param name="Writing">Lo que había en un cuadro abierto, aún sin aplicar.</param>
+    internal sealed record Rescue(string Name, string? Path, DateTime Saved, string? Writing = null);
 
     private static string RescueFolder => Path.Combine(CrashLog.Folder, "recuperar");
-    private readonly Dictionary<DocumentSession, (string File, int Version)> _rescued = [];
+    private readonly Dictionary<DocumentSession, (string File, int Version, string Writing)> _rescued = [];
+
+    /// <summary>Lo que se está escribiendo ahora mismo y el documento aún no tiene.</summary>
+    private string WrittenSoFar()
+    {
+        var all = new List<string>();
+        void Add(string? text, string? before) { if (!string.IsNullOrWhiteSpace(text) && text != before) all.Add(text); }
+        Add(_editorBox?.Text?.Replace("\r\n", "\n"), _editorBlock?.Text);
+        Add(_textEditor?.Box.Text, _textEditor?.Item?.Spec?.Text);
+        if (_filling is { } f) Add(f.Box.Text, ShownIn(f.Field));
+        foreach (TextBox box in _rightPanel.GetVisualDescendants().OfType<TextBox>()) if (PanelBox.Of(box)?.Pending() == true) Add(box.Text, null);
+        return string.Join("\n\n", all);
+    }
 
     /// <summary>Cada medio minuto, una copia de lo que tenga cambios sin guardar. Un documento con contraseña no se copia: la copia iría sin ella.</summary>
     private void StartRescue()
@@ -138,7 +152,7 @@ public sealed partial class MainWindow
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         timer.Tick += async (_, _) => { RememberOpen(); await SaveRescueAsync(); };
         timer.Start();
-        Closed += (_, _) => { foreach (var (file, _) in _rescued.Values) DropRescue(file); };
+        Closed += (_, _) => { foreach (var (file, _, _) in _rescued.Values) DropRescue(file); };
     }
 
     private async Task StartAgainAsync()
@@ -149,24 +163,29 @@ public sealed partial class MainWindow
 
     private async Task SaveRescueAsync()
     {
-        foreach (DocumentSession gone in _rescued.Keys.Where(s => !s.Dirty || s.Protection is not null || _tabs.All(t => t.Session != s)).ToList()) { DropRescue(_rescued[gone].File); _rescued.Remove(gone); }
-        foreach (DocumentSession session in _tabs.Select(t => t.Session).Where(s => s is { Dirty: true, WasProtected: false, Protection: null }).ToList())
+        // Lo escrito es del documento que se ve.
+        DocumentSession? shown = _session;
+        string typing = WrittenSoFar();
+        bool Unsaved(DocumentSession s) => s.Dirty || s == shown && typing.Length > 0;
+        foreach (DocumentSession gone in _rescued.Keys.Where(s => !Unsaved(s) || s.Protection is not null || _tabs.All(t => t.Session != s)).ToList()) { DropRescue(_rescued[gone].File); _rescued.Remove(gone); }
+        foreach (DocumentSession session in _tabs.Select(t => t.Session).Where(s => Unsaved(s) && s is { WasProtected: false, Protection: null }).ToList())
         {
             int version = session.Version;
             string file = _rescued.TryGetValue(session, out var known) ? known.File : Path.Combine(RescueFolder, $"{Environment.ProcessId}-{Guid.NewGuid():N}");
-            if (known.File is not null && known.Version == version) continue;
+            string writing = session == shown ? typing : "";
+            bool whole = known.File is null || known.Version != version;
+            if (!whole && known.Writing == writing) continue;
             byte[] bytes = session.Bytes;
-            var about = new Rescue(session.DisplayName, session.FilePath, DateTime.Now);
+            var about = new Rescue(session.DisplayName, session.FilePath, DateTime.Now, writing.Length > 0 ? writing : null);
             try
             {
                 await Task.Run(() =>
                 {
                     Brand.PrivateFolder(RescueFolder);
-                    File.WriteAllBytes(file + ".tmp", bytes);
-                    File.Move(file + ".tmp", file + ".pdf", overwrite: true);
-                    File.WriteAllText(file + ".json", JsonSerializer.Serialize(about, AppJson.Default.Rescue));
+                    if (whole) SafeFile.Write(file + ".pdf", bytes);
+                    SafeFile.Write(file + ".json", JsonSerializer.SerializeToUtf8Bytes(about, AppJson.Default.Rescue));
                 });
-                _rescued[session] = (file, version);
+                _rescued[session] = (file, version, writing);
                 // Se le ha puesto contraseña mientras se escribía.
                 if (session.Protection is not null) { DropRescue(file); _rescued.Remove(session); }
             }
@@ -176,7 +195,7 @@ public sealed partial class MainWindow
 
     private static void DropRescue(string file)
     {
-        try { foreach (string end in new[] { ".pdf", ".json", ".tmp" }) File.Delete(file + end); }
+        try { foreach (string end in new[] { ".pdf", ".json", ".tmp", ".pdf.tmp", ".json.tmp" }) File.Delete(file + end); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
@@ -185,16 +204,19 @@ public sealed partial class MainWindow
     {
         var found = new List<(string, Rescue)>();
         if (!Directory.Exists(RescueFolder)) return found;
-        foreach (string json in Directory.EnumerateFiles(RescueFolder, "*.json"))
+        foreach (string file in Directory.EnumerateFiles(RescueFolder).Where(f => f.EndsWith(".pdf") || f.EndsWith(".json")).Select(f => Path.ChangeExtension(f, null)).Distinct().ToList())
         {
-            string file = json[..^5];
             try
             {
                 if (int.TryParse(Path.GetFileName(file).Split('-')[0], out int id) && id != Environment.ProcessId && Running(id)) continue;
-                if (File.Exists(file + ".pdf") && JsonSerializer.Deserialize(File.ReadAllText(json), AppJson.Default.Rescue) is { } about) found.Add((file, about));
-                else DropRescue(file);
+                if (new FileInfo(file + ".pdf") is not { Exists: true, Length: > 0 } pdf) { DropRescue(file); continue; }
+                // Sin su nombre, o con él estropeado por un apagón, el trabajo sigue ahí: se ofrece igual.
+                Rescue? about = null;
+                try { about = JsonSerializer.Deserialize(File.ReadAllText(file + ".json"), AppJson.Default.Rescue); } catch (Exception e) when (e is IOException or JsonException) { }
+                found.Add((file, about ?? new Rescue(T("Documento"), null, pdf.LastWriteTime)));
             }
-            catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { DropRescue(file); }
+            // Otro programa lo tiene cogido: se mirará la próxima vez. Nunca se borra lo que no se ha podido leer.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { CrashLog.Write(e); }
         }
         return found;
     }
@@ -212,16 +234,19 @@ public sealed partial class MainWindow
         string names = string.Join("\n", lost.Take(8).Select(l => $"• {l.About.Name}, {l.About.Saved:dd/MM HH:mm}"));
         string answer = await Dialogs.AskAsync(this, T("Cambios sin guardar"), T($"El programa se cerró sin guardar los cambios de:\n\n{names}"), T("Recuperar"), T("Borrarlos"), T("Decidir luego"));
         if (answer == T("Decidir luego")) return;
+        var done = new List<string>();
         foreach (var (file, about) in lost)
         {
             if (answer == T("Recuperar"))
             {
                 try { await ShowNewAsync(DocumentSession.Rescued(await File.ReadAllBytesAsync(file + ".pdf"), T($"{Path.GetFileNameWithoutExtension(about.Name)} (recuperado).pdf"))); }
                 catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException) { SetStatus(T($"No se pudo recuperar {about.Name}."), Paleta.Bad); continue; }
+                if (about.Writing is { Length: > 0 } writing) await Dialogs.AskAsync(this, T("Lo que estabas escribiendo"), T($"En «{about.Name}» había un texto a medio escribir, sin aplicar. Cópialo si lo necesitas:") + "\n\n" + writing, T("Cerrar"));
             }
-            DropRescue(file);
+            done.Add(file);
         }
-        // Lo recuperado sigue sin guardar: se vuelve a copiar ya, a nombre de este programa.
+        // Lo recuperado sigue sin guardar: se vuelve a copiar ya, a nombre de este programa, y solo entonces se quita la copia de antes.
         await SaveRescueAsync();
+        foreach (string file in done) DropRescue(file);
     }
 }

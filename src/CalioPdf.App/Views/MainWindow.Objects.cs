@@ -29,7 +29,14 @@ public sealed partial class MainWindow
     /// <summary>Todo cambio del documento que no sea escribir en un cuadro pasa por aquí: de uno en uno y fuera del hilo de
     /// la ventana. Si no se puede, el documento se queda como estaba y se dice por qué.</summary>
     /// <param name="text">Si el cambio es de un texto de la página: con él se puede restaurar después.</param>
-    private async Task<bool> RunEditAsync(Func<byte[], byte[]> change, string done, DocumentChange? known = null, bool fill = false)
+    private Task<bool> RunEditAsync(Func<byte[], byte[]> change, string done, DocumentChange? known = null, bool fill = false)
+    {
+        Task<bool> run = RunEditNowAsync(change, done, known, fill);
+        if (!run.IsCompleted) _edits = _edits.IsCompleted ? run : Task.WhenAll(_edits, run);
+        return run;
+    }
+
+    private async Task<bool> RunEditNowAsync(Func<byte[], byte[]> change, string done, DocumentChange? known, bool fill)
     {
         // Un cambio es del documento y de las páginas que había al pedirlo: en la cola pueden pasar otras cosas delante.
         if (_session is not { } session) return false;
@@ -38,21 +45,25 @@ public sealed partial class MainWindow
         try
         {
             if (session != _session) return false;
-            if (!ReferenceEquals(pages, session.PageIds) && !pages.SequenceEqual(session.PageIds)) { SetStatus(T("Las páginas han cambiado entretanto: repítelo."), Paleta.Bad); return false; }
-            if (!(fill ? session.CanFill : session.CanModify)) { SetStatus(LockedMessage, Paleta.Bad); return false; }
+            if (!ReferenceEquals(pages, session.PageIds) && !pages.SequenceEqual(session.PageIds)) { _refused++; SetStatus(T("Las páginas han cambiado entretanto: repítelo."), Paleta.Bad); return false; }
+            if (!(fill ? session.CanFill : session.CanModify)) { _refused++; SetStatus(LockedMessage, Paleta.Bad); return false; }
             byte[] source = session.Bytes;
             byte[] result = await Task.Run(() => change(source));
+            if (_testSlow > 0) await Task.Delay(_testSlow);
             if (session != _session) return false;
             session.Push(result, known ?? new OtherChange(change));
             await LoadOverlaysAsync();
             SetStatus(done, Paleta.Good);
             return true;
         }
-        catch (Exception e) when (TextEditService.IsEngineRefusal(e))
+        catch (Exception e)
         {
+            _refused++;
             foreach (PageView page in _pages) if (page.Ghost is not null || page.Preview is not null) { page.Ghost = null; page.Preview = null; page.Redraw(); }
             ShowPicked();
-            SetStatus(T($"No se pudo: {Reason.Of(e)}"), Paleta.Bad);
+            if (TextEditService.IsEngineRefusal(e)) SetStatus(T($"No se pudo: {Reason.Of(e)}"), Paleta.Bad);
+            // Lo que nadie esperaba se dice igual: si no, parece hecho.
+            else { CrashLog.Write(e); SayFailure(e); }
             return false;
         }
         finally { _editGate.Release(); }
@@ -91,10 +102,12 @@ public sealed partial class MainWindow
         }
         else if (_picked is { Overlay: { } old } picked)
         {
-            OverlayItem? now = items.FirstOrDefault(i => i.ObjectNumber == old.ObjectNumber && i.PageIndex == old.PageIndex);
+            // Al cambiarlo se vuelve a escribir con otro número, en el mismo puesto. Si por un instante no hubiera nada elegido, el panel se vaciaría con alguien escribiendo en él.
+            OverlayItem? now = items.FirstOrDefault(i => i.ObjectNumber == old.ObjectNumber && i.PageIndex == old.PageIndex) ?? items.FirstOrDefault(i => i.PageIndex == old.PageIndex && i.Index == old.Index && SameShape(i.Spec?.Kind, old.Spec?.Kind ?? i.Spec?.Kind ?? default) && i.Subtype == old.Subtype);
             _picked = now is null ? null : picked with { Overlay = now };
             ShowPicked();
         }
+        if (_textEditor is { Item: { } own } writing && items.FirstOrDefault(i => i.ObjectNumber == own.ObjectNumber && i.PageIndex == own.PageIndex) is { } same) _textEditor = writing with { Item = same };
         if (_textEditor is null && _editorBox is null) UpdatePanel();
     }
 
@@ -554,6 +567,20 @@ public sealed partial class MainWindow
                 page.Select(null);
                 EditableBlock block = drag.Block!;
                 double dx = to.Left - from.Left, dy = to.Bottom - from.Bottom;
+                if (!_edits.IsCompleted)
+                {
+                    // Vuelto a mover antes de que entrara el cambio de antes: ya no está donde se cogió. Se busca, y se lleva a donde se ha soltado.
+                    (double x, double y) = ReferenceEquals(_lastMove?.Block, block) ? (_lastMove!.Value.X, _lastMove.Value.Y) : (0, 0);
+                    await _edits;
+                    LoadBlocksNow(page);
+                    if (page.Blocks?.Where(b => b.Text == block.Text && Math.Abs(b.Bounds.Left - block.Bounds.Left - x) < 3 && Math.Abs(b.Bounds.Bottom - block.Bounds.Bottom - y) < 3).FirstOrDefault() is not { } now)
+                    {
+                        SetStatus(T("Ese texto ha cambiado entretanto: muévelo otra vez."), Paleta.Warn);
+                        return;
+                    }
+                    (block, dx, dy) = (now, dx - x, dy - y);
+                }
+                _lastMove = (block, dx, dy);
                 await RunEditAsync(b => PageSurgeon.MoveText(b, block, dx, dy), T("Texto movido."), new TextMove(block, dx, dy));
                 return;
             }
@@ -968,7 +995,7 @@ public sealed partial class MainWindow
         Canvas.SetLeft(box, at.X - 1);
         Canvas.SetTop(box, at.Y - 1);
         page.Children.Add(box);
-        Dispatcher.UIThread.Post(() => { box.Focus(); box.CaretIndex = box.Text?.Length ?? 0; }, DispatcherPriority.Input);
+        FocusBox(box, all: false);
         SetStatus(T("Escribe el texto. Ctrl+Intro o un clic fuera lo aplica; Esc cancela."));
         UpdateChrome();
         UpdatePanel();
@@ -1013,36 +1040,63 @@ public sealed partial class MainWindow
         UpdatePanel();
     }
 
-    private async Task<bool> CommitOverlayTextAsync()
+    private (EditableBlock Block, double X, double Y)? _lastMove;
+
+    private Task<bool> _putting = Task.FromResult(true);
+    /// <summary>El último texto puesto, y desde qué cuadro.</summary>
+    private (TextBox Box, OverlayItem? Item)? _lastPut;
+
+    /// <param name="stay">El cuadro sigue abierto, y pasa a ser el del texto ya puesto.</param>
+    private async Task<bool> CommitOverlayTextAsync(bool stay = false)
     {
         if (_textEditor is not { } t) return true;
         string text = (t.Box.Text ?? "").Replace("\r\n", "\n").TrimEnd();
         OverlaySpec spec = t.Spec with { Kind = OverlayKind.Text, Text = text };
-        CloseOverlayText();
+        if (stay && text.Trim().Length == 0) return true;
+        if (!stay) CloseOverlayText();
+        if (!_putting.IsCompleted)
+        {
+            // Guardado y aplicado seguidos: el segundo cambia el que puso el primero, que ya es otro.
+            await _putting;
+            if (_lastPut is { } last && last.Box == t.Box) t = t with { Item = last.Item };
+        }
         if (text.Trim().Length == 0)
         {
             if (t.Item is { } empty) await DeleteOverlayAsync(empty);
             else SetStatus(T("Texto vacío: no se ha añadido nada."));
             return true;
         }
-        if (t.Item?.Spec == spec) { ShowPicked(); return true; }
+        if (t.Item?.Spec == spec) { if (!stay) ShowPicked(); return true; }
+        bool put = false;
         try
         {
             var (w, h) = Overlays.Measure(spec, t.Width);
             double s = t.Page.Scale;
-            return await PutOverlayAsync(t.Page, Inside(t.Page, new Rect(t.At.X, t.At.Y, w * s, h * s)), spec, null, t.Item, t.Item is null ? T("Texto añadido.") : T("Texto cambiado."));
+            Task<bool> putting = PutOverlayAsync(t.Page, Inside(t.Page, new Rect(t.At.X, t.At.Y, w * s, h * s)), spec, null, t.Item, t.Item is null ? T("Texto añadido.") : T("Texto cambiado."), keepPlacing: stay);
+            _putting = Placed();
+            put = await _putting;
+
+            async Task<bool> Placed()
+            {
+                if (!await putting) return false;
+                _lastPut = (t.Box, _items.Where(i => i.PageIndex == t.Page.PageIndex && i.Spec?.Kind == OverlayKind.Text && (t.Item is null || i.Index == t.Item.Index)).MaxBy(i => i.Index));
+                return true;
+            }
         }
-        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { SetStatus(T($"No se pudo: {Reason.Of(e)}"), Paleta.Bad); return false; }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { SetStatus(T($"No se pudo: {Reason.Of(e)}"), Paleta.Bad); }
+        if (put && stay && _textEditor is { } still && still.Box == t.Box) _textEditor = still with { Item = _lastPut?.Item };
+        if (put || stay) return put;
+        // No ha entrado: lo escrito vuelve a su sitio, salvo que ya se esté en otra cosa.
+        if (_pages.Contains(t.Page) && !WritingOnPage && _filling is null)
+        {
+            string why = _status.Text ?? "";
+            StartOverlayText(t.Page, t.At, t.Width, t.Spec, t.Item);
+            if (_textEditor is { } again) { again.Box.Text = text; again.Box.CaretIndex = text.Length; }
+            SetStatus(why, Paleta.Bad);
+        }
+        else TellLost(T("Hay un texto sin aplicar"), text);
+        return false;
     }
-
-    /// <summary>Aplica lo que esté a medio escribir, sea del PDF o nuevo.</summary>
-    private async Task<bool> CommitAllAsync()
-    {
-        await FlushNudgesAsync();
-        return await CommitWritingAsync();
-    }
-
-    private async Task<bool> CommitWritingAsync() => await CommitFieldAsync() && await CommitOverlayTextAsync() && await CommitEditAsync() && await SaveCount();
 
     // ───────────────────────── Acciones ─────────────────────────
 
@@ -1459,14 +1513,30 @@ public sealed partial class MainWindow
     {
         var box = new TextBox { Text = spec.Text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 90, MaxHeight = 260, PlaceholderText = T("Escribe un comentario") };
         _noteBox = box;
-        // Se guarda al salir del cuadro.
-        box.LostFocus += (_, _) => { if ((box.Text ?? "") != spec.Text) _ = RestyleAsync(picked.Page, item, spec with { Text = box.Text ?? "" }); };
+        string said = spec.Text;
+        PanelBox.On(box, "comentario", () => (box.Text ?? "") != said, async () =>
+        {
+            string before = said;
+            said = box.Text ?? "";
+            if (!await RestyleAsync(picked.Page, item, spec with { Text = said })) said = before;
+        });
         panel.Children.Add(box);
     }
 
-    private async Task RestyleAsync(PageView page, OverlayItem item, OverlaySpec next)
+    private Task<bool> _restyling = Task.FromResult(true);
+
+    /// <summary>Un cambio de aspecto o de texto de algo añadido. De uno en uno: el segundo lleva también lo que cambió el primero.</summary>
+    private Task<bool> RestyleAsync(PageView page, OverlayItem item, OverlaySpec next)
     {
-        if (Restyled(page, item, next) is { } r) await PutOverlayAsync(page, r.Box, r.Spec, null, r.Item, T("Cambiado."));
+        return _restyling = RunAsync(_restyling);
+
+        async Task<bool> RunAsync(Task before)
+        {
+            await before;
+            // Lo que se pide se pidió mirando la ficha de antes: de ella solo cuenta lo que cambia.
+            if (item.Spec is { } was && _items.FirstOrDefault(i => i.PageIndex == item.PageIndex && i.Index == item.Index)?.Spec is { } latest && latest != was && SameShape(latest.Kind, next.Kind)) next = next.Onto(was, latest);
+            return Restyled(page, item, next) is not { } r || await PutOverlayAsync(page, r.Box, r.Spec, null, r.Item, T("Cambiado."));
+        }
     }
 
     /// <summary>Cómo queda un añadido con otro aspecto: su recuadro puede crecer o menguar.</summary>

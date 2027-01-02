@@ -18,7 +18,7 @@ public static class FormatControls
     /// <summary>Un número. Avisa cuando el usuario deja de cambiarlo un instante, no a cada paso.</summary>
     public static Control Number(double value, double min, double max, double step, string format, string tip, Action<double> changed)
     {
-        var box = new NumericUpDown
+        var box = new NumberBox
         {
             Minimum = (decimal)min, Maximum = (decimal)max, Increment = (decimal)step, FormatString = format,
             Value = (decimal)Math.Clamp(value, min, max), Width = 118, MinHeight = 30, FontSize = 13
@@ -39,14 +39,14 @@ public static class FormatControls
         }
         timer.Tick += (_, _) => Fire();
         box.ValueChanged += (_, _) => { timer.Stop(); timer.Start(); };
-        box.LostFocus += (_, _) => Fire();
+        MainWindow.PanelBox.On(box, tip, () => box.Value is { } typed && Math.Abs((double)typed - last) >= 1e-6, Fire);
         return box;
     }
 
     /// <summary>Un número que puede no estar. Vacío, null.</summary>
     public static NumericUpDown Optional(double? value, double max, double step, string format, string tip, Action<double?> changed)
     {
-        var box = new NumericUpDown { Minimum = 0, Maximum = (decimal)max, Increment = (decimal)step, FormatString = format, Value = value is { } v ? (decimal)Math.Clamp(v, 0, max) : null, Width = 118, MinHeight = 30, FontSize = 13 };
+        var box = new NumberBox { Minimum = 0, Maximum = (decimal)max, Increment = (decimal)step, FormatString = format, Value = value is { } v ? (decimal)Math.Clamp(v, 0, max) : null, Width = 118, MinHeight = 30, FontSize = 13 };
         ToolTip.SetTip(box, tip);
         decimal? last = box.Value;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
@@ -59,7 +59,7 @@ public static class FormatControls
         }
         timer.Tick += (_, _) => Fire();
         box.ValueChanged += (_, _) => { timer.Stop(); timer.Start(); };
-        box.LostFocus += (_, _) => Fire();
+        MainWindow.PanelBox.On(box, tip, () => box.Value != last, Fire);
         return box;
     }
 
@@ -157,6 +157,8 @@ public static class FormatControls
     public static Control Row(string label, Control control)
     {
         DockPanel.SetDock(control, Dock.Right);
+        // Varias filas dicen lo mismo al pasar por encima («En puntos»): se distinguen por su rótulo.
+        if (MainWindow.PanelBox.Of(control) is { } box) box.Name = label;
         return new DockPanel
         {
             Children = { control, new Label { Text = label, FontSize = 12.5, Foreground = Paleta.TextMain, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap } }

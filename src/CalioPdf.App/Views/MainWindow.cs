@@ -111,6 +111,7 @@ public sealed partial class MainWindow : Window
 
         _thumbs = new StackPanel { Spacing = 2, Margin = new Thickness(6) };
         _thumbScroll = new ScrollViewer { Content = _thumbs, Background = Paleta.ChromeAlt };
+        _thumbScroll.ScrollChanged += (_, _) => ScheduleThumbs();
         _leftPanel = new Border
         {
             Width = 168,
@@ -461,7 +462,7 @@ public sealed partial class MainWindow : Window
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        bool writing = WritingOnPage || CountPending || _filling is not null || _nudge != default || _groupTimer is { IsEnabled: true } || !_groupWork.IsCompleted || _editGate.CurrentCount == 0;
+        bool writing = Unapplied;
         if (_closingConfirmed || !writing && !_tabs.Any(t => t.Session.Dirty)) return;
         e.Cancel = true;
         if (_closingAsked) return;
@@ -496,7 +497,8 @@ public sealed partial class MainWindow : Window
 
     private async Task<bool> SaveAsync(bool saveAs)
     {
-        if (!await CommitAllAsync() || !await ConfirmUnprotectAsync()) return false;
+        // Guardar a mitad de una frase no cierra lo que se escribe.
+        if (!await CommitAllAsync(stay: !saveAs) || !await ConfirmUnprotectAsync()) return false;
         // El que se guarda es el de ahora, aunque al cerrar el diálogo haya otro delante.
         if (_session is not { } session) return false;
         string? path = session.FilePath;
@@ -512,14 +514,15 @@ public sealed partial class MainWindow : Window
             var file = await StorageProvider.SaveFilePickerAsync(SaveOptions());
             if (file is null) return false;
             path = file.TryGetLocalPath();
-            if (path is null) return false;
+            if (path is null) return await NotSavedAsync(session, T("Ahí no se puede guardar directamente. Elige una carpeta de este equipo."));
         }
+        bool saved = false;
         try
         {
             bool clean;
             await _editGate.WaitAsync();
             // Guardar fija la firma dibujada a la página: la lista se pone al día antes de dejar tocar nada, o por un instante aún parece que se puede mover.
-            try { clean = await Task.Run(() => session.Save(path)); await LoadOverlaysAsync(); }
+            try { if (_testSaveThrows) { _testSaveThrows = false; throw new InvalidOperationException(); } clean = await Task.Run(() => session.Save(path)); saved = true; await LoadOverlaysAsync(); }
             finally { _editGate.Release(); }
             SetStatus(clean
                 ? T($"Guardado en {Path.GetFileName(path)} · reescrito limpio: el texto cambiado no queda dentro del fichero.")
@@ -528,11 +531,22 @@ public sealed partial class MainWindow : Window
             UpdateChrome();
             return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e)
         {
-            SetStatus(T($"No se pudo guardar: {Reason.Of(e)}"), Paleta.Bad);
-            return false;
+            // Lo que nadie esperaba también se dice: creer que se ha guardado es lo peor que puede pasar aquí.
+            if (e is not (IOException or UnauthorizedAccessException)) CrashLog.Write(e);
+            if (saved) { SayFailure(e); UpdateChrome(); return true; }
+            return await NotSavedAsync(session, Reason.Of(e));
         }
+    }
+
+    /// <summary>No se ha guardado. Se dice con una ventana, que la barra de estado se pasa por alto, y se ofrece otro sitio.</summary>
+    private async Task<bool> NotSavedAsync(DocumentSession session, string why)
+    {
+        SetStatus(T($"No se pudo guardar: {why}"), Paleta.Bad);
+        string another = T("Guardar con otro nombre");
+        string answer = await Dialogs.AskAsync(this, T("No se ha guardado"), T($"«{session.DisplayName}» no se ha podido guardar. Tus cambios siguen aquí, en la ventana.") + "\n\n" + why, another, T("Cancelar"));
+        return answer == another && _session == session && await SaveAsync(saveAs: true);
     }
 
     private FilePickerSaveOptions SaveOptions() => new()
@@ -548,6 +562,7 @@ public sealed partial class MainWindow : Window
     {
         if (_editorBox is not null) { CloseEditor(); return; }
         if (_textEditor is not null) { CloseOverlayText(); ShowPicked(); return; }
+        if (_filling is { } f) { bool typed = (f.Box.Text ?? "") != ShownIn(f.Field); StopFilling(); if (typed) return; }
         // A medio dibujar por puntos, o contando, Deshacer quita el último: si no, se iría lo guardado y sus marcas seguirían a la vista.
         if (_vertices is not null) { RemoveLastVertex(); return; }
         CancelDrag();
@@ -643,9 +658,9 @@ public sealed partial class MainWindow : Window
         bool changed = Math.Abs(zoom - _zoom) > 0.0005;
         if (changed && (_nudge != default || _groupTimer is { IsEnabled: true })) _ = FlushNudgesAsync();
         _zoom = zoom;
-        if (changed && _editorBox is not null) CloseEditor();
-        if (changed && _textEditor is not null) _ = CommitOverlayTextAsync();
+        Dictionary<PageView, double> before = _pages.ToDictionary(p => p, p => p.Scale);
         foreach (PageView page in _pages) page.SetScale(_zoom * PointsToDip, RenderScaling);
+        if (changed) RescaleWriting(page => before.GetValueOrDefault(page, page.Scale));
         RescaleVertices();
         ShowPicked();
         _syncingZoomBox = true;
@@ -847,30 +862,65 @@ public sealed partial class MainWindow : Window
         page.Redraw();
     }
 
-    private bool _thumbsRunning;
+    private bool _thumbsRunning, _thumbsAgain;
+    /// <summary>Las que se pintan sin que nadie las mire. Las demás, al llegar a ellas: miles de miniaturas no caben en la memoria.</summary>
+    private const int ThumbsAhead = 500;
 
     private async void ScheduleThumbs()
     {
-        if (_thumbsRunning || _session is null || !_leftPanel.IsVisible) return;
+        if (_session is null || !_leftPanel.IsVisible) return;
+        // Ya se está en ello: al acabar se da otra vuelta, que puede haber otro documento delante o haberse bajado por la lista.
+        if (_thumbsRunning) { _thumbsAgain = true; return; }
         _thumbsRunning = true;
         try
         {
-            DocumentSession session = _session;
-            for (int i = 0; i < _thumbs.Children.Count && i < 500; i++)
+            do
             {
-                if (session != _session) break;
-                if (_thumbs.Children[i] is not ThumbItem item || item.Version == session.Version) continue;
-                int version = session.Version, look = session.Look;
+                _thumbsAgain = false;
+                if (_session is { } session) await PaintThumbsAsync(session);
+            }
+            while (_thumbsAgain);
+        }
+        catch (Exception e) { CrashLog.Write(e); }
+        finally { _thumbsRunning = false; }
+    }
+
+    private async Task PaintThumbsAsync(DocumentSession session)
+    {
+        var skip = new HashSet<int>();
+        while (session == _session)
+        {
+            // Tras un cambio solo se repintan las que se ven: las demás, al llegar a ellas. Rehacerlas todas tenía a PDFium ocupado, y la página de un juego de planos tardaba en salir.
+            int i = ThumbsInView().Where(Stale).Concat(Enumerable.Range(0, Math.Min(ThumbsAhead, _thumbs.Children.Count)).Where(n => Stale(n) && ((ThumbItem)_thumbs.Children[n]).Version < 0)).FirstOrDefault(-1);
+            if (i < 0) return;
+            var item = (ThumbItem)_thumbs.Children[i];
+            int version = session.Version, look = session.Look;
+            PageBitmap bitmap;
+            try
+            {
                 PageGeometry g = session.Render.GetGeometry(i);
                 // También por el alto: 500 páginas de un dedo de ancho y 40 metros de largo no caben en la memoria.
                 double scale = Math.Min(120.0 / Math.Max(1, g.Displayed.Width), 900.0 / Math.Max(1, g.Displayed.Height)) * RenderScaling;
-                PageBitmap bitmap;
-                try { bitmap = await Task.Run(() => session.View.Render(i, scale, annotations: true)); }
-                catch (Exception e) when (e is InvalidDataException or ObjectDisposedException) { continue; }
-                if (session == _session && look == session.Look) item.SetBitmap(bitmap, version, RenderScaling); else i--;
+                bitmap = await Task.Run(() => session.View.Render(i, scale, annotations: true));
             }
+            catch (Exception e) when (e is InvalidDataException or ObjectDisposedException or ArgumentOutOfRangeException) { skip.Add(i); continue; }
+            if (session == _session && look == session.Look) item.SetBitmap(bitmap, version, RenderScaling);
         }
-        finally { _thumbsRunning = false; }
+
+        bool Stale(int i) => !skip.Contains(i) && i < session.PageCount && _thumbs.Children.ElementAtOrDefault(i) is ThumbItem item && item.Version != session.Version;
+    }
+
+    /// <summary>Las miniaturas que se ven en la lista ahora mismo.</summary>
+    private IEnumerable<int> ThumbsInView()
+    {
+        ScrollViewer list = _thumbScroll;
+        for (int i = 0; i < _thumbs.Children.Count; i++)
+        {
+            Rect at = _thumbs.Children[i].Bounds;
+            if (at.Bottom < list.Offset.Y) continue;
+            if (at.Top > list.Offset.Y + list.Viewport.Height) yield break;
+            yield return i;
+        }
     }
 
     // ───────────────────────── Herramientas ─────────────────────────

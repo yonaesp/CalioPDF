@@ -57,8 +57,11 @@ public sealed class Preferences
     public bool ShowOutlines { get; set; } = true;
     /// <summary>El marco, según hacia dónde se arrastra, como en AutoCAD. Si no, manda la tecla Ctrl.</summary>
     public bool FrameByDirection { get; set; }
-    /// <summary>Elegir herramientas con una sola tecla: H, V, T…</summary>
-    public bool SingleKeys { get; set; } = true;
+    /// <summary>Elegir herramientas con una sola tecla: H, V, T… Apagado de fábrica, como en Acrobat: una letra tecleada fuera de sitio cambiaba de herramienta. Hasta la 1.5.0 se
+    /// llamaba SingleKeys y estaba encendido sin que nadie lo eligiera; por eso no se hereda.</summary>
+    public bool LetterTools { get; set; }
+    /// <summary>Ya se ha dicho que eso existe y dónde se enciende.</summary>
+    public bool LettersTold { get; set; }
     /// <summary>«claro», «oscuro» o «sistema» (el que tenga el equipo).</summary>
     public string Theme { get; set; } = "claro";
     /// <summary>El idioma de la app; vacío, el del equipo. Vale desde que se vuelve a abrir.</summary>

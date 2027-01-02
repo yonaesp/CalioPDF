@@ -4,7 +4,7 @@
 @slug modifier-un-texte
 @imagen texto | Une affiche dont la date est encadrée, avec le curseur dedans, prête à être modifiée
 Cliquez sur un mot, écrivez-en un autre : il garde les lettres de l’original.
-1. Cliquez sur **Modifier** dans la barre, ou appuyez sur [[T]].
+1. Cliquez sur **Modifier** dans la barre.
 2. Cliquez sur le texte et corrigez-le.
 3. [[Ctrl+Entrée]] l’applique ; un clic ailleurs aussi. [[Esc]] le laisse comme il était.
 > En bas à gauche, vous voyez avec quelle police le texte est écrit : en vert, celle du document ou une identique ; en orange, une police proche.
@@ -83,9 +83,9 @@ Un rectangle noir par-dessus n’efface rien : le texte est toujours dessous. I
 @imagen comentar | La barre qui s’affiche à côté d’un texte sélectionné : commenter, barrer, souligner, surligner et copier
 Sélectionnez un texte avec la souris : une barre s’affiche à côté avec les actions habituelles.
 1. Choisissez copier, surligner, souligner, barrer ou commenter.
-2. Pour une note isolée, [[S]] et un clic. Pour montrer avec une flèche, **Commenter › Légende**.
+2. Pour une note isolée, **Commenter › Note** et un clic. Pour montrer avec une flèche, **Commenter › Légende**.
 3. Répondez aux commentaires et marquez-les comme résolus dans le volet de droite. Pour les voir tous ensemble, les rechercher et les trier, ouvrez l’onglet des commentaires à gauche.
-> [[U]] surligne ; [[Maj+U]] passe à souligner et à barrer.
+> Vous préférez le clavier ? Activez « Choisir les outils avec une seule touche » dans **Édition › Préférences** : [[S]] ajoute une note, [[U]] surligne et [[Maj+U]] passe à souligner et à barrer.
 > **Copier la mise en forme** ([[Ctrl+Maj+C]]) reporte la couleur et la police d’un élément ajouté sur un autre.
 > Quand vous déplacez un élément ajouté, il s’aligne sur les bords et le centre de la page et des autres éléments ; avec [[Alt]], il se libère. Avec les règles affichées (**Affichage › Règles**), faites glisser depuis l’une d’elles pour sortir un repère.
 
@@ -96,7 +96,7 @@ Sélectionnez un texte avec la souris : une barre s’affiche à côté avec le
 Ce que vous placez souvent, fait une seule fois.
 1. **Commenter › Repère numéroté** : chaque clic place le numéro suivant. Il peut avoir un préfixe, comme « F-1 », et les lettres marchent aussi.
 2. Clic droit › **Répéter sur d’autres pages** place une annotation, un tampon ou une signature au même endroit des pages que vous indiquez.
-3. Clic droit › **Enregistrer dans Mes outils** la garde dans le volet de droite pour un autre jour. Les neuf premières, avec les touches [[1]] à [[9]].
+3. Clic droit › **Enregistrer dans Mes outils** la garde dans le volet de droite pour un autre jour. Les neuf premières, avec les touches [[1]] à [[9]], si vous activez « Choisir les outils avec une seule touche » dans **Édition › Préférences**.
 > Vous en avez supprimé une et il reste un trou ? Clic droit sur une autre de la même série › **Renuméroter sans trous**.
 > **Grouper** réunit plusieurs annotations pour les déplacer, les copier et les enregistrer comme une seule. Un double-clic en sélectionne une seule du groupe.
 > Les lignes et les formes peuvent être en tirets ou en pointillés, avec une pointe à chaque bout et des hachures à l’intérieur. Leur mesure exacte s’écrit dans le volet.
@@ -196,13 +196,14 @@ Si vous le faites tous les mois, laissez le programme s’en charger.
 @slug se-deplacer
 Les petites choses que l’on fait cent fois par jour.
 1. [[Alt+←]] revient à la vue précédente, après un lien, un saut ou un zoom.
-2. [[Z]] puis faites glisser : cette zone remplit la fenêtre.
+2. **Affichage › Agrandir une zone** puis faites glisser : cette zone remplit la fenêtre.
 3. Faites glisser avec la molette enfoncée pour vous déplacer dans la page, avec n’importe quel outil. Sans molette, maintenez [[Espace]] et faites glisser.
-> [[G]] copie une zone comme image, prête à coller dans un e-mail, ou son texte, même sur une numérisation.
+> **Édition › Instantané : copier une zone comme image** la laisse prête à coller dans un e-mail. **Édition › Copier le texte d’une zone** en récupère le texte, même sur une numérisation.
 > Avec un fort zoom, un cadre sur la vignette montre la partie affichée : faites-le glisser pour aller ailleurs.
 > Dans [[Ctrl+F]], vous pouvez demander le mot entier ou respecter la casse, et voir tous les résultats dans une liste.
 > Chaque document s’ouvre là où vous l’avez laissé. Dans **Fichier › Ouvrir un récent**, l’épingle en garde un toujours en haut.
 > Toujours les mêmes documents ? Dans **Édition › Préférences**, « Rouvrir ce qui l’était la dernière fois » les affiche au démarrage, à la page où vous étiez.
+> Si le programme se ferme brusquement ou en cas de coupure de courant, il propose à la réouverture de récupérer ce qui n’était pas enregistré. Il fait une copie toutes les trente secondes, sauf pour les PDF avec mot de passe.
 > **Affichage › Deux documents à la fois** place un autre PDF à côté et les fait défiler ensemble ; le maillon les sépare. Un clic sur l’autre, et c’est lui que vous modifiez.
 > Vous préférez une fenêtre sombre ? **Édition › Préférences**, « Aspect de la fenêtre ». Le mode nuit, dans **Affichage**, assombrit aussi la page.
 > Un plan numérisé de travers ? **Affichage › Tourner la vue à droite** le tourne seulement sur votre écran : le document ne change pas.

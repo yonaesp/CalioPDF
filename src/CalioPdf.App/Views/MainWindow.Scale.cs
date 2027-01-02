@@ -155,10 +155,10 @@ public sealed partial class MainWindow
         int here = page?.PageIndex ?? (_pages.Count > 0 ? CurrentPage() : 0);
         string[] units = ["mm", "cm", "m", "km", "in", "ft"];
         string unit = Array.IndexOf(units, now.Unit) >= 0 ? now.Unit : "m";
-        var paper = new NumericUpDown { Value = 1, Minimum = 0.001m, Maximum = 100000, Increment = 1, FormatString = "0.###", Width = 120, MinHeight = 30 };
-        var real = new NumericUpDown { Value = (decimal)Math.Round(paperMm > 0 ? paperMm * now.PerPoint * 72 / 25.4 : now.PerPoint * 72 / 2.54, 4), Minimum = 0.0001m, Maximum = 10000000, Increment = 1, FormatString = "0.####", Width = 140, MinHeight = 30 };
+        var paper = new NumberBox { Value = 1, Minimum = 0.001m, Maximum = 100000, Increment = 1, FormatString = "0.###", Width = 120, MinHeight = 30 };
+        var real = new NumberBox { Value = (decimal)Math.Round(paperMm > 0 ? paperMm * now.PerPoint * 72 / 25.4 : now.PerPoint * 72 / 2.54, 4), Minimum = 0.0001m, Maximum = 10000000, Increment = 1, FormatString = "0.####", Width = 140, MinHeight = 30 };
         var choice = new ComboBox { ItemsSource = units, SelectedItem = unit, MinHeight = 30 };
-        var decimals = new NumericUpDown { Value = now.Decimals, Minimum = 0, Maximum = 4, Increment = 1, FormatString = "0", Width = 120, MinHeight = 30 };
+        var decimals = new NumberBox { Value = now.Decimals, Minimum = 0, Maximum = 4, Increment = 1, FormatString = "0", Width = 120, MinHeight = 30 };
         Label Say(string text) => new() { Text = text, VerticalAlignment = VerticalAlignment.Center };
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (paperMm > 0) line.Children.AddRange([Say(T("Esta distancia es, en realidad,")), real, choice]);

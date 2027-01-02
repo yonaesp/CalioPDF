@@ -4,7 +4,7 @@
 @slug text-aendern
 @imagen texto | Ein Plakat mit eingerahmtem Datum und dem Cursor darin, bereit zum Ändern
 Klicken Sie auf ein Wort, schreiben Sie ein anderes, und die Schrift bleibt die des Originals.
-1. Klicken Sie in der Leiste auf **Bearbeiten**, oder drücken Sie [[T]].
+1. Klicken Sie in der Leiste auf **Bearbeiten**.
 2. Klicken Sie auf den Text und korrigieren Sie ihn.
 3. [[Strg+Eingabe]] übernimmt ihn, ebenso ein Klick daneben. [[Esc]] lässt ihn, wie er war.
 > Unten links sehen Sie, mit welcher Schrift geschrieben wurde: grün, die des Dokuments oder eine identische; orange, eine ähnliche.
@@ -83,9 +83,9 @@ Ein schwarzes Rechteck darüber löscht nichts: Der Text liegt noch darunter. Hi
 @imagen comentar | Die Leiste neben einem markierten Text: kommentieren, durchstreichen, unterstreichen, hervorheben und kopieren
 Markieren Sie einen Text mit der Maus, und daneben erscheint eine Leiste mit den üblichen Aktionen.
 1. Wählen Sie kopieren, hervorheben, unterstreichen, durchstreichen oder kommentieren.
-2. Für eine einzelne Notiz [[S]] und ein Klick. Um mit einem Pfeil auf etwas zu zeigen: **Kommentieren › Legende**.
+2. Für eine einzelne Notiz **Kommentieren › Notiz** und ein Klick. Um mit einem Pfeil auf etwas zu zeigen: **Kommentieren › Legende**.
 3. Im Bereich rechts können Sie auf Kommentare antworten und sie als erledigt markieren. Alle zusammen, zum Suchen und Sortieren, stehen links auf der Registerkarte der Kommentare.
-> [[U]] hebt hervor; [[Umschalt+U]] wechselt zu Unterstreichen und Durchstreichen.
+> Lieber mit der Tastatur? Schalten Sie „Werkzeuge mit einer einzigen Taste wählen“ unter **Bearbeiten › Einstellungen** ein: [[S]] setzt eine Notiz, [[U]] hebt hervor, und [[Umschalt+U]] wechselt zu Unterstreichen und Durchstreichen.
 > **Format kopieren** ([[Strg+Umschalt+C]]) überträgt Farbe und Schrift von einem hinzugefügten Element auf ein anderes.
 > Wenn Sie etwas Hinzugefügtes verschieben, rastet es an den Rändern und der Mitte der Seite und der anderen Objekte ein; mit [[Alt]] lösen Sie es. Sind die Lineale eingeblendet (**Ansicht › Lineale**), ziehen Sie aus einem davon eine Hilfslinie.
 
@@ -96,7 +96,7 @@ Markieren Sie einen Text mit der Maus, und daneben erscheint eine Leiste mit den
 Was Sie oft einfügen, nur einmal gemacht.
 1. **Kommentieren › Nummerierte Marke**: Jeder Klick setzt die nächste Nummer. Davor kann ein Text stehen, etwa „F-1“, und Buchstaben gehen auch.
 2. Rechtsklick › **Auf anderen Seiten wiederholen** bringt eine Anmerkung, einen Stempel oder eine Unterschrift an dieselbe Stelle der gewünschten Seiten.
-3. Rechtsklick › **In Meine Werkzeuge speichern** legt sie für ein andermal im rechten Bereich ab. Die ersten neun mit den Tasten [[1]] bis [[9]].
+3. Rechtsklick › **In Meine Werkzeuge speichern** legt sie für ein andermal im rechten Bereich ab. Die ersten neun mit den Tasten [[1]] bis [[9]], wenn Sie „Werkzeuge mit einer einzigen Taste wählen“ unter **Bearbeiten › Einstellungen** einschalten.
 > Eine gelöscht und jetzt ist eine Lücke? Rechtsklick auf eine andere derselben Reihe › **Lückenlos neu nummerieren**.
 > **Gruppieren** fasst mehrere Anmerkungen zusammen, um sie wie eine einzige zu verschieben, zu kopieren und zu speichern. Ein Doppelklick wählt nur eine aus der Gruppe.
 > Linien und Formen können gestrichelt oder gepunktet sein, mit einer Spitze an jedem Ende und einer Schraffur innen. Das genaue Maß geben Sie im Bereich ein.
@@ -196,13 +196,14 @@ Was Sie jeden Monat tun, kann das Programm übernehmen.
 @slug schneller-vorankommen
 Die Kleinigkeiten, die man hundertmal am Tag braucht.
 1. [[Alt+←]] führt zur vorherigen Ansicht zurück, nach einem Link, einem Sprung oder einem Zoom.
-2. [[Z]] und ziehen: Dieser Bereich füllt das Fenster.
+2. **Ansicht › Bereich vergrößern** und ziehen: Dieser Bereich füllt das Fenster.
 3. Ziehen Sie mit gedrücktem Mausrad, um sich auf der Seite zu bewegen, mit jedem Werkzeug. Ohne Rad halten Sie [[Leertaste]] gedrückt und ziehen.
-> [[G]] kopiert einen Bereich als Bild, bereit zum Einfügen in eine E-Mail, oder seinen Text, auch aus einem Scan.
+> **Bearbeiten › Schnappschuss: einen Bereich als Bild kopieren** legt ihn bereit zum Einfügen in eine E-Mail. **Bearbeiten › Text eines Bereichs kopieren** holt seinen Text, auch aus einem Scan.
 > Bei starkem Zoom zeigt ein Rahmen in der Miniatur, welchen Teil Sie sehen: Ziehen Sie ihn, um woandershin zu gelangen.
 > Mit [[Strg+F]] suchen Sie auf Wunsch nur ganze Wörter oder achten auf Groß- und Kleinschreibung, und alle Treffer stehen in einer Liste.
 > Jedes Dokument öffnet sich dort, wo Sie aufgehört haben. Unter **Datei › Zuletzt geöffnet** hält die Nadel eines immer oben.
 > Immer dieselben Dokumente? Unter **Bearbeiten › Einstellungen** zeigt „Zuletzt Geöffnetes wieder öffnen“ sie beim Start wieder, auf der Seite, auf der Sie waren.
+> Stürzt das Programm ab oder fällt der Strom aus, bietet es beim nächsten Öffnen an, nicht Gespeichertes wiederherzustellen. Alle dreißig Sekunden entsteht eine Kopie, außer bei PDFs mit Passwort.
 > **Ansicht › Zwei Dokumente nebeneinander** stellt ein anderes PDF daneben und bewegt beide zusammen; das Kettenglied trennt sie. Ein Klick auf das andere, und Sie bearbeiten dieses.
 > Lieber ein dunkles Fenster? **Bearbeiten › Einstellungen**, „Aussehen des Fensters“. Der Nachtmodus unter **Ansicht** verdunkelt auch die Seite.
 > Ein quer eingescannter Plan? **Ansicht › Ansicht nach rechts drehen** dreht ihn nur auf Ihrem Bildschirm: Das Dokument ändert sich nicht.

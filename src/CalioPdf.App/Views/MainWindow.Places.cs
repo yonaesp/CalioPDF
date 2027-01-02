@@ -79,7 +79,7 @@ public sealed partial class MainWindow
         try
         {
             if (!await Task.Run(session.ChangedOutside) || tab != _tab || Busy) return;
-            if (session.Dirty || session.WasProtected || _editorBox is not null || _textEditor is not null || CountPending || _drag is not null)
+            if (session.Dirty || session.WasProtected || Unapplied || _drag is not null)
             {
                 if (!tab.Told) SetStatus(T($"Otro programa ha cambiado «{session.DisplayName}» en el disco. Aquí sigues con lo tuyo; al guardar se te preguntará."), Paleta.Warn);
                 tab.Told = true;
@@ -89,7 +89,7 @@ public sealed partial class MainWindow
             // A medio escribir por el otro programa: se mira otra vez la próxima.
             try { fresh = await Task.Run(() => DocumentSession.Open(path)); }
             catch (Exception e) when (e is not OutOfMemoryException) { return; }
-            if (tab != _tab || !_tabs.Contains(tab) || session.Dirty || CountPending || Busy) { fresh.Dispose(); return; }
+            if (tab != _tab || !_tabs.Contains(tab) || session.Dirty || Unapplied || Busy) { fresh.Dispose(); return; }
             await SettledAsync();
             Reload(tab, fresh);
             SetStatus(T($"«{fresh.DisplayName}» había cambiado en el disco: ya ves lo nuevo."), Paleta.Good);
