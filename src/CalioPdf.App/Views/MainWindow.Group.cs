@@ -179,7 +179,7 @@ public sealed partial class MainWindow
         Avalonia.Automation.AutomationProperties.SetName(author, T("Tu nombre en los comentarios"));
         form.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 12), Children = { Docked(author, Dock.Right), new TextBlock { Text = T("Tu nombre en los comentarios"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center } } });
         CheckBox way = Box(T("Elegir con el marco como en AutoCAD"), T("Coge textos, recuadros, líneas e imágenes, también lo de detrás. Hacia la derecha, lo que queda entero dentro. Hacia la izquierda, todo lo que toca. Sin marcar: solo textos, y con Ctrl todo."), _prefs.FrameByDirection, form);
-        CheckBox keys = Box(T("Elegir herramientas con una sola tecla"), T("V seleccionar, H mano, T editar, U resaltar, S nota, K sello… La lista entera, en Ayuda › Atajos de teclado."), _prefs.SingleKeys, form);
+        CheckBox keys = Box(T("Elegir herramientas con una sola tecla"), T("V seleccionar, H mano, T editar, U resaltar, S nota, K sello… La lista entera, en Ayuda › Atajos de teclado."), _prefs.LetterTools, form);
         CheckBox outlines = Box(T("Mostrar los recuadros al editar"), T("Sin ellos se marca solo lo que hay bajo el ratón."), _prefs.ShowOutlines, form);
         CheckBox again = Box(T("Volver a abrir lo de la última vez"), T("Al abrir el programa, los mismos documentos, por la página donde estabas. Solo se apunta dónde están, nunca lo que dicen."), _prefs.Reopen, form);
         CheckBox places = Box(T("Abrir cada documento por donde lo dejaste"), T("La misma página, el mismo tamaño y la misma escala de medir."), _prefs.KeepPlaces, form);
@@ -190,7 +190,7 @@ public sealed partial class MainWindow
         bool other = spoken != _prefs.Language;
         _prefs.Language = spoken;
         _prefs.FrameByDirection = way.IsChecked == true;
-        _prefs.SingleKeys = keys.IsChecked == true;
+        _prefs.LetterTools = keys.IsChecked == true;
         _prefs.Reopen = again.IsChecked == true;
         _prefs.KeepPlaces = places.IsChecked == true;
         _prefs.Author = (author.Text ?? "").Trim();

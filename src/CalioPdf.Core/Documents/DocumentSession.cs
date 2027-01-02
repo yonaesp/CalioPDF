@@ -195,10 +195,13 @@ public sealed class DocumentSession : IDisposable
     public static DocumentSession Rescued(byte[] bytes, string suggestedName) => new(bytes, null) { _suggestedName = suggestedName, _saved = null, Dirty = true, _dirtyInside = true };
     private bool _dirtyInside;
 
-    /// <summary>Con muchas páginas, sus medidas se leen del fichero y no pidiéndole a PDFium que abra cada una.</summary>
+    /// <summary>Desde cuántas páginas se leen sus medidas del fichero. Con 32 planos de obra (22 MB), 140 ms en vez de 220; con 8, al revés.</summary>
+    private const int ManyPages = 20;
+
+    /// <summary>Con varias páginas, sus medidas se leen del fichero y no pidiéndole a PDFium que abra cada una.</summary>
     public void MeasurePages()
     {
-        if (PageCount < 100 || Render.Measured) return;
+        if (PageCount < ManyPages || Render.Measured) return;
         try
         {
             PdfDocument document;
@@ -619,15 +622,18 @@ public sealed class DocumentSession : IDisposable
         var (bytes, clean) = BuildSaveBytes();
         bytes = Locked(bytes);
         // Primero entero a un fichero de paso, que se crea nuevo: ni se deja a medias el bueno ni se escribe encima de otra cosa.
-        string temp = $"{path}.{Guid.NewGuid().ToString("N")[..8]}.guardando";
+        // Un enlace a un fichero de otro sitio sigue siendo un enlace: se guarda en el de verdad.
+        string target = RealPath(path);
+        string temp = $"{target}.{Guid.NewGuid().ToString("N")[..8]}.guardando";
         try
         {
             // Con los permisos que tenía el de antes: uno que solo podía leer su dueño no puede acabar a la vista de todos.
             var how = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
-            if (!OperatingSystem.IsWindows() && File.Exists(path)) how.UnixCreateMode = File.GetUnixFileMode(path) | UnixFileMode.UserWrite;
-            using (var file = new FileStream(temp, how)) file.Write(bytes);
-            if (OperatingSystem.IsWindows()) KeepAccess(path, temp);
-            File.Move(temp, path, overwrite: true);
+            if (!OperatingSystem.IsWindows() && File.Exists(target)) how.UnixCreateMode = File.GetUnixFileMode(target) | UnixFileMode.UserWrite;
+            // Hasta el disco de verdad antes de quitar el bueno: si no, un apagón puede dejar en su sitio un fichero de ceros.
+            using (var file = new FileStream(temp, how)) { file.Write(bytes); file.Flush(flushToDisk: true); }
+            if (OperatingSystem.IsWindows()) KeepAccess(target, temp);
+            File.Move(temp, target, overwrite: true);
         }
         catch { try { File.Delete(temp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } throw; }
         FilePath = path;
@@ -637,6 +643,13 @@ public sealed class DocumentSession : IDisposable
         Dirty = _protectionChanged || !ReferenceEquals(_current, saving);
         Changed?.Invoke();
         return clean;
+    }
+
+    private static string RealPath(string path)
+    {
+        try { return File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path; }
+        // Roto, en círculo, o en un disco que no sabe de enlaces: se guarda donde se ha pedido.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException) { return path; }
     }
 
     /// <summary>En Windows, los permisos propios del fichero. Los que solo hereda de su carpeta ya los tiene el nuevo.</summary>

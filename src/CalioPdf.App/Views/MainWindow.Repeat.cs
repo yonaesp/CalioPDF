@@ -34,7 +34,7 @@ public sealed partial class MainWindow
         Avalonia.Automation.AutomationProperties.SetName(box, name);
         string last = text;
         void Fire() { if ((box.Text ?? "") == last) return; changed(last = box.Text ?? ""); }
-        box.LostFocus += (_, _) => Fire();
+        PanelBox.On(box, name, () => (box.Text ?? "") != last, Fire);
         box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Fire(); } };
         return box;
     }
@@ -352,7 +352,7 @@ public sealed partial class MainWindow
         var mark = new KeptMark { Name = name.Text!.Trim(), Group = _lastTheme, Look = look.IsChecked == true, Pdf = made };
         if (!await ChangeKeptAsync(all => all.Add(mark))) return;
         int key = KeptShown().IndexOf(mark) + 1;
-        SetStatus(key <= 9 && _prefs.SingleKeys ? T($"«{mark.Name}», guardada en Mis herramientas. Se pone con la tecla {key}.") : T($"«{mark.Name}», guardada en Mis herramientas."), Paleta.Good);
+        SetStatus(key <= 9 && _prefs.LetterTools ? T($"«{mark.Name}», guardada en Mis herramientas. Se pone con la tecla {key}.") : T($"«{mark.Name}», guardada en Mis herramientas."), Paleta.Good);
     }
 
     private string _lastTheme = "";
@@ -428,7 +428,7 @@ public sealed partial class MainWindow
     private bool KeptKey(Key key)
     {
         int at = key is >= Key.D1 and <= Key.D9 ? key - Key.D1 : key is >= Key.NumPad1 and <= Key.NumPad9 ? key - Key.NumPad1 : -1;
-        if (at < 0 || !_prefs.SingleKeys || _session is not { CanModify: true } || KeptShown().ElementAtOrDefault(at) is not { } mark) return false;
+        if (at < 0 || !_prefs.LetterTools || _session is not { CanModify: true } || KeptShown().ElementAtOrDefault(at) is not { } mark) return false;
         _ = PlaceKeptAsync(mark);
         return true;
     }
@@ -459,7 +459,7 @@ public sealed partial class MainWindow
         {
             Content = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(3), Padding = new Thickness(3), Child = picture }, Padding = new Thickness(3), Margin = new Thickness(0, 0, 4, 4), Background = Paleta.ChromeAlt
         };
-        string tip = key <= 9 && _prefs.SingleKeys ? T($"{mark.Name} (tecla {key})") : mark.Name;
+        string tip = key <= 9 && _prefs.LetterTools ? T($"{mark.Name} (tecla {key})") : mark.Name;
         ToolTip.SetTip(button, tip);
         Avalonia.Automation.AutomationProperties.SetName(button, mark.Name);
         button.Click += (_, _) => _ = PlaceKeptAsync(mark);

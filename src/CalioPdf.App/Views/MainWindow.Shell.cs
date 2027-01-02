@@ -137,6 +137,7 @@ public sealed partial class MainWindow
             Item(T("_Tamaño real"), "Ctrl+1", () => ApplyZoom(1)),
             Item(T("Ajustar al _ancho"), "Ctrl+2", () => FitTo(wholePage: false)),
             Item(T("Ajustar la _página entera"), "Ctrl+0", () => FitTo(wholePage: true)),
+            Item(T("Ampliar _una zona"), "", () => _ = ZoomZoneAsync()),
             new Separator(),
             TwoPagesItem(), _secondMenu,
             Item(T("_Panel lateral"), "F4", ToggleSide),

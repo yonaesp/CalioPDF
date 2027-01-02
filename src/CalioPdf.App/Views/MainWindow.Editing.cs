@@ -17,7 +17,8 @@ namespace CalioPdf.App.Views;
 
 public sealed partial class MainWindow
 {
-    private void OpenEditor(PageView page, EditableBlock block)
+    /// <param name="quiet">Se sigue escribiendo en el mismo texto: la barra de estado dice otra cosa.</param>
+    private void OpenEditor(PageView page, EditableBlock block, bool quiet = false)
     {
         if (_session is null) return;
         CloseEditor();
@@ -97,14 +98,10 @@ public sealed partial class MainWindow
         _lastError = null;
         _history = _session.HistoryOf(block);
         box.TextChanged += (_, _) => UpdateRestore();
-        Dispatcher.UIThread.Post(() =>
-        {
-            box.Focus();
-            box.CaretIndex = box.Text?.Length ?? 0;
-        }, DispatcherPriority.Input);
+        FocusBox(box, all: false);
         UpdateChrome();
         UpdatePanel();
-        SetStatus(block.Paragraph is not null
+        if (!quiet) SetStatus(block.Paragraph is not null
             ? T("Editando un párrafo · Ctrl+Intro aplica, Esc cancela · un clic fuera también aplica.")
             : T("Editando una línea · Ctrl+Intro aplica, Esc cancela · un clic fuera también aplica."));
     }
@@ -151,22 +148,30 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Aplica lo escrito. Devuelve false si no se pudo (el cuadro sigue abierto con el motivo).</summary>
-    private async Task<bool> CommitEditAsync()
+    /// <param name="stay">Se sigue escribiendo en él después.</param>
+    private async Task<bool> CommitEditAsync(bool stay = false)
     {
-        if (_editorBox is null || _editorBlock is null || _session is null) return true;
-        if (_applying) return false;
-        string text = (_editorBox.Text ?? "").Replace("\r\n", "\n");
+        // Guardado y aplicado seguidos: el segundo espera al primero, y aplica lo que se haya tecleado después.
+        while (_applying)
+        {
+            await _editGate.WaitAsync();
+            _editGate.Release();
+        }
+        if (_editorBox is not { } box || _editorBlock is null || _editorPage is not { } page || _session is null) return true;
+        string text = (box.Text ?? "").Replace("\r\n", "\n");
         if (text == _editorBlock.Text && !_forceReflow && _format.IsEmpty)
         {
+            if (stay) return true;
             CloseEditor();
             SetStatus(T("Sin cambios."));
             return true;
         }
         _applying = true;
-        _editorBox.IsReadOnly = true;
+        box.IsReadOnly = !stay;
         SetStatus(T("Aplicando…"));
         await _editGate.WaitAsync();
-        if (_session is not { } session || _editorBlock is null) { _editGate.Release(); _applying = false; return true; }
+        // Cancelado mientras esperaba.
+        if (_session is not { } session || _editorBlock is null || _editorBox != box) { _editGate.Release(); _applying = false; return true; }
         byte[] source = session.Bytes;
         EditableBlock block = _editorBlock;
         bool reflow = _forceReflow;
@@ -191,12 +196,16 @@ public sealed partial class MainWindow
                 }
             }
             EditOutcome outcome = await Task.Run(() => editor.Apply(source, block, text, reflow, format));
+            if (_testSlow > 0) await Task.Delay(_testSlow);
             _applying = false;
             // Este cambio es del documento en el que se escribió. Con otro delante, no se pone en ninguno.
             if (session != _session) { CloseEditor(); SetStatus(T("Ese texto no se ha cambiado: su documento ya no está delante."), Paleta.Bad); return true; }
-            CloseEditor();
+            // Cancelado mientras se aplicaba: no se aplica.
+            if (_editorBox != box) return true;
+            if (!stay || outcome.RowsChanged == 0) CloseEditor();
             if (outcome.RowsChanged == 0) { SetStatus(T("Sin cambios.")); return true; }
             session.Push(outcome.Document, new TextEdit(editor, block, style, text, reflow, format));
+            if (stay) await GoOnEditingAsync(session, page, block, box, text);
             IBrush brush = outcome.Match is FontMatch.Original or FontMatch.Embedded or FontMatch.Installed ? Paleta.Good : Paleta.Warn;
             SetStatus(outcome.Summary, brush);
             return true;
@@ -206,8 +215,17 @@ public sealed partial class MainWindow
             if (_editorBox is not null) _editorBox.IsReadOnly = false;
             _lastError = Reason.Of(e);
             SetStatus(T($"No se pudo aplicar: {_lastError}"), Paleta.Bad);
+            // Se aplicaba al cambiar de herramienta: se vuelve a donde está el cuadro, para que se vea qué pasa.
+            if (_editorBox is not null && _tool != Tool.EditText) { string why = _status.Text ?? ""; SetTool(Tool.EditText); SetStatus(why, Paleta.Bad); }
             UpdatePanel();
             _editorBox?.Focus();
+            return false;
+        }
+        catch (Exception e)
+        {
+            if (_editorBox is not null) _editorBox.IsReadOnly = false;
+            CrashLog.Write(e);
+            SayFailure(e);
             return false;
         }
         // Con un fallo que no se espera, también: si no, no se podría volver a cambiar ningún texto.
@@ -362,8 +380,12 @@ public sealed partial class MainWindow
         }
         else if (_preparing) BuildPreparePanel(panel);
         else BuildToolsPanel(panel);
+        PanelTyping? typing = TakePanelTyping();
+        Control? same = SamePanelBox(typing, panel);
+        _panelAbout = PanelAbout();
         _rightPanel.Content = panel;
         ShowPanel();
+        if (same is not null) GoOnTyping(typing!, same);
     }
 
     private TextFormat _format = TextFormat.None;

@@ -4,7 +4,7 @@
 @slug change-text
 @imagen texto | A poster with its date framed and the cursor inside, ready to be edited
 Click a word, type another one, and it keeps the original typeface.
-1. Press **Edit** on the toolbar, or the [[T]] key.
+1. Press **Edit** on the toolbar.
 2. Click the text and correct it.
 3. [[Ctrl+Enter]] applies it; so does clicking elsewhere. [[Esc]] leaves it as it was.
 > The bottom-left corner tells you which typeface was used: green for the document’s own or an identical one, orange for a similar one.
@@ -83,9 +83,9 @@ A black rectangle on top deletes nothing: the text is still there. This takes it
 @imagen comentar | The small bar next to selected text: comment, strike through, underline, highlight and copy
 Select some text and a small bar appears next to it with the usual actions.
 1. Choose copy, highlight, underline, strike through or comment.
-2. For a loose note, press [[S]] and click. To point with an arrow, **Comment › Callout**.
+2. For a loose note, **Comment › Note** and click. To point with an arrow, **Comment › Callout**.
 3. Reply to comments and mark them as resolved in the panel on the right. To see them all together, search them and sort them, use the comments tab on the left.
-> [[U]] highlights; [[Shift+U]] moves on to underline and strike through.
+> Prefer the keyboard? Turn on “Choose tools with a single key” in **Edit › Preferences**: [[S]] adds a note, [[U]] highlights and [[Shift+U]] moves on to underline and strike through.
 > **Copy the format** ([[Ctrl+Shift+C]]) carries the color and font from one added item to another.
 > When you move something you added, it snaps to the edges and the center of the page and of everything else; hold [[Alt]] to turn that off. With the rulers showing (**View › Rulers**), drag from one to pull out a guide.
 
@@ -96,7 +96,7 @@ Select some text and a small bar appears next to it with the usual actions.
 What you place many times, done just once.
 1. **Comment › Numbered marker**: each click places the next number. It can have a prefix, like “F-1”, and letters work too.
 2. Right-click › **Repeat on other pages** takes a markup, a stamp or a signature to the same place on the pages you say.
-3. Right-click › **Save to My tools** leaves it in the panel on the right for another day. The first nine, with the keys [[1]] to [[9]].
+3. Right-click › **Save to My tools** leaves it in the panel on the right for another day. The first nine, with the keys [[1]] to [[9]], if you turn on “Choose tools with a single key” in **Edit › Preferences**.
 > Deleted one and left a gap? Right-click another one from the same series › **Renumber without gaps**.
 > **Group** joins several markups so you can move, copy and save them as if they were one. Double-click to select just one from the group.
 > Lines and shapes can be dashed or dotted, with a tip at each end and hatching inside. Their exact size is typed in the panel.
@@ -196,13 +196,14 @@ If you do it every month, let the program do it.
 @slug move-around
 The small things you use a hundred times a day.
 1. [[Alt+←]] goes back to the previous view, after a link, a jump or a zoom.
-2. [[Z]] and drag: that area fills the window.
+2. **View › Zoom into an area** and drag: that area fills the window.
 3. Drag with the mouse wheel held down to move around the page, with any tool. No wheel? Hold [[Space]] and drag.
-> [[G]] copies an area as an image, ready to paste into an email, or its text, even from a scan.
+> **Edit › Snapshot: copy an area as an image** leaves it ready to paste into an email. **Edit › Copy the text of an area** takes its text, even from a scan.
 > When zoomed in, a box on the thumbnail shows which part you are looking at: drag it to go elsewhere.
 > In [[Ctrl+F]] you can ask for the whole word or match case, and see all the results in a list.
 > Each document opens where you left it. In **File › Open recent**, the pin keeps one always at the top.
 > Always the same documents? In **Edit › Preferences**, “Reopen what was open last time” brings them back at start-up, on the page where you were.
+> If the program closes unexpectedly or the power goes out, it offers to recover your unsaved work the next time you open it. It makes a copy every half minute, except for password-protected PDFs.
 > **View › Two documents at once** puts another PDF alongside and scrolls both together; the link button lets them go. Click the other one, and that is the one you edit.
 > Prefer a dark window? **Edit › Preferences**, “Window appearance”. Night mode, under **View**, darkens the page too.
 > A drawing scanned sideways? **View › Rotate view right** rotates it only on your screen: the document does not change.

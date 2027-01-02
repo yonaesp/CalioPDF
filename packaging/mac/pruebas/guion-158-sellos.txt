@@ -1,4 +1,5 @@
 # Un sello de imagen con datos debajo, y herramientas con imagen y con varias marcas a la vez
+singlekeys on
 open /workspace/bench-out/hojas.pdf
 wait 1200
 stamppicture /workspace/bench-out/cuadrantes.png

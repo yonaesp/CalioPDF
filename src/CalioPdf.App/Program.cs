@@ -11,7 +11,7 @@ internal static class Program
         bool printer = args is ["--poner-impresora", ..] or ["--quitar-impresora", ..];
         CrashLog.Off = printer;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write(e.ExceptionObject as Exception, crash: true);
-        TaskScheduler.UnobservedTaskException += (_, e) => { CrashLog.Write(e.Exception); e.SetObserved(); };
+        TaskScheduler.UnobservedTaskException += (_, e) => { CrashLog.Write(e.Exception); e.SetObserved(); App.SayLost(e.Exception); };
         if (OperatingSystem.IsMacOS()) Mac.Cocoa.UseRegion();
         // Antes que nada: muchos textos se leen una sola vez.
         Texts.Use(Environment.GetEnvironmentVariable("CALIOPDF_IDIOMA") is { Length: > 0 } asked ? asked : Views.Preferences.ChosenLanguage() is { Length: > 0 } chosen ? chosen

@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using CalioPdf.Core.Documents;
 using CalioPdf.Core.Forms;
 using CalioPdf.Core.Tools;
 using KillerPdf.Engine.Authoring;
@@ -40,7 +41,17 @@ public sealed partial class MainWindow
         _everyField = fields;
         _fields = fields = _preparing ? fields : [.. fields.Where(f => f.Show != PdfFormFieldVisibility.Hidden)];
         if (_focusField is { } focus) _focusField = Same(focus);
-        if (_filling is { } writing && !fields.Any(f => f.Name == writing.Field.Name)) StopFilling();
+        if (_filling is { } writing)
+        {
+            if (Same(writing.Field) is not { } now) StopFilling();
+            else
+            {
+                // Se abre sin esperar a que entre la de antes: mientras nadie escriba en ella, enseña lo que vale ahora (un total, por ejemplo).
+                bool untouched = (writing.Box.Text ?? "") == ShownIn(writing.Field);
+                _filling = writing with { Field = now };
+                if (untouched && writing.Box.Text != ShownIn(now)) { writing.Box.Text = ShownIn(now); writing.Box.SelectAll(); }
+            }
+        }
         foreach (PageView page in _pages)
         {
             PageView own = page;
@@ -110,7 +121,8 @@ public sealed partial class MainWindow
     /// <summary>Un clic en una casilla. False: no hay ninguna que rellenar ahí y el clic es de quien siga.</summary>
     private bool FillPressed(PageView page, Point point)
     {
-        if (_filling is not null) _ = CommitFieldAsync();
+        // Si no vale lo escrito, se queda en ella con el motivo.
+        if (_filling is not null && LeaveField() is null) return true;
         if (_focusField is not null) { _focusField = null; foreach (PageView p in _pages) p.Redraw(); }
         if (_tool is not (Tool.Select or Tool.Hand) || _session is not { CanFill: true } || OverlayAt(page, point) is not null || FieldAt(page, point) is not { } field) return false;
         if (field is { Kind: FormKind.Signature, Value: "" }) { _ = SignWithCertificateAsync(field); return true; }
@@ -167,17 +179,29 @@ public sealed partial class MainWindow
         menu.Open(page);
     }
 
+    /// <summary>Lo que pone en el cuadro al abrir la casilla.</summary>
+    private static string ShownIn(FormField field) => field is { IsNumber: true, Point: false } ? field.Value.Replace('.', ',') : field.Value;
+
+    /// <summary>El cuadro, encima de su casilla y con su letra, al zoom de ahora.</summary>
+    private static void PlaceFieldBox(FillState f)
+    {
+        (PageView page, TextBox box, FormField field) = f;
+        Rect r = page.FromUser(field.Bounds);
+        double size = field.FontSize > 0 ? field.FontSize * page.Scale : Math.Min(r.Height * 0.68, 12 * page.Scale);
+        (box.FontSize, box.Width, box.Height) = (Math.Max(6, size), r.Width, Math.Max(r.Height, size + 4));
+        Canvas.SetLeft(box, r.X);
+        Canvas.SetTop(box, r.Center.Y - box.Height / 2);
+    }
+
     private void StartFilling(FormField field)
     {
         StopFilling();
         PageView page = _pages[field.Page];
         ScrollTo(page, field.Bounds);
-        Rect r = page.FromUser(field.Bounds);
-        double size = field.FontSize > 0 ? field.FontSize * page.Scale : Math.Min(r.Height * 0.68, 12 * page.Scale);
         var box = new TextBox
         {
-            Text = field is { IsNumber: true, Point: false } ? field.Value.Replace('.', ',') : field.Value, AcceptsReturn = field.Multiline, TextWrapping = field.Multiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
-            FontFamily = new FontFamily("Arial, Liberation Sans, Inter"), FontSize = Math.Max(6, size), Width = r.Width, MinHeight = 0, MinWidth = 0, Height = Math.Max(r.Height, size + 4),
+            Text = ShownIn(field), AcceptsReturn = field.Multiline, TextWrapping = field.Multiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            FontFamily = new FontFamily("Arial, Liberation Sans, Inter"), MinHeight = 0, MinWidth = 0,
             Padding = new Thickness(2, 0), CornerRadius = new CornerRadius(0), BorderThickness = new Thickness(1), BorderBrush = Paleta.AccentBrush,
             VerticalContentAlignment = field.Multiline ? VerticalAlignment.Top : VerticalAlignment.Center, MaxLength = field.MaxLength,
             TextAlignment = field.Align switch { PdfTextFieldAlignment.Center => TextAlignment.Center, PdfTextFieldAlignment.Right => TextAlignment.Right, _ => TextAlignment.Left }
@@ -189,17 +213,17 @@ public sealed partial class MainWindow
         box.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (OfferKey(e.Key)) { e.Handled = true; return; }
-            if (e.Key == Key.Tab) { e.Handled = true; _ = StepFieldAsync(field, e.Held().HasFlag(KeyModifiers.Shift) ? -1 : 1); }
+            if (e.Key == Key.Tab) { e.Handled = true; StepField(field, e.Held().HasFlag(KeyModifiers.Shift) ? -1 : 1); }
             else if (e.Key is Key.Enter && (!field.Multiline || e.Held().HasFlag(KeyModifiers.Control))) { e.Handled = true; _ = CommitFieldAsync(); }
             else if (e.Key == Key.Escape) { e.Handled = true; StopFilling(); SetStatus(""); }
         }, RoutingStrategies.Tunnel);
         _filling = new FillState(page, box, field);
-        Canvas.SetLeft(box, r.X);
-        Canvas.SetTop(box, r.Center.Y - box.Height / 2);
+        PlaceFieldBox(_filling);
         page.Children.Add(box);
         if (field.IsDate) FlyoutBase.SetAttachedFlyout(box, DateFlyout(box));
         else OfferWritten(page, box, field);
-        Dispatcher.UIThread.Post(() => { box.Focus(); box.SelectAll(); if (field.IsDate && !_testing) FlyoutBase.ShowAttachedFlyout(box); }, DispatcherPriority.Input);
+        FocusBox(box, all: true);
+        if (field.IsDate && !_testing) Dispatcher.UIThread.Post(() => { if (_filling?.Box == box) FlyoutBase.ShowAttachedFlyout(box); }, DispatcherPriority.Input);
         SetStatus(T($"{field.Label} · Tab, la siguiente · Esc, dejarla como estaba"));
     }
 
@@ -229,32 +253,52 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Guarda lo escrito. False: no vale, y se queda escribiendo.</summary>
-    private async Task<bool> CommitFieldAsync()
+    /// <param name="stay">La casilla sigue abierta después.</param>
+    private Task<bool> CommitFieldAsync(bool stay = false) => _filling is null ? Task.FromResult(true) : LeaveField(stay) ?? Task.FromResult(false);
+
+    /// <summary>Mira si vale lo escrito, cierra la casilla y lo manda al documento: lo devuelto acaba cuando ha entrado. Null: no vale, y se queda escribiendo con el motivo a la vista.</summary>
+    private Task<bool>? LeaveField(bool stay = false)
     {
-        if (_filling is not { } f) return true;
+        if (_filling is not { } f) return Task.FromResult(true);
         string text = f.Box.Text ?? "";
-        if (f.Field.IsNumber && text.Trim().Length > 0 && FormService.ParseNumber(text, f.Field.Point) is null) { SetStatus(T($"{f.Field.Label}: ahí va un número."), Paleta.Bad); f.Box.Focus(); return false; }
+        if (f.Field.IsNumber && text.Trim().Length > 0 && FormService.ParseNumber(text, f.Field.Point) is null) { SetStatus(T($"{f.Field.Label}: ahí va un número."), Paleta.Bad); f.Box.Focus(); return null; }
         if (f.Field.IsDate && text.Trim().Length > 0)
         {
             string[] shapes = ["d/M/yyyy", "d-M-yyyy", "d.M.yyyy", "d/M/yy", "d-M-yy", "yyyy-MM-dd"];
-            if (!DateTime.TryParseExact(text.Trim(), shapes, null, System.Globalization.DateTimeStyles.None, out DateTime day)) { SetStatus(T($"{f.Field.Label}: ahí va una fecha, como 31/12/2026."), Paleta.Bad); f.Box.Focus(); return false; }
+            if (!DateTime.TryParseExact(text.Trim(), shapes, null, System.Globalization.DateTimeStyles.None, out DateTime day)) { SetStatus(T($"{f.Field.Label}: ahí va una fecha, como 31/12/2026."), Paleta.Bad); f.Box.Focus(); return null; }
             text = day.ToString("dd'/'MM'/'yyyy");
         }
         bool same = text.ReplaceLineEndings("\n") == f.Field.Value.ReplaceLineEndings("\n") || f.Field.IsNumber && text.Trim().Length > 0 && FormService.ParseNumber(text, f.Field.Point) == FormService.StoredNumber(f.Field.Value);
         // Lo que no se ha tocado no se mira: si ya venía mal, no se puede encerrar a nadie en la casilla.
-        if (!same && f.Field.Rule?.Problem(text, f.Field.Point) is { } wrong) { SetStatus($"{f.Field.Label}: {wrong}", Paleta.Bad); f.Box.Focus(); return false; }
-        StopFilling();
+        if (!same && f.Field.Rule?.Problem(text, f.Field.Point) is { } wrong) { SetStatus($"{f.Field.Label}: {wrong}", Paleta.Bad); f.Box.Focus(); return null; }
+        if (!stay) StopFilling();
+        if (same) return Task.FromResult(true);
         RememberWritten(f.Field, text);
-        return same || await FillAsync(f.Field, text);
+        return FillWrittenAsync(f.Field, text);
     }
 
-    private async Task StepFieldAsync(FormField from, int by)
+    private async Task<bool> FillWrittenAsync(FormField field, string text)
     {
-        if (_filling is not null)
+        DocumentSession? session = _session;
+        if (await FillAsync(field, text)) return true;
+        // No ha entrado: lo escrito vuelve a su casilla, salvo que ya se esté escribiendo en otro sitio.
+        string why = _status.Text ?? "";
+        if (session == _session && _filling?.Field.Name == field.Name) return false;
+        if (session == _session && _filling is null && !WritingOnPage && Same(field) is { } again)
         {
-            // El siguiente se abre cuando el valor ya está puesto: si no, un total calculado saldría con lo de antes.
-            if (!await CommitFieldAsync()) return;
+            StartFilling(again);
+            if (_filling is { } f) { f.Box.Text = text; f.Box.CaretIndex = text.Length; }
+            SetStatus(why, Paleta.Bad);
         }
+        else TellLost(field.Label, text);
+        return false;
+    }
+
+    /// <summary>Tab. La siguiente se abre ya, sin esperar a que entre la que se deja: quien rellena no para de teclear, y esas letras son de la siguiente. Lo que se calcula con
+    /// la de antes (un total) se pone al día en cuanto entra.</summary>
+    private void StepField(FormField from, int by)
+    {
+        if (_filling is not null && LeaveField() is null) return;
         List<FormField> order = TabOrder();
         if (order.Count == 0) return;
         int at = order.FindIndex(f => f.Name == from.Name && f.ObjectNumber == from.ObjectNumber);
@@ -271,7 +315,7 @@ public sealed partial class MainWindow
         {
             List<FormField> order = TabOrder();
             if (order.Count == 0) return false;
-            if (_focusField is { } from) _ = StepFieldAsync(from, shift ? -1 : 1);
+            if (_focusField is { } from) StepField(from, shift ? -1 : 1);
             else Enter(order.FirstOrDefault(f => f.Page >= CurrentPage()) ?? order[0], clicked: false);
             return true;
         }

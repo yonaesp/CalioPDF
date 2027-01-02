@@ -39,7 +39,7 @@ public static class FormatControls
         }
         timer.Tick += (_, _) => Fire();
         box.ValueChanged += (_, _) => { timer.Stop(); timer.Start(); };
-        box.LostFocus += (_, _) => Fire();
+        MainWindow.PanelBox.On(box, tip, () => box.Value is { } typed && Math.Abs((double)typed - last) >= 1e-6, Fire);
         return box;
     }
 
@@ -59,7 +59,7 @@ public static class FormatControls
         }
         timer.Tick += (_, _) => Fire();
         box.ValueChanged += (_, _) => { timer.Stop(); timer.Start(); };
-        box.LostFocus += (_, _) => Fire();
+        MainWindow.PanelBox.On(box, tip, () => box.Value != last, Fire);
         return box;
     }
 
@@ -157,6 +157,8 @@ public static class FormatControls
     public static Control Row(string label, Control control)
     {
         DockPanel.SetDock(control, Dock.Right);
+        // Varias filas dicen lo mismo al pasar por encima («En puntos»): se distinguen por su rótulo.
+        if (MainWindow.PanelBox.Of(control) is { } box) box.Name = label;
         return new DockPanel
         {
             Children = { control, new Label { Text = label, FontSize = 12.5, Foreground = Paleta.TextMain, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap } }

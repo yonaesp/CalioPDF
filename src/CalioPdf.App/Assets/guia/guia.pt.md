@@ -4,7 +4,7 @@
 @slug mudar-um-texto
 @imagen texto | Um cartaz com a data destacada e o cursor dentro, pronta para mudar
 Clique em uma palavra, escreva outra e ela continua com a letra do original.
-1. Clique em **Editar** na barra, ou use a tecla [[T]].
+1. Clique em **Editar** na barra.
 2. Clique no texto e corrija-o.
 3. [[Ctrl+Enter]] aplica; um clique fora também. [[Esc]] deixa como estava.
 > Embaixo, à esquerda, você vê com que fonte foi escrito: em verde, a do documento ou uma idêntica; em laranja, uma parecida.
@@ -83,9 +83,9 @@ Um retângulo preto por cima não apaga nada: o texto continua embaixo. Aqui ele
 @imagen comentar | A barra ao lado de um texto selecionado: comentar, tachar, sublinhar, realçar e copiar
 Selecione um texto com o mouse e aparece ao lado uma barra com o que mais se usa.
 1. Escolha copiar, realçar, sublinhar, tachar ou comentar.
-2. Para uma nota solta, [[S]] e um clique. Para apontar com uma seta, **Comentar › Texto explicativo**.
+2. Para uma nota solta, **Comentar › Nota** e um clique. Para apontar com uma seta, **Comentar › Texto explicativo**.
 3. Os comentários são respondidos e marcados como resolvidos no painel da direita. Para ver todos juntos, buscar e ordenar, abra a aba de comentários à esquerda.
-> [[U]] realça; [[Shift+U]] passa a sublinhar e a tachar.
+> Prefere o teclado? Ative “Escolher ferramentas com uma só tecla” em **Editar › Preferências**: [[S]] põe uma nota, [[U]] realça e [[Shift+U]] passa a sublinhar e a tachar.
 > **Copiar o formato** ([[Ctrl+Shift+C]]) leva a cor e a fonte de um item adicionado a outro.
 > Ao mover algo que você adicionou, ele se encaixa nas bordas e no centro da página e dos outros objetos; com [[Alt]], ele se solta. Com as réguas visíveis (**Ver › Réguas**), arraste de uma delas para criar uma guia.
 
@@ -96,7 +96,7 @@ Selecione um texto com o mouse e aparece ao lado uma barra com o que mais se usa
 O que você coloca muitas vezes, feito uma só.
 1. **Comentar › Marca numerada**: cada clique coloca o próximo número. Na frente pode ter um texto, como “F-1”, e letras também servem.
 2. Clique direito › **Repetir em outras páginas** leva uma marcação, um carimbo ou uma assinatura ao mesmo lugar das páginas que você disser.
-3. Clique direito › **Salvar em Minhas ferramentas** a deixa no painel da direita para outro dia. As nove primeiras, com as teclas [[1]] a [[9]].
+3. Clique direito › **Salvar em Minhas ferramentas** a deixa no painel da direita para outro dia. As nove primeiras, com as teclas [[1]] a [[9]], se você ativar “Escolher ferramentas com uma só tecla” em **Editar › Preferências**.
 > Apagou uma e ficou uma falha? Clique direito em outra da mesma série › **Renumerar sem falhas**.
 > **Agrupar** junta várias marcações para movê-las, copiá-las e salvá-las como se fossem uma. Com um clique duplo, você seleciona só uma do grupo.
 > As linhas e as formas podem ser tracejadas ou pontilhadas, com ponta em cada extremo e hachura por dentro. A medida exata se escreve no painel.
@@ -196,13 +196,14 @@ Se você faz isso todo mês, deixe o programa fazer.
 @slug mover-se-depressa
 As pequenas coisas que se usam cem vezes por dia.
 1. [[Alt+←]] volta à vista anterior, depois de um link, um salto ou um zoom.
-2. [[Z]] e arraste: essa área enche a janela.
+2. **Ver › Ampliar uma área** e arraste: essa área enche a janela.
 3. Arraste com a roda do mouse pressionada para se mover pela página, com qualquer ferramenta. Sem roda, mantenha [[Espaço]] pressionado e arraste.
-> [[G]] copia uma área como imagem, pronta para colar em um e-mail, ou o texto dela, também em uma digitalização.
+> **Editar › Instantâneo: copiar uma área como imagem** a deixa pronta para colar em um e-mail. **Editar › Copiar o texto de uma área** pega o texto dela, também em uma digitalização.
 > Com muito zoom, uma moldura na miniatura mostra que parte você está vendo: arraste-a para ir a outra.
 > Em [[Ctrl+F]] você pode pedir a palavra inteira ou diferenciar maiúsculas, e ver todos os resultados em uma lista.
 > Cada documento abre onde você parou. Em **Arquivo › Abrir recente**, o alfinete deixa um sempre no topo.
 > Sempre os mesmos documentos? Em **Editar › Preferências**, “Reabrir o que estava da última vez” os abre ao iniciar, na página onde você estava.
+> Se o programa fechar de repente ou faltar luz, ao abrir de novo ele oferece recuperar o que você não tinha salvado. Faz uma cópia a cada meio minuto, exceto dos PDF com senha.
 > **Ver › Dois documentos ao mesmo tempo** põe outro PDF ao lado e move os dois juntos; o elo os solta. Um clique no outro, e é esse que você edita.
 > Prefere a janela escura? **Editar › Preferências**, “Aparência da janela”. O modo noturno, em **Ver**, escurece também a página.
 > Uma planta digitalizada de lado? **Ver › Girar a visualização para a direita** a gira só na sua tela: o documento não muda.

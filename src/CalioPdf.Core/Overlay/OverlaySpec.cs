@@ -108,6 +108,20 @@ public sealed record OverlaySpec
         };
     }
 
+    /// <summary>Un cambio pedido mirando la ficha <paramref name="was"/>, puesto sobre la que hay ahora: de esta solo se cambia lo que se pidió. Sin esto, dar color a una nota recién escrita le quitaba el texto.</summary>
+    public OverlaySpec Onto(OverlaySpec was, OverlaySpec latest)
+    {
+        T Pick<T>(Func<OverlaySpec, T> of) => EqualityComparer<T>.Default.Equals(of(this), of(was)) ? of(latest) : of(this);
+        return latest with
+        {
+            Kind = Pick(s => s.Kind), Text = Pick(s => s.Text), Family = Pick(s => s.Family), Bold = Pick(s => s.Bold), Italic = Pick(s => s.Italic), Underlined = Pick(s => s.Underlined), Size = Pick(s => s.Size),
+            Color = Pick(s => s.Color), Fill = Pick(s => s.Fill), Stroke = Pick(s => s.Stroke), Opacity = Pick(s => s.Opacity), Align = Pick(s => s.Align), Leading = Pick(s => s.Leading), Strokes = Pick(s => s.Strokes),
+            Path = Pick(s => s.Path), Quads = Pick(s => s.Quads), Frame = Pick(s => s.Frame), Scale = Pick(s => s.Scale), Holes = Pick(s => s.Holes), Height = Pick(s => s.Height), Slope = Pick(s => s.Slope),
+            Item = Pick(s => s.Item), Price = Pick(s => s.Price), LabelAt = Pick(s => s.LabelAt), Symbol = Pick(s => s.Symbol), Dash = Pick(s => s.Dash), Tail = Pick(s => s.Tail), Head = Pick(s => s.Head),
+            Hatch = Pick(s => s.Hatch), Prefix = Pick(s => s.Prefix), Group = Pick(s => s.Group), Turn = Pick(s => s.Turn)
+        };
+    }
+
     /// <summary>En qué empieza y en qué acaba, con lo de siempre ya puesto.</summary>
     [JsonIgnore] public (LineEnd Tail, LineEnd Head) Ends => HasEnds ? (Tail ?? LineEnd.None, Head ?? (Kind == OverlayKind.Arrow ? LineEnd.Arrow : LineEnd.None)) : default;
     [JsonIgnore] public bool HasEnds => Kind is OverlayKind.Line or OverlayKind.Arrow or OverlayKind.PolyLine;

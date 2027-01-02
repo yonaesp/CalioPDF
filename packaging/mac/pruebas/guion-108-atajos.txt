@@ -3,6 +3,11 @@ open /workspace/bench-out/cuadrantes.pdf
 zoom 100
 wait 700
 shortcuts
+# De fábrica, una letra no elige nada y dice una vez dónde se enciende (1.5.1)
+key T
+toolis Select
+told Se enciende en Edición
+singlekeys on
 key T
 toolis EditText
 key H

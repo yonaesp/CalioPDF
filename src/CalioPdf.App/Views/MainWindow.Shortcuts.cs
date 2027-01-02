@@ -23,7 +23,7 @@ public partial class MainWindow
         public bool Single => Run is not null && (Held & KeyModifiers.Control) == 0 && Key is >= Key.A and <= Key.Z;
     }
 
-    private static string ToolKeys => T("Herramientas con una tecla");
+    private static string ToolKeys => T("Herramientas con una tecla (se encienden en Preferencias)");
     private static string MoveKeys => T("Moverse por el documento");
     private static string PickKeys => T("Elegir y mover");
     private static string TextKeys => T("Seleccionar texto");
@@ -35,7 +35,6 @@ public partial class MainWindow
     [
         One(ToolKeys, Key.V, T("Seleccionar"), () => SetTool(Tool.Select)),
         One(ToolKeys, Key.H, T("Mano, para moverte por la página"), () => SetTool(Tool.Hand)),
-        new(ToolKeys, T("Espacio"), T("Mantenla para tener la mano un momento")),
         One(ToolKeys, Key.T, T("Editar texto e imágenes"), () => SetTool(Tool.EditText)),
         One(ToolKeys, Key.X, T("Añadir texto"), () => _ = PlaceAsync(OverlayKind.Text)),
         One(ToolKeys, Key.S, T("Nota"), () => _ = PlaceAsync(OverlayKind.Note)),
@@ -53,7 +52,6 @@ public partial class MainWindow
         One(ToolKeys, Key.Z, T("Ampliar la zona que marques"), () => _ = ZoomZoneAsync()),
         One(ToolKeys, Key.G, T("Instantánea: copiar una zona como imagen o como texto"), () => _ = SnapshotAsync()),
         new(ToolKeys, "1 … 9", T("Poner una de Mis herramientas")),
-        new(ToolKeys, "Esc", T("Dejar lo que se estaba haciendo")),
 
         new(PickKeys, T("Arrastrar"), T("En «Editar», coge los textos que toca el marco")),
         new(PickKeys, T("Ctrl+Arrastrar"), T("Coge todo: también recuadros, líneas e imágenes")),
@@ -73,6 +71,7 @@ public partial class MainWindow
 
         On(MoveKeys, Key.Home, T("Inicio"), T("Primera página"), () => GoToPage(0)),
         On(MoveKeys, Key.End, T("Fin"), T("Última página"), () => GoToPage(_pages.Count - 1)),
+        new(MoveKeys, T("Espacio"), T("Mantenla para tener la mano un momento")),
         new(MoveKeys, T("Rueda pulsada"), T("Arrastrar la página, con cualquier herramienta; también con Espacio")),
         new(MoveKeys, T("Mayús y rueda"), T("Moverse a los lados")),
         new(MoveKeys, "← →", T("Página anterior y siguiente")),
@@ -105,6 +104,7 @@ public partial class MainWindow
         new(FileKeys, "Ctrl+S", T("Guardar; con Mayús, guardar como")),
         new(FileKeys, "Ctrl+P", T("Imprimir")),
         On(FileKeys, Key.F4, "Ctrl+F4", T("Cerrar el documento; también Ctrl+W"), () => _ = CloseDocumentAsync(), KeyModifiers.Control),
+        new(FileKeys, "Esc", T("Dejar lo que se estaba haciendo")),
         new(FileKeys, "Ctrl+Z Ctrl+Y", T("Deshacer y rehacer")),
         new(FileKeys, "Ctrl+F", T("Buscar; F3 va al siguiente")),
         new(FileKeys, "Ctrl+H", T("Buscar y reemplazar")),
@@ -136,6 +136,15 @@ public partial class MainWindow
         return true;
     }
 
+    /// <summary>La primera vez que se pulsa una letra, dónde se encienden: quien ya las usaba no tiene por qué saber que ahora vienen apagadas.</summary>
+    private void TellLetters()
+    {
+        if (_prefs.LettersTold) return;
+        _prefs.LettersTold = true;
+        _prefs.Save();
+        SetStatus(T("¿Quieres elegir herramientas con una letra, como T para editar? Se enciende en Edición › Preferencias."));
+    }
+
     private bool _spaceHand;
 
     private bool ShortcutKey(Key key, KeyModifiers held)
@@ -148,7 +157,9 @@ public partial class MainWindow
         }
         if (Shortcuts.FirstOrDefault(s => s.Run is not null && s.Key == key && s.Held == held) is { } found)
         {
-            if (found.Single && !_prefs.SingleKeys) return false;
+            // Con una casilla elegida se está rellenando: una letra no abre una herramienta.
+            if (found.Single && _focusField is not null) return false;
+            if (found.Single && !_prefs.LetterTools) { TellLetters(); return false; }
             if (_tool == Tool.Organize && found.Group == MoveKeys && held == KeyModifiers.None) return false;
             found.Run!();
             return true;

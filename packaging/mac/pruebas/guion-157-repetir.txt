@@ -1,4 +1,5 @@
 # Repetir marcas: numeradas, en otras páginas, grupos, trazo, tamaño exacto, mis herramientas y sello con más datos
+singlekeys on
 open /workspace/bench-out/hojas.pdf
 wait 1200
 onpages 0 0 0 0 0

@@ -33,9 +33,7 @@ public static class AutoSave
         if (join is not null && File.Exists(path) && join(path) && Joined(path, pdf) is { } both)
         {
             // Entero en otro fichero y después el cambio: si se va la luz, queda el de antes.
-            string part = path + ".parte";
-            File.WriteAllBytes(part, both);
-            File.Move(part, path, overwrite: true);
+            SafeFile.Write(path, both);
             return (path, true);
         }
         for (int n = 2; ; n++)

@@ -195,7 +195,7 @@ public sealed partial class MainWindow
         _tray = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, async (_, _) =>
         {
             // Con un diálogo abierto o algo a medio escribir, lo impreso espera en la bandeja. Guardarlo solo no molesta.
-            bool Occupied() => Busy || WritingOnPage || CountPending || _filling is not null || _drag is not null;
+            bool Occupied() => Busy || Unapplied || _drag is not null;
             if (taking || !_prefs.Printed.On && Occupied() || !VirtualPrinter.Waiting) return;
             taking = true;
             try

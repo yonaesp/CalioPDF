@@ -9,6 +9,15 @@ namespace CalioPdf.App;
 
 public sealed class App : Application
 {
+    private Views.MainWindow? Main() => (ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.Windows.OfType<Views.MainWindow>().FirstOrDefault();
+
+    /// <summary>Un trabajo lanzado sin esperarlo ha fallado y nadie lo ha recogido. Se sabe un poco tarde, pero se dice. Lo cancelado y lo de la red no: no lo ha pedido nadie.</summary>
+    internal static void SayLost(AggregateException e)
+    {
+        if (e.Flatten().InnerExceptions.FirstOrDefault(x => x is not (OperationCanceledException or ObjectDisposedException or System.Net.Http.HttpRequestException or System.Net.Sockets.SocketException)) is not { } real) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => (Current as App)?.Main()?.SayFailure(real));
+    }
+
     public override void Initialize()
     {
         // El nombre que sale en la barra de arriba del Mac.
@@ -19,7 +28,7 @@ public sealed class App : Application
         {
             CrashLog.Write(e.Exception);
             e.Handled = true;
-            (ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.Windows.OfType<Views.MainWindow>().FirstOrDefault()?.SayFailure(e.Exception);
+            Main()?.SayFailure(e.Exception);
         };
         Paleta.Set(this, Preferences.Load().Theme);
         ActualThemeVariantChanged += (_, _) => Paleta.Follow(this);
