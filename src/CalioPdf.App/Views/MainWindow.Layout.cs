@@ -63,14 +63,16 @@ public sealed partial class MainWindow
     /// <summary>Quita piezas de la barra hasta que lo de la izquierda no pise lo de la derecha.</summary>
     private void AdaptBar()
     {
-        // En la ventana más pequeña, los nombres del menú se juntan un poco para que quepan los nueve.
-        foreach (MenuItem item in _menuBar?.Items.OfType<MenuItem>() ?? [])
-        {
-            item.ClearValue(PaddingProperty);
-            // El alemán, con sus nombres más largos, pide aún menos aire que el castellano.
-            double air = Texts.Language == "es" ? 8 : 5;
-            if (Bounds.Width < 720) item.Padding = new Thickness(air, item.Padding.Top, air, item.Padding.Bottom);
-        }
+        // Si los nombres del menú no caben, se juntan lo justo, sea cual sea el idioma. Contado a mano, el décimo dejaba «Ayuda» cortado y «Hilfe» fuera (2-ene-2027).
+        MenuItem[] names = [.. _menuBar?.Items.OfType<MenuItem>() ?? []];
+        foreach (MenuItem name in names) { name.ClearValue(PaddingProperty); name.InvalidateMeasure(); name.Measure(Size.Infinity); }
+        double spare = Bounds.Width - 8 - names.Sum(n => n.DesiredSize.Width);
+        if (spare < 0 && Bounds.Width > 1)
+            foreach (MenuItem name in names)
+            {
+                double air = Math.Max(2, Math.Floor(name.Padding.Left + spare / (2 * names.Length)));
+                name.Padding = new Thickness(air, name.Padding.Top, air, name.Padding.Bottom);
+            }
         foreach (Control part in _barSteps.SelectMany(s => s)) Show(part, true);
         double room = Bounds.Width - 16 - 12;
         foreach (Control[] step in _barSteps)
