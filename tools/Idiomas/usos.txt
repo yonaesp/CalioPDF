@@ -5,6 +5,9 @@
 # La prueba de la guía busca los nombres como se ven.
 q ^MainWindow\.Autotest\.Objects\.cs \| (new HashSet\(collection\)|HashSet\.Add|MainWindow\.Plain)
 - ^MainWindow\.Autotest
+# 1.6.0: nombres de servicios y de carpetas de la nube, y claves del registro de Windows
+- ^CloudFolders\.cs \|
+- ^DefaultProgram\.cs \|
 # 1.5.0: claves y órdenes del PDF, las impresoras de mentira de las pruebas y los valores que se guardan.
 - ^FormRule\.cs \| (var check=>|return Scripts)
 - ^FormService\.Layout\.cs \| var OfField

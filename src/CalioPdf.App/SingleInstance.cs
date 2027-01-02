@@ -37,7 +37,7 @@ internal static class SingleInstance
             pipe.Connect(6000);
             // Sin este permiso, Windows deja la ventana detrás de las demás y solo parpadea en la barra.
             if (OperatingSystem.IsWindows()) AllowSetForegroundWindow(-1);
-            pipe.Write(Encoding.UTF8.GetBytes(string.Join('\0', args.Select(a => a.StartsWith("--") || !File.Exists(a) ? a : Path.GetFullPath(a)))));
+            pipe.Write(Encoding.UTF8.GetBytes(string.Join('\0', args.Select(a => a.StartsWith("--", StringComparison.Ordinal) || !File.Exists(a) ? a : Path.GetFullPath(a)))));
             return true;
         }
         catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException) { return false; }

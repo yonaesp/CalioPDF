@@ -1,0 +1,42 @@
+# Lo que encontró el repaso de la 1.6.0 con ojos frescos (docs/revision-1.6.0.md). Los PDF con contraseña, bench-out/sabotajes/claves.sh
+askpassword
+# ── 1. Un PDF cifrado que se abre solo y deja hacerlo todo se guarda sin preguntar nada
+copyfile /workspace/bench-out/cifrado-libre.pdf|/tmp/libre.pdf
+open /tmp/libre.pdf
+wait 1200
+place Rectangle
+mouse 1 100,100 200,160
+savenow
+noask
+dirtyis False
+needspw /tmp/libre.pdf|
+# ── 3. Abierto con la de permisos, se avisa de que la de abrirlo deja de valer
+copyfile /workspace/bench-out/dos-claves.pdf|/tmp/dos.pdf
+openpw /tmp/dos.pdf|permisos
+place Rectangle
+mouse 1 100,100 200,160
+savenow
+windowsays esa dejará de valer
+dialogpress Con la misma contraseña
+wait 1500
+needspw /tmp/dos.pdf|permisos
+# ── 4. Tras «Seguir sin tachar», una zona nueva vuelve a avisar
+copyfile /workspace/bench-out/hojas.pdf|/tmp/zonas.pdf
+open /tmp/zonas.pdf
+wait 1200
+redact
+wait 600
+mouse 1 80,120 200,150
+savenow
+windowsays Has marcado 1 zona
+dialogpress Seguir sin tachar
+wait 1200
+savenow
+noask
+mouse 1 80,180 200,210
+savenow
+windowsays Has marcado 2 zonas
+dialogpress Cancelar
+wait 500
+key Escape
+quit

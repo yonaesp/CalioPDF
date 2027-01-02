@@ -23,7 +23,7 @@ internal static class PageRules
                 down.Add((o.Left, o.Bottom, o.Top)); down.Add((o.Right, o.Bottom, o.Top));
             }
         }
-        return (Join(across.Select(l => (l.Y, l.X0, l.X1))).ConvertAll(l => (l.From, l.To, l.At)), Join(down.Select(l => (l.X, l.Y0, l.Y1))), boxes);
+        return (Across(across), Down(down), boxes);
     }
 
     /// <summary>Las rayas que se ven: cuenta el color (un recuadro blanco sin borde no es una raya), lo que va dentro de un grupo y cada trazo suelto. Y el
@@ -64,6 +64,9 @@ internal static class PageRules
         }
         return (Join(across.Take(8000).Select(l => (l.Y, l.X0, l.X1))).ConvertAll(l => (l.From, l.To, l.At)), Join(down.Take(8000).Select(l => (l.X, l.Y0, l.Y1))), colors.Count == 0 ? "A6A6A6" : colors.MaxBy(c => c.Value).Key, boxes, dyed);
     }
+
+    public static List<(double X0, double X1, double Y)> Across(List<(double X0, double X1, double Y)> lines) => Join(lines.Select(l => (l.Y, l.X0, l.X1))).ConvertAll(l => (l.From, l.To, l.At));
+    public static List<(double X, double Y0, double Y1)> Down(List<(double X, double Y0, double Y1)> lines) => Join(lines.Select(l => (l.X, l.Y0, l.Y1)));
 
     /// <summary>Une los trozos de una misma raya: Word dibuja el borde de una tabla celda a celda.</summary>
     private static List<(double At, double From, double To)> Join(IEnumerable<(double At, double From, double To)> lines)

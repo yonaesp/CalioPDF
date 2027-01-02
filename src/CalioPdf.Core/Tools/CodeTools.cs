@@ -52,7 +52,7 @@ public static class CodeTools
         var drawings = i.Pages(sizes.Count).Select(p =>
         {
             var (pw, ph) = sizes[p];
-            double x = place.EndsWith("izquierda") ? margin : place.EndsWith("derecha") ? pw - margin - w : (pw - w) / 2, y = place.StartsWith("arriba") ? ph - margin - h : place.StartsWith("abajo") ? margin : (ph - h) / 2;
+            double x = place.EndsWith("izquierda", StringComparison.Ordinal) ? margin : place.EndsWith("derecha", StringComparison.Ordinal) ? pw - margin - w : (pw - w) / 2, y = place.StartsWith("arriba", StringComparison.Ordinal) ? ph - margin - h : place.StartsWith("abajo", StringComparison.Ordinal) ? margin : (ph - h) / 2;
             var b = new PdfContentStreamBuilder();
             if (i.On("fondo")) b.SetFillRgb(1, 1, 1).Rectangle(x - quiet, y - quiet, w + 2 * quiet, h + 2 * quiet).Fill();
             Codes.Draw(b, code, x, y, w, h, i.Text("color"));

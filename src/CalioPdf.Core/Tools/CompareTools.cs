@@ -66,6 +66,9 @@ public static class CompareTools
         }
         bool same = true;
         if (c.Changes.Count == 0 && added + removed == 0 && !(same = SameUnseen(i.Pdf("otro"), i.Bytes))) unseen += T(" Pero cambia algo que no se ve en ellas: lo que dice una nota, adónde va un enlace, un adjunto o una acción.");
+        // Lo que se ha pedido no mirar no se puede dar por igual.
+        if (c.Changes.Count == 0 && added + removed == 0 && (!i.On("aspecto") || i.On("mayúsculas")))
+            return new ToolResult(null, T("El texto es el mismo.") + (i.On("mayúsculas") ? T(" Puede cambiar alguna mayúscula: se ha pedido no distinguirlas.") : "") + (i.On("aspecto") ? "" : T(" Las imágenes y los dibujos no se han comparado.")) + unseen + scanned);
         if (c.Changes.Count == 0 && added + removed == 0) return new ToolResult(null, (oldFlat && newFlat && same && c.Shifted.Count == 0 ? T("Los dos documentos son iguales.") : T("No hay diferencias en las páginas.")) + unseen + scanned);
         string message = $"{Count(c.Changes.Count, T("cambio"), T("cambios"))}{(added > 0 ? $", {Count(added, T("página nueva"), T("páginas nuevas"))}" : "")}{(removed > 0 ? $", {Count(removed, T("página quitada"), T("páginas quitadas"))}" : "")}.{scanned}" + unseen;
         if (i.Text("resultado") == "marcar") return Mark(i, c, name, message);

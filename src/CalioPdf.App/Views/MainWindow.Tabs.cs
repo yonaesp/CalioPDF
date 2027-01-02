@@ -143,7 +143,7 @@ public sealed partial class MainWindow
     private async Task<bool> CloseTabAsync(DocTab tab)
     {
         await SettledAsync();
-        if (!await CommitAllAsync() || !_tabs.Contains(tab)) return false;
+        if (!await (tab == _tab ? CommitOutAsync() : CommitAllAsync()) || !_tabs.Contains(tab)) return false;
         if (tab.Session.Dirty)
         {
             if (tab != _tab) ShowTab(tab);
@@ -166,7 +166,7 @@ public sealed partial class MainWindow
     {
         if (tab == _tab) return;
         await SettledAsync();
-        if (!await CommitAllAsync() || !_tabs.Contains(tab)) return;
+        if (!await (tab == _tab ? CommitOutAsync() : CommitAllAsync()) || !_tabs.Contains(tab)) return;
         CloseEditor();
         CloseOverlayText();
         ShowTab(tab);

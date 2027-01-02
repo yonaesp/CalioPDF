@@ -1,0 +1,72 @@
+# Lo que encontró el crítico de la 1.6.0: trabajo que desaparecía sin avisar (docs/revision-1.6.0.md, «Pérdida»)
+open /workspace/bench-out/impreso.pdf
+wait 1200
+save /tmp/perdidas.pdf
+open /tmp/perdidas.pdf
+wait 1200
+zoom 100
+# ── 3. Zonas marcadas y sin tachar: guardar pregunta
+redact
+mouse 1 60,20 300,60
+strikes 1 1
+keysgo {Ctrl+S}
+wait 900
+asks aún no está tachada
+dialogpress Cancelar
+wait 400
+strikes 1 1
+# Al cambiar de herramienta se recuerdan
+place Rectangle
+mouse 1 320,300 420,350
+redact
+strikes 1 1
+keysgo {Ctrl+S}
+wait 900
+asks aún no está tachada
+dialogpress Seguir sin tachar
+wait 1200
+dirtyis False
+# Dicho una vez, no se repite; y al cerrar no vuelve a preguntar por lo mismo
+keys {Ctrl+S}
+strikes 1 1
+panelpress Tachar
+wait 1200
+redact
+strikes 0 0
+tool select
+keys {Ctrl+S}
+# ── 9. La rueda a medio arrastrar no cambia el tamaño
+picks 1 0
+dragwheel 1 370,325 400,345
+told Movido
+zoomis 100
+itemis 0 353,323 100x50
+# ── 5. La respuesta a un comentario entra al salir del cuadro
+place Note
+mouse 1 450,200
+wait 600
+keys Cambiar la puerta
+keys {Ctrl+S}
+mouse 1 60,700
+picks 1 1
+wait 400
+panelfocus Responder
+keys Revisado con obra
+mouse 1 60,700
+told Respuesta añadida
+picks 1 1
+wait 400
+panelsays Revisado con obra
+# ── 7. Lo contado va en la copia de cada medio minuto
+place Count
+mouse 1 100,500
+mouse 1 140,500
+mouse 1 180,500
+rescue
+dirtyis True
+mouse 1 220,500
+key Escape
+wait 900
+told 4 ud
+keys {Ctrl+S}
+quit

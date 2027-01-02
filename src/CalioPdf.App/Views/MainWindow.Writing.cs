@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     private int _refused;
 
     /// <summary>Hay algo escrito, movido o contado que aún no está en el documento.</summary>
-    private bool Unapplied => WritingOnPage || _filling is not null || PanelBoxes().Any(b => b.Pending()) || CountPending || _nudge != default || _groupTimer is { IsEnabled: true }
+    private bool Unapplied => WritingOnPage || _filling is not null || PanelBoxes().Any(b => b.Pending()) || CountPending || Unstruck || _nudge != default || _groupTimer is { IsEnabled: true }
         || !_groupWork.IsCompleted || !_restyling.IsCompleted || !_remeasuring.IsCompleted || !_edits.IsCompleted || _editGate.CurrentCount == 0;
 
     /// <summary>Aplica lo que esté a medio escribir, sea del PDF, nuevo, de una casilla o del panel, y espera a lo que ya estuviera entrando. False: algo no ha podido entrar, y no hay que seguir.</summary>
@@ -40,6 +40,9 @@ public sealed partial class MainWindow
         }
         return _refused == refused;
     }
+
+    /// <summary>Lo mismo, cuando el documento va a salir de aquí (a un fichero, al papel, a un correo) o se va a cerrar: mira además que no queden zonas marcadas sin tachar.</summary>
+    private async Task<bool> CommitOutAsync(bool stay = false) => await StruckAsync() && await CommitAllAsync(stay);
 
     private async Task<bool> CommitWritingAsync(bool stay = false) =>
         await CommitFieldAsync(stay) && await CommitOverlayTextAsync(stay) && await CommitEditAsync(stay) && await SaveCount();

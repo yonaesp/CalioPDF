@@ -43,8 +43,9 @@ Si può cambiare anche ciò che sta dietro il testo.
 @imagen examen | Un test vero o falso con diversi segni di spunta
 Un esame, un modulo stampato o un elenco: un segno dopo l’altro.
 1. Scegli **Aggiungi › Segno di spunta** (o la croce, o il punto).
-2. Tieni premuto [[Maiusc]] e fai clic su ogni casella.
-3. Rilascia [[Maiusc]] per finire.
+2. Fai clic su ogni quadratino: il segno si adatta alla sua misura. Un altro clic sullo stesso lo toglie.
+3. [[Esc]] per finire.
+> Fuori da un quadratino, il segno va dove fai clic. Tieni premuto [[Maiusc]] per metterne più di uno.
 > Se cambi la misura di un segno, i successivi escono uguali. Lo stesso vale per i timbri e le firme.
 > Se il PDF è un modulo, fai clic sul primo campo: [[Tab]] passa al successivo.
 > Un modulo stampato senza campi? **Strumenti › Riconosci i campi** li mette per te.
@@ -157,12 +158,12 @@ Quello che vedi nell’anteprima è quello che esce dalla stampante.
 @slug disegni-tecnici
 Si aprono, si misurano e si stampano in scala, anche quelli di AutoCAD.
 1. **File › Apri** trasforma in PDF un disegno DWG o DXF: ogni layout nel suo foglio, con i suoi livelli.
-2. **Commenta › Misura una distanza**. Se il disegno ha già la sua scala, si usa da sola, e se ne ha più di una, ogni zona si misura con la sua. Altrimenti sceglila in **Commenta › Scala per misurare**, per tutto il documento o solo per una pagina.
-3. Trascina da un punto all’altro. La calamita porta il puntatore alle estremità e agli incroci delle linee; con [[Alt]] si stacca.
+2. **Misura › Misura una distanza**. Se il disegno ha già la sua scala, si usa da sola, e se ne ha più di una, ogni zona si misura con la sua. Altrimenti sceglila in **Misura › Scala del disegno**, per tutto il documento o solo per una pagina.
+3. Fai clic su un’estremità e poi sull’altra, o trascina dall’una all’altra. La calamita porta il puntatore alle estremità e agli incroci delle linee; con [[Alt]] si stacca.
 > Misura anche perimetri, aree, cerchi e angoli. Scegli una misura e trascina i suoi punti per correggerla; da un’area si sottraggono i vuoti.
 > Dai a ogni misura la sua voce e il suo prezzo nel pannello di destra, e altezza, spessore o pendenza in “Altri dati”: una lunghezza diventa una parete e un’area, un volume.
-> **Commenta › Conta** conta porte, prese o luci con un clic su ognuna.
-> Il pannello di sinistra le raccoglie per voce, e **Commenta › Esporta le misure in Excel** le esporta con i totali e gli importi.
+> **Misura › Conta** conta porte, prese o luci con un clic su ognuna.
+> Il pannello di sinistra le raccoglie per voce, e **Misura › Esporta le misure in Excel** le esporta con i totali e gli importi.
 > I livelli si accendono e si spengono nel pannello di sinistra ([[F4]]), e si stampa quello che vedi.
 > Quando converti un disegno, ti viene detto che cosa non è stato possibile disegnare, come i solidi 3D. Le foto compaiono se sono nella stessa cartella.
 
@@ -208,3 +209,6 @@ Le piccole cose che si usano cento volte al giorno.
 > Preferisci la finestra scura? **Modifica › Preferenze**, “Aspetto della finestra”. La modalità notte, in **Vista**, scurisce anche la pagina.
 > Un disegno scansionato di lato? **Vista › Ruota la vista a destra** lo ruota solo sul tuo schermo: il documento non cambia.
 > Nel menu **Vista** ci sono le due pagine, la modalità notte, la lente e la lettura ad alta voce.
+> Hai installato OneDrive, Google Drive, iCloud o Dropbox? La sua cartella compare nella schermata iniziale per aprire i file da lì. Il programma non entra nel tuo account.
+> Vuoi che i PDF si aprano sempre qui? **Aiuto › Apri sempre i PDF con questo programma**.
+> Su uno schermo piccolo, il pannello di destra resta chiuso ed esce quando serve. Se lo apri tu, resta aperto.

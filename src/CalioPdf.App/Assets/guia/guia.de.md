@@ -43,8 +43,9 @@ Auch was hinter dem Text liegt, lässt sich ändern.
 @imagen examen | Ein Richtig-oder-falsch-Test mit mehreren Häkchen
 Ein Test, ein Vordruck oder eine Liste: ein Häkchen nach dem anderen.
 1. Wählen Sie **Hinzufügen › Häkchen** (oder das Kreuz oder den Punkt).
-2. Halten Sie [[Umschalt]] gedrückt und klicken Sie auf jedes Kästchen.
-3. Lassen Sie [[Umschalt]] los, um aufzuhören.
+2. Klicken Sie auf jedes Kästchen: Das Häkchen passt sich seiner Größe an. Ein weiterer Klick auf dasselbe entfernt es.
+3. [[Esc]] beendet.
+> Außerhalb eines Kästchens kommt das Häkchen dorthin, wo Sie klicken. Mit gedrückter [[Umschalt]] setzen Sie mehrere.
 > Wenn Sie die Größe eines Häkchens ändern, werden die nächsten genauso groß. Bei Stempeln und Unterschriften ist es ebenso.
 > Ist das PDF ein Formular, klicken Sie auf das erste Feld: [[Tab]] geht zum nächsten.
 > Ein Vordruck ohne Felder? **Werkzeuge › Felder erkennen** legt sie für Sie an.
@@ -157,12 +158,12 @@ Was Sie in der Vorschau sehen, kommt so aus dem Drucker.
 @slug plaene
 Öffnen, messen und maßstabsgetreu drucken, auch Pläne aus AutoCAD.
 1. **Datei › Öffnen** macht aus einem DWG- oder DXF-Plan ein PDF: jedes Layout auf einem eigenen Blatt, mit seinen Ebenen.
-2. **Kommentieren › Abstand messen**. Enthält der Plan seinen Maßstab, wird er automatisch verwendet; bei mehreren wird jeder Bereich mit seinem eigenen gemessen. Sonst wählen Sie ihn unter **Kommentieren › Messmaßstab**, für das ganze Dokument oder nur für eine Seite.
-3. Ziehen Sie von einem Punkt zum anderen. Der Magnet führt den Zeiger zu Endpunkten und Kreuzungen der Linien; mit [[Alt]] lässt er los.
+2. **Messen › Abstand messen**. Enthält der Plan seinen Maßstab, wird er automatisch verwendet; bei mehreren wird jeder Bereich mit seinem eigenen gemessen. Sonst wählen Sie ihn unter **Messen › Maßstab des Plans**, für das ganze Dokument oder nur für eine Seite.
+3. Klicken Sie auf das eine Ende und dann auf das andere, oder ziehen Sie dazwischen. Der Magnet führt den Zeiger zu Endpunkten und Kreuzungen der Linien; mit [[Alt]] lässt er los.
 > Auch Umfänge, Flächen, Kreise und Winkel lassen sich messen. Wählen Sie ein Maß und ziehen Sie seine Punkte, um es zu berichtigen; von einer Fläche lassen sich Aussparungen abziehen.
 > Geben Sie jedem Maß im rechten Bereich seine Position und seinen Preis, und unter „Weitere Angaben“ Höhe, Dicke oder Gefälle: aus einer Länge wird eine Wand, aus einer Fläche ein Volumen.
-> **Kommentieren › Zählen** zählt Türen, Steckdosen oder Leuchten mit einem Klick auf jede.
-> Der linke Bereich fasst sie nach Positionen zusammen, und **Kommentieren › Maße nach Excel exportieren** gibt sie mit Summen und Beträgen aus.
+> **Messen › Zählen** zählt Türen, Steckdosen oder Leuchten mit einem Klick auf jede.
+> Der linke Bereich fasst sie nach Positionen zusammen, und **Messen › Maße nach Excel exportieren** gibt sie mit Summen und Beträgen aus.
 > Ebenen schalten Sie links im Bereich ([[F4]]) ein und aus, und gedruckt wird, was Sie sehen.
 > Beim Umwandeln eines Plans erfahren Sie, was nicht gezeichnet werden konnte, zum Beispiel 3D-Volumenkörper. Fotos erscheinen, wenn sie im selben Ordner liegen.
 
@@ -208,3 +209,6 @@ Die Kleinigkeiten, die man hundertmal am Tag braucht.
 > Lieber ein dunkles Fenster? **Bearbeiten › Einstellungen**, „Aussehen des Fensters“. Der Nachtmodus unter **Ansicht** verdunkelt auch die Seite.
 > Ein quer eingescannter Plan? **Ansicht › Ansicht nach rechts drehen** dreht ihn nur auf Ihrem Bildschirm: Das Dokument ändert sich nicht.
 > Im Menü **Ansicht** finden Sie die Doppelseite, den Nachtmodus, die Lupe und das Vorlesen.
+> Ist OneDrive, Google Drive, iCloud oder Dropbox installiert? Der Ordner erscheint auf der Startseite, um Dateien von dort zu öffnen. Das Programm meldet sich nicht in Ihrem Konto an.
+> Sollen PDF immer hier geöffnet werden? **Hilfe › PDF immer mit diesem Programm öffnen**.
+> Auf einem kleinen Bildschirm bleibt der rechte Bereich eingeklappt und erscheint, wenn er gebraucht wird. Wenn Sie ihn selbst öffnen, bleibt er offen.

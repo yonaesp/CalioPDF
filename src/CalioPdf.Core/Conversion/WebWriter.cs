@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using CalioPdf.Core.Editing;
 using static CalioPdf.Core.Conversion.Package;
@@ -114,7 +115,7 @@ public static class WebWriter
         zip.Add("OEBPS/indice.xhtml", Page(T("Índice"), $"<nav epub:type=\"toc\"><h1>{T("Índice")}</h1><ol>{index}</ol></nav>"));
         zip.Add("OEBPS/estilo.css", "body{margin:5%}img{max-width:100%}table{border-collapse:collapse}td{border:1px solid #999;padding:.3em}table.columnas td{border:0}.d{text-align:right}.c{text-align:center}");
         zip.Add("OEBPS/libro.opf", Xml + $"<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"id\" xml:lang=\"{Texts.Language}\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
-            + $"<dc:identifier id=\"id\">urn:uuid:{Guid.NewGuid()}</dc:identifier><dc:title>{Esc(title)}</dc:title><dc:language>{Texts.Language}</dc:language>{(author.Length > 0 ? $"<dc:creator>{Esc(author)}</dc:creator>" : "")}<meta property=\"dcterms:modified\">{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}</meta></metadata>"
+            + $"<dc:identifier id=\"id\">urn:uuid:{Guid.NewGuid()}</dc:identifier><dc:title>{Esc(title)}</dc:title><dc:language>{Texts.Language}</dc:language>{(author.Length > 0 ? $"<dc:creator>{Esc(author)}</dc:creator>" : "")}<meta property=\"dcterms:modified\">{DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}</meta></metadata>"
             + $"<manifest><item id=\"nav\" href=\"indice.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/><item id=\"css\" href=\"estilo.css\" media-type=\"text/css\"/>{manifest}</manifest><spine>{string.Concat(chapters.Select((_, n) => $"<itemref idref=\"c{n + 1}\"/>"))}</spine></package>");
         return zip.Close();
         static string Page(string title, string body) => Xml + $"<!DOCTYPE html><html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" xml:lang=\"{Texts.Language}\" lang=\"{Texts.Language}\"><head><title>{Esc(title)}</title><link rel=\"stylesheet\" type=\"text/css\" href=\"estilo.css\"/></head><body>{body}</body></html>";

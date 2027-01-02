@@ -78,11 +78,11 @@ internal static partial class SafetyTest
         {
             byte[] pdf = Page(Say("Juan 12345678Z"), root: "/Names<</EmbeddedFiles<</Names[(a.txt) 6 0 R]>>>>", more: ["<</Type/Filespec/F(a.txt)/EF<</F 7 0 R>>>>", Stream("12345678Z", "/Type/EmbeddedFile")]);
             ToolResult one = Tool("tachar-datos", pdf, ("texto", "Juan"));
-            return Yes(one.Message.Contains("adjuntos"), "no lo dice: " + one.Message) ?? Yes(one.NothingDone, "lo da por bueno") ?? Yes(!Tool("tachar-datos", Page(Say("Juan")), ("texto", "Juan")).NothingDone, "avisa también cuando no hay nada que mirar");
+            return Yes(one.Message.Contains("adjuntos"), "no lo dice: " + one.Message) ?? Yes(one.LookAgain, "lo da por bueno") ?? Yes(!Tool("tachar-datos", Page(Say("Juan")), ("texto", "Juan")).LookAgain, "avisa también cuando no hay nada que mirar");
         });
         yield return ("limpiar-con-algo-sin-quitar-pide-mirarlo", () =>
         {
-            return Yes(Tool("limpiar", Page(Say("Hola"), page: "/CropBox[100 100 200 200]")).NothingDone, "lo da por bueno") ?? Yes(!Tool("limpiar", Page(Say("Hola"))).NothingDone, "avisa también cuando no queda nada");
+            return Yes(Tool("limpiar", Page(Say("Hola"), page: "/CropBox[100 100 200 200]")).LookAgain, "lo da por bueno") ?? Yes(!Tool("limpiar", Page(Say("Hola"))).LookAgain, "avisa también cuando no queda nada");
         });
         // ───────────────────────── Cuelgues y memoria ─────────────────────────
         yield return ("medidas-de-miles-de-páginas", () =>

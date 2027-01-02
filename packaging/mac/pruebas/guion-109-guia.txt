@@ -16,7 +16,7 @@ guide practice 4
 placingis Check
 view 2
 mouse 2 456,183
-expect Añadido
+expect Marcado
 dirtyis False
 guide practice 6
 placingis Tachar datos

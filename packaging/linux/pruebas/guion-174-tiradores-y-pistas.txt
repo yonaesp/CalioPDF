@@ -1,0 +1,52 @@
+# 1.6.0: tiradores que no tapan y pistas al dejar el ratón encima (docs/diseno-v160-tiradores.md y docs/diseno-v160-pistas.md)
+open /workspace/bench-out/cuadritos.pdf
+wait 1200
+zoom 100
+gopage 1
+place Check
+mouse 1 400,300
+itemis 0 393,293 14x14
+wait 900
+realshot /workspace/bench-out/app/174-pequeno.png
+# El centro y cualquier punto de dentro la mueven, sin cambiarle el tamaño
+mouse 1 394,294 434,334
+itemis 0 433,333 14x14
+mouse 1 445,345 405,305
+itemis 0 393,293 14x14
+# La esquina la estira sin dar un salto al cogerla: el tirador está por fuera
+mouse 1 411,311 431,331
+itemis 0 393,293 34x34
+realmove 1 431,331
+realshot /workspace/bench-out/app/174-encima.png
+undo
+realkeys Escape
+# Una grande tiene sus ocho, también los del medio
+place Rectangle
+mouse 1 100,400 300,600
+mouse 1 300,500 340,500
+itemis 1 100,400 240x200
+realshot /workspace/bench-out/app/174-grande.png
+realkeys Escape
+# Las pistas
+hintis Sí = otro lo quita
+hintis Sello = Con Mayúsculas pulsada
+hintis Imagen = Con Mayúsculas pulsada
+hintis Rectángulo = sale cuadrado
+hintis Línea = sale recta
+hintis Tachar = no lo borra
+hintis Nota = no: Mayúsculas
+hintis Texto = no: Mayúsculas
+hintis Fecha = fecha de hoy
+realmove Sello
+wait 1200
+realshot /workspace/bench-out/app/174-pista.png
+# Lo que dicen se cumple: con Mayúsculas, varios; la nota, no
+place Check
+shiftmouse 1 450,200
+shiftmouse 1 480,200
+shiftup
+itemis 4
+place Note
+shiftmouse 1 450,250
+placingis nada
+quit

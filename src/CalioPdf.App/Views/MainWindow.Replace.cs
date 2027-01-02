@@ -23,7 +23,7 @@ public sealed partial class MainWindow
         }
         _replaceBox.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape) { HideSearch(); e.Handled = true; }
+            if (e.Key == Key.Tab && (e.Held() & KeyModifiers.Shift) != 0) { _searchBox.Focus(); _searchBox.SelectAll(); e.Handled = true; }
             else if (e.Key == Key.Enter) { e.Handled = true; _ = ReplaceAsync(all: false); }
         };
         _replaceRow.Children.AddRange([_replaceBox, Make(T("Todos"), true), Make(T("Reemplazar"), false)]);

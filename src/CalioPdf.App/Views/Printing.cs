@@ -19,6 +19,8 @@ public sealed record PrintJob(string Printer, int Copies, IReadOnlyList<PrintShe
     public Func<PdfiumDocument, IReadOnlyDictionary<string, PrintPaper>, PrintJob>? Again { get; init; }
     /// <summary>La bandeja, como la llama la impresora; vacío, la que ella elija.</summary>
     public string Tray { get; init; } = "";
+    /// <summary>Los papeles que salen: a doble cara, la mitad que las caras.</summary>
+    public int Papers => Sides == PrintSides.One ? Sheets.Count : (Sheets.Count + 1) / 2;
     /// <summary>1, 2, 3, 1, 2, 3 y no 1, 1, 2, 2, 3, 3.</summary>
     public bool Collate { get; init; } = true;
     /// <summary>Cada página, como una foto. Por si una impresora dibuja mal las letras o las líneas.</summary>
@@ -143,7 +145,7 @@ public static class Printing
         settings.Copies = (short)(ownCopies ? 1 : job.Copies);
         settings.Collate = job.Collate;
         if (settings.CanDuplex)
-            settings.Duplex = job.Sides switch { PrintSides.LongEdge => SDP.Duplex.Vertical, PrintSides.ShortEdge => SDP.Duplex.Horizontal, _ => SDP.Duplex.Simplex };
+            settings.Duplex = (SDP.Duplex)PrintPlan.WindowsSides(job.Sides);
         print.DefaultPageSettings.Color = !job.Gray && settings.SupportsColor;
         // De las resoluciones de la impresora, la más parecida a la pedida.
         var resolution = settings.PrinterResolutions.Cast<SDP.PrinterResolution>().Where(r => r.X > 0 && r.Y > 0)

@@ -18,7 +18,8 @@ namespace CalioPdf.App.Views;
 public sealed partial class MainWindow
 {
     /// <summary>Con menos ancho, el panel derecho empieza plegado: el documento se queda con el sitio.</summary>
-    private const double RoomForPanel = 1000;
+    /// <remarks>Un portátil de 1366×768 al 125 % se queda en 1093: ahí se comía la cuarta parte (user, 2-ene-2027: «Plegado en pequeños»).</remarks>
+    private const double RoomForPanel = 1100;
 
     private Border _rightBorder = null!;
     private Button _panelHandle = null!;
@@ -104,12 +105,12 @@ public sealed partial class MainWindow
     /// <summary>Lo que se está haciendo se maneja desde el panel: editar, organizar, poner o cambiar algo.</summary>
     private bool PanelNeeded => _session is not null && (_tool is Tool.EditText or Tool.Organize || _preparing || _textEditor is not null || _zone is not null || _placing is not null || _picked is not null);
 
-    /// <summary>En una ventana ancha está abierto, salvo que el usuario lo pliegue (y se recuerda). En una estrecha se abre solo cuando hace falta, y ya no se
+    /// <summary>En una ventana ancha está abierto, salvo que el usuario lo pliegue (y se recuerda). En una estrecha empieza plegado, salvo que lo dejase abierto; se abre solo cuando hace falta, y ya no se
     /// cierra por su cuenta: abrirlo y cerrarlo con cada clic movería la página.</summary>
     private void ShowPanel()
     {
         bool wide = Bounds.Width >= RoomForPanel || Bounds.Width < 1, needed = PanelNeeded;
-        if (_panelOpen is null || wide != _panelWide) _panelOpen = needed || wide && _prefs.ToolsPanel;
+        if (_panelOpen is null || wide != _panelWide) _panelOpen = needed || (wide ? _prefs.ToolsPanel : _prefs.ToolsPanelSmall);
         else if (needed && !_panelNeeded) _panelOpen = true;
         (_panelWide, _panelNeeded) = (wide, needed);
         bool place = _session is not null && _beforeFullScreen is null;
@@ -122,7 +123,8 @@ public sealed partial class MainWindow
     private void TogglePanel()
     {
         _panelOpen = _panelOpen != true;
-        if (_panelWide) { _prefs.ToolsPanel = _panelOpen == true; _prefs.Save(); }
+        if (_panelWide) _prefs.ToolsPanel = _panelOpen == true; else _prefs.ToolsPanelSmall = _panelOpen == true;
+        _prefs.Save();
         ShowPanel();
     }
 
@@ -162,7 +164,17 @@ public sealed partial class MainWindow
         var cards = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, -12, -12) };
         void Add(string icon, string color, string name, string text, Action run) => cards.Children.Add(StartCard(icon, color, name, text, run));
         Add(Icons.EditText, "#1473E6", T("Editar"), T("Textos e imágenes"), () => _ = OpenThenAsync(() => { SetTool(Tool.EditText); return Task.CompletedTask; }));
-        Add(Icons.Signature, "#8A4FD3", T("Firmar"), T("Con certificado o a mano"), () => _ = OpenThenAsync(() => SignWithCertificateAsync()));
+        Add(Icons.Signature, "#8A4FD3", T("Firmar"), T("Con certificado o a mano"), () => { });
+        // Son dos cosas distintas, y se elige antes de buscar el PDF.
+        ((Button)cards.Children[^1]).Flyout = new MenuFlyout
+        {
+            Placement = PlacementMode.Bottom,
+            Items =
+            {
+                Item(T("A _mano: dibujada, escrita o de una foto…"), "", () => _ = OpenThenAsync(() => _prefs.Signatures.Count > 0 ? PlaceSignatureAsync(_prefs.Signatures[0]) : NewSignatureAsync())),
+                Item(T("Con _certificado digital: FNMT, DNIe…"), "", () => _ = OpenThenAsync(() => SignWithCertificateAsync()))
+            }
+        };
         Add(Icons.Combine, "#D9730D", T("Combinar"), T("Varios en un solo PDF"), () => _ = CombineFilesAsync());
         Add(Icons.Compress, "#C4314B", T("Comprimir"), T("Para que ocupe menos"), () => OpenThenTool("comprimir"));
         Add(Icons.Word, "#2B5FB4", T("Pasar a Word"), T("Para seguir escribiendo"), () => OpenThenTool("a-word"));
@@ -188,7 +200,7 @@ public sealed partial class MainWindow
         };
         _recentTitle = new Label { Text = T("Recientes"), FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Paleta.TextMain, Margin = new Thickness(0, 10, 0, 0) };
         // 788: cuatro tarjetas de 188 y tres huecos de 12, para que acaben donde el botón de abrir.
-        var page = new StackPanel { Spacing = 22, MaxWidth = 788, Margin = new Thickness(28, 32, 28, 28), VerticalAlignment = VerticalAlignment.Top, Children = { head, cards, new StackPanel { Spacing = 8, Children = { _recentTitle, _recentList } } } };
+        var page = new StackPanel { Spacing = 22, MaxWidth = 788, Margin = new Thickness(28, 32, 28, 28), VerticalAlignment = VerticalAlignment.Top, Children = { head, cards, _clouds, new StackPanel { Spacing = 8, Children = { _recentTitle, _recentList } } } };
         _dropFrame = new Border { Background = Paleta.ChromeAlt, BorderBrush = Paleta.ChromeAlt, BorderThickness = new Thickness(3), Child = new ScrollViewer { Content = page } };
         return _dropFrame;
     }

@@ -173,7 +173,7 @@ public sealed partial class MainWindow
                 PageBitmap bitmap = session.View.Render(page, 300 / 72.0);
                 // Una página enorme no cabe a 300 ppp: se apuntan los que de verdad lleva.
                 double real = bitmap.Width / session.Render.GetGeometry(page).Displayed.Width * 72;
-                File.WriteAllBytes(path, Pictures.Encode(bitmap, jpg, 90, (int)Math.Round(real), false));
+                SafeFile.Write(path, Pictures.Encode(bitmap, jpg, 90, (int)Math.Round(real), false));
             });
             SetStatus(T($"Página {page + 1} guardada en {Path.GetFileName(path)}."), Paleta.Good);
         }

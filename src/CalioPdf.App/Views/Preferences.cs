@@ -69,6 +69,10 @@ public sealed class Preferences
     public bool Night { get; set; }
     /// <summary>El panel derecho, abierto en las ventanas anchas.</summary>
     public bool ToolsPanel { get; set; } = true;
+    /// <summary>Y en las estrechas, plegado, salvo que se deje abierto.</summary>
+    public bool ToolsPanelSmall { get; set; }
+    /// <summary>Ya se ha ofrecido para abrir los PDF. Se pregunta una sola vez.</summary>
+    public bool DefaultOffered { get; set; }
     /// <summary>La escala con la que se mide en los planos.</summary>
     public MeasureScale Scale { get; set; } = MeasureScale.Paper;
     public bool Grid { get; set; }

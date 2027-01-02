@@ -113,6 +113,7 @@ public partial class MainWindow
         new(FileKeys, "F4", T("Mostrar u ocultar el panel de miniaturas")),
         On(FileKeys, Key.F4, T("Mayús+F4"), T("Mostrar u ocultar el panel de herramientas"), TogglePanel, KeyModifiers.Shift),
         On(FileKeys, Key.F5, "F5", T("Volver a la página desde un panel"), () => _scroll.Focus()),
+        On(FileKeys, Key.F6, "F6", T("Lo mismo, como en otros programas"), () => _scroll.Focus()),
         new(FileKeys, "Ctrl+K", T("Preferencias")),
         new(FileKeys, "F1", T("Esta guía"))
     ];
@@ -208,6 +209,17 @@ public partial class MainWindow
             {
                 int hit = text.Hit((now.Left + now.Right) / 2, (now.Top + now.Bottom) / 2 + (key == Key.Up ? 1 : -1) * height * (0.6 + i * 0.5));
                 if (hit >= 0 && Math.Abs(text.Letters[hit].Bottom - now.Bottom) > height * 0.5) at = hit;
+            }
+            // Tras un hueco grande, la línea más cercana hacia ese lado; y en ella, la letra que cae debajo.
+            if (at == focus.Letter)
+            {
+                double middle = (now.Left + now.Right) / 2, side = key == Key.Up ? 1 : -1;
+                var beyond = text.Letters.Select((l, i) => (Letter: l, At: i, Away: (l.Bottom - now.Bottom) * side)).Where(l => l.Letter.HasBox && l.Away > height * 0.5).ToList();
+                if (beyond.Count > 0)
+                {
+                    double near = beyond.Min(l => l.Away);
+                    at = beyond.Where(l => l.Away < near + height * 0.5).MinBy(l => Math.Abs((l.Letter.Left + l.Letter.Right) / 2 - middle)).At;
+                }
             }
         }
         else

@@ -23,7 +23,7 @@ public sealed partial class MainWindow
     private async Task SendByMailAsync()
     {
         if (_session is not { } session) { SetStatus(T("Abre antes un PDF.")); return; }
-        if (!await CommitAllAsync()) return;
+        if (!await CommitOutAsync()) return;
         if (!await UnprotectedOutAsync(session, T("la copia que se envía"))) return;
         string path;
         try

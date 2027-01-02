@@ -14,7 +14,7 @@ public sealed partial class MainWindow
     /// <param name="start">En las pruebas, los ficheros, y a quién se le manda cada trabajo.</param>
     private async Task PrintManyAsync(IReadOnlyList<string>? start = null, Action<PdfiumDocument, PrintJob, string>? to = null)
     {
-        if (_session is not null && !await CommitAllAsync()) return;
+        if (_session is not null && !await CommitOutAsync()) return;
         IReadOnlyList<string> printers = to is not null ? ["Impresora de prueba", "Otra impresora"] : OperatingSystem.IsMacOS() ? [] : await Task.Run(Printing.Printers);
         if (printers.Count == 0 && !OperatingSystem.IsMacOS()) { await Dialogs.AskAsync(this, T("Imprimir"), T("No hay ninguna impresora instalada en este equipo."), T("Cerrar")); return; }
         // Los que ya están abiertos, si lo del disco es lo mismo que se ve.
@@ -59,7 +59,7 @@ public sealed partial class MainWindow
                         }
                         if (mine.Sheets.Count == 0) throw new NotSupportedException(T("no tiene páginas de las elegidas."));
                         if (to is not null) to(copy, mine, name); else Printing.Print(copy, mine, name, _ => { });
-                        return mine.Sheets.Count;
+                        return mine.Papers;
                     });
                     sent++;
                 }

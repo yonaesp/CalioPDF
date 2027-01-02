@@ -91,7 +91,7 @@ public static class FormTools
             "xfdf" => PlainStates(PdfXfdfFormData.Write(PdfFormDataExporter.Export(document, input.Name)), fields),
             "json" => JsonSerializer.SerializeToUtf8Bytes(fields.ToDictionary(f => f.Name, Shown), new CoreJson(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).DictionaryStringString),
             // Con punto y coma y la marca de UTF-8, el Excel en español lo abre bien con doble clic.
-            _ => [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(string.Join(CsvSeparator, fields.Select(f => Csv(f.Name))) + "\r\n" + string.Join(CsvSeparator, fields.Select(f => Csv(Shown(f)))) + "\r\n")]
+            _ => [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(string.Join(CsvSeparator, fields.Select(f => Csv(f.Name))) + "\r\n" + string.Join(CsvSeparator, fields.Select(f => Csv(Here(f)))) + "\r\n")]
         };
         return new ToolResult(null, T($"{Many(fields.Length, T("dato"), T("datos"))} en {name}.")) { Files = [(name, data)] };
     }
@@ -241,7 +241,7 @@ public static class FormTools
         Dictionary<string, IReadOnlyList<string>> values = Match(fields, row);
         if (values.Count == 0) throw new ToolError(T("ningún nombre de columna del fichero coincide con una casilla. Con «Sacar los datos» ves cómo se llaman."));
         int lost = row.Count(c => !string.IsNullOrWhiteSpace(c.Value) && !fields.Contains(Key(c.Key)));
-        return ToolResult.Of(FormService.Fill(input.Bytes, values), $"{Many(values.Count, T("casilla rellenada"), T("casillas rellenadas"))}.{(lost > 0 ? T($" {Many(lost, T("columna no tiene"), T("columnas no tienen"))} casilla.") : "")}");
+        return ToolResult.Of(FormService.Fill(input.Bytes, values, IsStored(input.Text("fichero"))), $"{Many(values.Count, T("casilla rellenada"), T("casillas rellenadas"))}.{(lost > 0 ? T($" {Many(lost, T("columna no tiene"), T("columnas no tienen"))} casilla.") : "")}");
     }
 
     /// <summary>Un formulario devuelto por cada persona: una fila por PDF y una columna por casilla, aunque no todos tengan las mismas.</summary>
@@ -273,7 +273,7 @@ public static class FormTools
             catch (Exception e) when (e is not (ToolError or OperationCanceledException or OutOfMemoryException)) { left.Add((name, Reason.Of(e))); }
         }
         if (rows.Count == 0) throw new ToolError(T("ninguno de esos PDF tiene casillas que leer."));
-        SheetCell Cell(FormField f) => Shown(f) is var text && f.IsNumber && FormService.StoredNumber(f.Value) is { } number ? new SheetCell(number.ToString(Culture), Right: true) { Known = (number, "") } : new SheetCell(text);
+        SheetCell Cell(FormField f) => Shown(f) is var text && (f.IsNumber || f.Computed) && FormService.StoredNumber(f.Value) is { } number ? new SheetCell(number.ToString(Culture), Right: true) { Known = (number, "") } : new SheetCell(text);
         List<IReadOnlyList<SheetCell?>> table = [[new SheetCell(T("Archivo"), Bold: true), .. columns.Select(c => new SheetCell(c, Bold: true) { Words = true })]];
         foreach (var (file, values) in rows) table.Add([new SheetCell(file) { Words = true }, .. columns.Select(c => values.TryGetValue(c, out FormField? f) ? Cell(f) : null)]);
         var block = new SheetBlock(table, [180, .. columns.Select(_ => 90.0)], Ruled: false, Table: true);
@@ -283,6 +283,12 @@ public static class FormTools
         if (left.Count > 0) said += " " + (left.Count == 1 ? T($"Falta {left[0].Name}: {left[0].Value}.") : T($"Faltan {left.Count}, que no se han podido leer: {string.Join(", ", left.Take(5).Select(l => l.Name))}{(left.Count > 5 ? "…" : "")}."));
         return new ToolResult(null, said) { Files = [(called, excel ? SheetWriter.Excel([(T("Formularios"), [block])]) : SheetWriter.Csv(block, CsvSeparator))], Report = left };
     }
+
+    /// <summary>Lo mismo, con los decimales de aquí: el CSV lo abre una persona con su Excel, y «2.625» sería allí dos mil seiscientos.</summary>
+    private static string Here(FormField f) => (f.IsNumber || f.Computed) && FormService.StoredNumber(f.Value) is { } number && f.Kind == FormKind.Text ? number.ToString("0.##########", Culture) : Shown(f);
+
+    /// <summary>En estos ficheros los números van como los guarda el PDF, con punto; en una hoja de texto, como los escribe una persona.</summary>
+    private static bool IsStored(string path) => Path.GetExtension(path).ToLowerInvariant() is ".fdf" or ".xfdf" or ".json" or ".xlsx";
 
     /// <summary>Lo que se lee de una casilla: sin marcar es vacío, y de una lista, lo elegido.</summary>
     private static string Shown(FormField f) => f.Kind is FormKind.Check or FormKind.Radio && f.Value == "Off" ? "" : f.Values.Count > 1 ? string.Join("; ", f.Values) : f.Value;
@@ -303,7 +309,7 @@ public static class FormTools
         {
             input.Cancel.ThrowIfCancellationRequested();
             input.Progress?.Invoke(T($"Rellenando {i + 1} de {rows.Count}…"));
-            byte[] filled = FormService.Fill(input.Bytes, Match(fields, rows[i]));
+            byte[] filled = FormService.Fill(input.Bytes, Match(fields, rows[i]), IsStored(input.Text("fichero")));
             if (still) filled = FormService.Flatten(filled);
             string called = by.Length == 0 ? "" : PageTools.Safe(rows[i].Where(c => Key(c.Key) == by).Select(c => c.Value ?? "").FirstOrDefault() ?? "");
             string name = called.Length > 0 ? called : $"{root}-{(i + 1).ToString(new string('0', rows.Count.ToString().Length))}", free = name;

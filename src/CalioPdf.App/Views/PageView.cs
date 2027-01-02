@@ -124,6 +124,8 @@ public sealed class PageView : Canvas
     {
         Selection = rect;
         Handles = rect is null ? [] : handles ?? [];
+        // Al moverlo se quitan los tiradores, y el marco no puede cambiar de sitio por eso.
+        if (rect is null || Handles.Count > 0) _boxed = Handles.Count is 0 or 8;
         (FirstSmall, Marked) = (Handles.Count == 0 ? -1 : firstSmall, -1);
         Redraw();
     }
@@ -131,10 +133,31 @@ public sealed class PageView : Canvas
     /// <summary>El tirador bajo el punto, o -1.</summary>
     public int HandleAt(Point point)
     {
+        if (HandlesOut > 0 && Selection!.Value.Deflate(1).Contains(point)) return -1;
         for (int i = 0; i < Handles.Count; i++)
-            if (Math.Abs(Handles[i].X - point.X) <= 7 && Math.Abs(Handles[i].Y - point.Y) <= 7) return i;
+            if (ShownHandle(i) is { } at && Math.Abs(at.X - point.X) <= 7 && Math.Abs(at.Y - point.Y) <= 7) return i;
         return -1;
     }
+
+    private bool _boxed = true;
+    /// <summary>Lo pequeño lleva el marco y los tiradores un poco por fuera: el dibujo queda a la vista y todo su interior sirve para moverlo.</summary>
+    private double HandlesOut => _boxed && FirstSmall < 0 && Selection is { } s && Math.Min(s.Width, s.Height) < 44 ? 5 : 0;
+
+    /// <summary>Dónde se ve un tirador, o null si no se enseña: en un lado corto, el del medio taparía los de las esquinas.</summary>
+    public Point? ShownHandle(int i)
+    {
+        if (FirstSmall >= 0 || Handles.Count != 8 || Selection is not { } s) return Handles[i];
+        if (i is 1 or 5 && s.Width < 32 || i is 3 or 7 && s.Height < 32) return null;
+        int x = i is 0 or 6 or 7 ? -1 : i is 2 or 3 or 4 ? 1 : 0, y = i is 0 or 1 or 2 ? -1 : i is 4 or 5 or 6 ? 1 : 0;
+        return Handles[i] + new Vector(x, y) * HandlesOut;
+    }
+
+    private int _hot = -1;
+    /// <summary>El tirador bajo el ratón, o del que se está tirando, se ve entero; los demás, a medias, para no tapar lo que hay debajo.</summary>
+    public void Heat(int handle) { if (_hot != handle) { _hot = handle; if (Handles.Count > 0) Redraw(); } }
+
+    private static readonly IBrush HandleFill = new SolidColorBrush(Colors.White, 0.35);
+    private static readonly IPen HandlePen = new Pen(new SolidColorBrush(Color.Parse("#1473E6"), 0.7), 1.5);
 
     /// <summary>Un rectángulo del espacio de usuario PDF, en DIP.</summary>
     public Rect FromUser(PdfContentBounds b)
@@ -468,12 +491,14 @@ public sealed class PageView : Canvas
         if (Frame is { } frame) context.DrawRectangle(frame.Crossing ? CrossingFill : FrameFill, frame.Crossing ? CrossingPen : SelectionPen, frame.Box);
         if (Selection is { } selected)
         {
-            context.DrawRectangle(null, SelectionPen, selected);
+            context.DrawRectangle(null, SelectionPen, selected.Inflate(HandlesOut));
             for (int i = 0; i < Handles.Count; i++)
             {
-                Point h = Handles[i];
-                if (FirstSmall >= 0 && i >= FirstSmall) context.DrawEllipse(Brushes.White, HalfPen, h, 2.5, 2.5);
-                else context.DrawRectangle(i == Marked ? Paleta.AccentBrush : Brushes.White, SelectionPen, new Rect(h.X - 4, h.Y - 4, 8, 8), 1, 1);
+                if (ShownHandle(i) is not { } h) continue;
+                bool hot = i == _hot;
+                double half = hot ? 5 : 4;
+                if (FirstSmall >= 0 && i >= FirstSmall) context.DrawEllipse(hot ? Brushes.White : HandleFill, HalfPen, h, 2.5, 2.5);
+                else context.DrawRectangle(i == Marked ? Paleta.AccentBrush : hot ? Brushes.White : HandleFill, hot ? SelectionPen : HandlePen, new Rect(h.X - half, h.Y - half, half * 2, half * 2), 1, 1);
             }
         }
     }

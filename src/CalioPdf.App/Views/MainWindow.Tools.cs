@@ -265,7 +265,7 @@ public sealed partial class MainWindow
                 string extension = Path.GetExtension(files[0].Name).TrimStart('.');
                 var target = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = T("Guardar"), SuggestedFileName = files[0].Name, DefaultExtension = extension, ShowOverwritePrompt = true });
                 if (target?.TryGetLocalPath() is not { } path) { SetStatus(T("Sin guardar.")); return false; }
-                await File.WriteAllBytesAsync(path, files[0].Data);
+                await SafeFile.WriteAsync(path, files[0].Data);
                 if (foreign) ForeignFile.Mark(path);
                 SetStatus(T($"{message} Guardado en {Path.GetFileName(path)}."), Paleta.Good);
                 return true;

@@ -206,7 +206,7 @@ public sealed partial class MainWindow
         _searchBox.TextChanged += (_, _) => { _searchSoon.Stop(); _searchSoon.Start(); };
         _searchBox.KeyDown += async (_, e) =>
         {
-            if (e.Key == Key.Escape) { HideSearch(); e.Handled = true; }
+            if (e.Key == Key.Tab && e.Held() == KeyModifiers.None && _replaceRow.IsVisible) { _replaceBox.Focus(); _replaceBox.SelectAll(); e.Handled = true; }
             else if (e.Key is Key.Enter or Key.F3)
             {
                 e.Handled = true;
@@ -217,7 +217,7 @@ public sealed partial class MainWindow
         };
         // La lista, tan ancha como la fila de botones: si no, una línea larga estira la barra entera.
         _searchCount.LayoutUpdated += (_, _) => { if (_searchCount.Parent is Control { Bounds.Width: > 100 } row && Math.Abs(_searchList.Width - row.Bounds.Width) is not < 0.5) _searchList.Width = row.Bounds.Width; };
-        return _searchBar = new Border
+        _searchBar = new Border
         {
             IsVisible = false, Background = Paleta.Chrome, BorderBrush = Paleta.Divider, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
             Padding = new Thickness(8, 6), Margin = new Thickness(0, 8, 24, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
@@ -234,7 +234,7 @@ public sealed partial class MainWindow
                         {
                             _searchBox, _searchCount, _matchCase, _wholeWord, _listToggle,
                             ToolButton(Icons.Replace, T("Reemplazar (Ctrl+H)"), () => ShowReplace(!_replaceRow.IsVisible)),
-                            ToolButton(Icons.Close, T("Cerrar (Esc)"), HideSearch),
+                            ToolButton(Icons.Close, T("Cerrar (Esc)"), () => HideSearch(keep: true)),
                             ToolButton(Icons.Prev, T("Anterior (Mayús+Intro)"), () => StepHit(-1)),
                             ToolButton(Icons.Next, T("Siguiente (Intro)"), () => StepHit(1))
                         }
@@ -243,6 +243,9 @@ public sealed partial class MainWindow
                 }
             }
         };
+        // Esc la cierra también desde sus botones.
+        _searchBar.KeyDown += (_, e) => { if (e.Key == Key.Escape) { HideSearch(keep: true); e.Handled = true; } };
+        return _searchBar;
     }
 
     private void ShowSearch()
@@ -255,9 +258,11 @@ public sealed partial class MainWindow
         _searchBox.SelectAll();
     }
 
-    private void HideSearch()
+    /// <param name="keep">Lo encontrado queda seleccionado, como en un navegador: así se puede copiar o subrayar sin el ratón.</param>
+    private void HideSearch(bool keep = false)
     {
         if (_searchBar is null || !_searchBar.IsVisible) return;
+        var found = keep && _hit >= 0 && _hit < _hits.Count ? _hits[_hit] : default;
         _searchBar.IsVisible = false;
         _searchCancel?.Cancel();
         _hits = [];
@@ -266,9 +271,30 @@ public sealed partial class MainWindow
         ShowHits();
         FillSearchList([], []);
         _scroll.Focus();
+        if (found.Boxes is { Count: > 0 } && _tool is Tool.Select or Tool.Hand && _placing is null && _picked is null) SelectFound(found.Page, found.Boxes);
+    }
+
+    private void SelectFound(int index, IReadOnlyList<PdfContentBounds> boxes)
+    {
+        if (_session?.TextIfLoaded(index) is not { } text) return;
+        static (double X, double Y) Middle(PdfContentBounds b, bool start) => (start ? b.Left + 0.5 : b.Right - 0.5, (b.Bottom + b.Top) / 2);
+        var (a, b) = (Middle(boxes[0], true), Middle(boxes[^1], false));
+        int from = text.Hit(a.X, a.Y, 6), to = text.Hit(b.X, b.Y, 6);
+        if (from < 0 || to < from) return;
+        (_textAnchor, _textFocus) = ((index, from), (index, to));
+        ShowTextSelection();
+        UpdatePanel();
     }
 
     /// <param name="keep">El documento ha cambiado con el buscador abierto: sigue en el mismo resultado, sin mover la vista.</param>
+    /// <summary>De las páginas sin una letra, cuántas son una foto o un plano: en una en blanco no hay nada que buscar.</summary>
+    private static async Task<int> OnlyPicturesAsync(DocumentSession session, IReadOnlyCollection<int> pages)
+    {
+        // Con más de 300 basta con saber que las hay.
+        try { return await Task.Run(() => pages.Take(300).Count(p => Core.Ocr.OcrService.ImageCover(session.Render, p) > 0.2) is var n && n == 300 ? pages.Count : n); }
+        catch (ObjectDisposedException) { return 0; }
+    }
+
     private async Task SearchNowAsync(bool keep)
     {
         int previous = _hit;
@@ -287,6 +313,7 @@ public sealed partial class MainWindow
         var around = new List<Found>();
         bool exact = _matchCase.IsChecked == true, word = _wholeWord.IsChecked == true;
         bool anyText = false;
+        var pictured = new SortedSet<int>();
         // Primero, tal cual: un «?» puede ser una interrogación. Si así no está, vale por una letra, y «*» por varias.
         foreach (bool wild in PageText.HasWildcards(query) ? new[] { false, true } : [false])
         {
@@ -301,6 +328,7 @@ public sealed partial class MainWindow
                 catch (ObjectDisposedException) { return; }
                 if (cancel.IsCancellationRequested || session != _session || version != session.Version) return;
                 anyText |= text.Letters.Count > 0;
+                if (text.Letters.Count == 0) pictured.Add(page);
                 foreach (var (from, to) in wild ? text.FindWild(query) : text.Find(query, word, exact))
                 {
                     var boxes = text.Boxes(from, to);
@@ -326,7 +354,11 @@ public sealed partial class MainWindow
         if (hits.Count == 0)
         {
             _searchCount.Text = "0";
-            if (!keep) SetStatus(anyText ? T($"«{query}» no aparece en el documento.") : T("Este PDF es un escaneo y no tiene texto que buscar. Pasa antes «Reconocer texto»."));
+            int unseen = !keep && anyText ? await OnlyPicturesAsync(session, pictured) : 0;
+            // Entretanto se ha podido buscar otra cosa, o pasar a otro documento.
+            if (cancel.IsCancellationRequested || session != _session) return;
+            if (!keep) SetStatus(unseen > 0 ? T($"«{query}» no aparece en el texto. ") + (unseen == 1 ? T("Hay 1 página que es una imagen, y ahí no se ha podido buscar: pasa antes «Reconocer texto».") : T($"Hay {unseen} páginas que son una imagen, y ahí no se ha podido buscar: pasa antes «Reconocer texto»."))
+                : anyText ? T($"«{query}» no aparece en el documento.") : T("Este PDF es un escaneo y no tiene texto que buscar. Pasa antes «Reconocer texto»."));
             ShowHits();
             return;
         }

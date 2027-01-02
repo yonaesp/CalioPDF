@@ -19,6 +19,18 @@ public static class Pictures
         return codec is not null && (long)codec.Info.Width * codec.Info.Height <= MaxPixels ? SKBitmap.Decode(codec) : null;
     }
 
+    /// <summary>En pequeño, solo para verla en la ventana. Null si no se puede abrir.</summary>
+    public static Avalonia.Media.Imaging.Bitmap? Small(string path)
+    {
+        try
+        {
+            using SKBitmap small = Load(path, 600);
+            using SKData data = small.Encode(SKEncodedImageFormat.Png, 90);
+            return new(new MemoryStream(data.ToArray()));
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException) { return null; }
+    }
+
     /// <summary>Abre una imagen ya derecha (los móviles guardan el giro aparte) y sin pasar de <paramref name="maxSide"/> px.</summary>
     public static SKBitmap Load(string path, int maxSide = 4000)
     {

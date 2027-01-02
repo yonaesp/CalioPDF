@@ -24,7 +24,7 @@ public sealed partial class MainWindow
     {
         PrintSheet s = job.Sheets[0];
         string scale = s.Pieces.Count == 0 ? "-" : (s.Pieces[0].Scale * 100).ToString("0.#", CultureInfo.InvariantCulture);
-        return string.Create(CultureInfo.InvariantCulture, $"hojas={job.Sheets.Count} papel={string.Join('+', job.Sheets.Select(x => x.Paper.Name).Distinct())} {(s.Landscape ? "apaisada" : "vertical")} trozos={s.Pieces.Count} escala={scale} caras={job.Sides} tinta={job.Ink} copias={job.Copies} bandeja={job.Tray} gris={job.Gray} páginas={string.Join(',', job.Sheets.SelectMany(x => x.Pieces).Select(p => p.Page.Index + 1).Take(12))} ");
+        return string.Create(CultureInfo.InvariantCulture, $"hojas={job.Sheets.Count} papeles={job.Papers} papel={string.Join('+', job.Sheets.Select(x => x.Paper.Name).Distinct())} {(s.Landscape ? "apaisada" : "vertical")} trozos={s.Pieces.Count} escala={scale} caras={job.Sides} tinta={job.Ink} copias={job.Copies} bandeja={job.Tray} gris={job.Gray} páginas={string.Join(',', job.Sheets.SelectMany(x => x.Pieces).Select(p => p.Page.Index + 1).Take(12))} ");
     }
 
     private async Task<bool> RunPrintCommandAsync(string command, string arg, Action<string> log)

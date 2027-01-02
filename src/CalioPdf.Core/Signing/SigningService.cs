@@ -122,7 +122,14 @@ public sealed record SignatureReport(string Name, string Issuer, DateTimeOffset?
         : LaterUnseen ? T("Íntegra, y las páginas se ven como se firmaron, pero después se cambió algo que no se ve en ellas: un enlace, un adjunto, una acción o algo que solo sale al imprimir.")
         : LaterSigners.Count > 0 ? T($"Íntegra: después solo se añadió la firma de {string.Join(T(" y la de "), LaterSigners)}.") : T("Íntegra: lo que se ve es lo que se firmó.");
 
-    public string Summary => !Intact ? T("NO VÁLIDA: el documento ha cambiado después de firmarse o la firma está dañada.")
+    /// <summary>La firma usa un sistema que no sabemos comprobar: no es lo mismo que estar mal.</summary>
+    public bool Unknown => !Intact && (Error.StartsWith("Unknown algorithm", StringComparison.Ordinal) || Error.Contains("is not valid for signature algorithm", StringComparison.Ordinal));
+    /// <summary>No hay una firma que se pueda leer entera: falta el certificado, está cortada o no dice qué parte del fichero firma.</summary>
+    private bool Unreadable => !Intact && (Error.Contains("byte range and CMS", StringComparison.Ordinal) || Error.StartsWith("ASN1", StringComparison.Ordinal) || Error.Contains("original signer", StringComparison.Ordinal));
+
+    public string Summary => Unknown ? T("SIN COMPROBAR: está hecha con un sistema que este programa no conoce. No quiere decir que el documento haya cambiado: compruébala en Adobe Reader.")
+        : Unreadable ? T("NO VÁLIDA: la firma está incompleta o mal escrita, y no se puede saber si el documento ha cambiado.")
+        : !Intact ? T("NO VÁLIDA: el documento ha cambiado después de firmarse o la firma está dañada.")
         : Revoked ? T("NO VÁLIDA: quien emitió el certificado lo ha anulado.")
         : After
           + (BreaksCertification ? T(" Su autor no permitía ningún cambio, y se ha hecho después.") : "")
@@ -205,6 +212,7 @@ public sealed class SigningService(OverlayService overlays)
                         TimestampTransport = request.TimeServer.Length == 0 ? null : request.TimeTransport ?? TimeServers.Transport(request.TimeServer)
         });
         (byte[] made, string? warning) = request.LongTerm ? ValidationData.Embed(signed, field, request.Fetch) : (signed, null);
+        if (warning is not null) warning = T($"No se ha podido asegurar a largo plazo: {warning}.");
         // La hora llega sin cifrar: si no la avala una autoridad que este equipo conozca, puede ser de cualquiera.
         if (request.TimeServer.Length > 0 && Check(made).LastOrDefault(s => s.Field == field) is { TimeTrusted: false }) warning = string.Join(' ', new[] { warning, T("La hora oficial la ha dado una autoridad que este equipo no conoce.") }.Where(w => !string.IsNullOrEmpty(w)));
         // Con una firma de antes no se puede fijar el dibujo de las casillas sin estropearla: al menos, que se sepa.
@@ -466,8 +474,12 @@ public sealed class SigningService(OverlayService overlays)
     private static string? CommonName(string? subject)
     {
         if (string.IsNullOrEmpty(subject)) return null;
-        foreach (X500RelativeDistinguishedName part in new X500DistinguishedName(subject).EnumerateRelativeDistinguishedNames())
-            if (!part.HasMultipleElements && part.GetSingleElementType().Value == "2.5.4.3") return part.GetSingleElementValue();
+        try
+        {
+            foreach (X500RelativeDistinguishedName part in new X500DistinguishedName(subject).EnumerateRelativeDistinguishedNames())
+                if (!part.HasMultipleElements && part.GetSingleElementType().Value == "2.5.4.3") return part.GetSingleElementValue();
+        }
+        catch (CryptographicException) { } // un nombre con datos que Windows no conoce: se enseña entero, y la firma se comprueba igual
         return subject;
     }
 }

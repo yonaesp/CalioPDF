@@ -1,0 +1,68 @@
+# 1.6.0: marcar los cuadritos impresos con un clic (docs/diseno-v160-marcar-cuadritos.md)
+open /workspace/bench-out/cuadritos.pdf
+wait 1200
+save /tmp/cuadritos.pdf
+open /tmp/cuadritos.pdf
+wait 1200
+zoom 100
+gopage 1
+# Tres dibujados, dos de letra, uno de cuatro rayas y un marco; ni la viñeta, ni las celdas, ni el que ya lleva un número
+squaresare 1 7
+# El panel lo ofrece, porque la página es un impreso de marcar
+wait 700
+panelsays Marcar los cuadritos
+panelpress Marcar los cuadritos
+placingis Check
+realshot /workspace/bench-out/app/173-encima.png
+# Un clic en cada uno, sin volver a coger la herramienta. Centrado y a su medida, aunque el clic caiga en una esquina
+mouse 1 203,96
+mouse 1 290,103
+mouse 1 207,178
+mouse 1 327,178
+itemis 4
+itemis 0 201.2,94.2 9.6x9.6
+itemis 1 281.2,94.2 9.6x9.6
+itemis 2 201.4,172.4 11.2x11.2
+placingis Check
+told Marcado
+# Otro clic en el mismo lo quita
+wait 600
+mouse 1 290,103
+itemis 3
+told Quitada
+# Un doble clic de costumbre no lo pone y lo quita
+mouse 1 366,99
+itemis 4
+# Con otra marca, se cambia: no quedan dos
+place Cross
+mouse 1 206,99
+itemis 4
+undo
+itemis 4
+key Escape
+placingis nada
+# Leyendo, un clic no marca nada
+mouse 1 286,99
+itemis 4
+# Fuera de un cuadrito, como siempre: con el último tamaño y una sola
+place Dot
+mouse 1 450,300
+itemis 5
+placingis nada
+# La página girada
+place Check
+squaresare 2 7
+gopage 2
+mouse 2 743,206
+itemis 6
+itemis 5 738.2,201.2 9.6x9.6
+save /tmp/cuadritos.pdf
+open /tmp/cuadritos.pdf
+wait 900
+itemis 6
+screenshot /workspace/bench-out/app/173-marcados.png
+# En una hoja sin cuadritos, no
+open /workspace/bench-out/hojas.pdf
+wait 1500
+panelsays no: Marcar los cuadritos
+quit

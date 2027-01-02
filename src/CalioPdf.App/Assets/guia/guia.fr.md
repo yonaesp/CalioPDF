@@ -43,8 +43,9 @@ Ce qui se trouve derrière le texte se modifie aussi.
 @imagen examen | Un examen vrai ou faux avec plusieurs coches
 Un examen, un imprimé ou une liste : une coche après l’autre.
 1. Choisissez **Ajouter › Coche** (ou la croix, ou le point).
-2. Maintenez [[Maj]] et cliquez sur chaque case.
-3. Relâchez [[Maj]] pour terminer.
+2. Cliquez sur chaque case : la coche s’ajuste à sa taille. Un autre clic sur la même l’enlève.
+3. [[Esc]] pour terminer.
+> En dehors d’une case, la coche va là où vous cliquez. Maintenez [[Maj]] pour en placer plusieurs.
 > Si vous changez la taille d’une coche, les suivantes ont la même. C’est pareil avec les tampons et les signatures.
 > Si le PDF est un formulaire, cliquez sur le premier champ : [[Tab]] passe au suivant.
 > Un imprimé sans champs ? **Outils › Reconnaître les champs** les ajoute pour vous.
@@ -157,12 +158,12 @@ Ce que vous voyez dans l’aperçu est ce qui sort de l’imprimante.
 @slug plans
 Ils s’ouvrent, se mesurent et s’impriment à l’échelle, ceux d’AutoCAD aussi.
 1. **Fichier › Ouvrir** convertit en PDF un plan DWG ou DXF : chaque présentation sur sa feuille, avec ses calques.
-2. **Commenter › Mesurer une distance**. Si le plan contient son échelle, elle est utilisée automatiquement, et s’il en a plusieurs, chaque zone est mesurée avec la sienne. Sinon, choisissez-la dans **Commenter › Échelle de mesure**, pour tout le document ou pour une seule page.
-3. Faites glisser d’un point à l’autre. L’aimant attire le pointeur vers les extrémités et les croisements des lignes ; [[Alt]] le relâche.
+2. **Mesurer › Mesurer une distance**. Si le plan contient son échelle, elle est utilisée automatiquement, et s’il en a plusieurs, chaque zone est mesurée avec la sienne. Sinon, choisissez-la dans **Mesurer › Échelle du plan**, pour tout le document ou pour une seule page.
+3. Cliquez sur une extrémité puis sur l’autre, ou faites glisser de l’une à l’autre. L’aimant attire le pointeur vers les extrémités et les croisements des lignes ; [[Alt]] le relâche.
 > Il mesure aussi les périmètres, les aires, les cercles et les angles. Choisissez une mesure et faites glisser ses points pour la corriger ; d’une aire, on soustrait les vides.
 > Donnez à chaque mesure son poste et son prix dans le panneau de droite, et sa hauteur, son épaisseur ou sa pente dans « Autres données » : une longueur devient un mur et une aire, un volume.
-> **Commenter › Compter** compte les portes, les prises ou les luminaires d’un clic sur chacun.
-> Le panneau de gauche les réunit par poste, et **Commenter › Exporter les mesures vers Excel** les exporte avec leurs totaux et leur montant.
+> **Mesurer › Compter** compte les portes, les prises ou les luminaires d’un clic sur chacun.
+> Le panneau de gauche les réunit par poste, et **Mesurer › Exporter les mesures vers Excel** les exporte avec leurs totaux et leur montant.
 > Les calques s’affichent et se masquent dans le volet de gauche ([[F4]]), et l’impression suit ce que vous voyez.
 > Quand un plan est converti, vous êtes informé de ce qui n’a pas pu être dessiné, comme les solides 3D. Les photos apparaissent si elles sont dans le même dossier.
 
@@ -208,3 +209,6 @@ Les petites choses que l’on fait cent fois par jour.
 > Vous préférez une fenêtre sombre ? **Édition › Préférences**, « Aspect de la fenêtre ». Le mode nuit, dans **Affichage**, assombrit aussi la page.
 > Un plan numérisé de travers ? **Affichage › Tourner la vue à droite** le tourne seulement sur votre écran : le document ne change pas.
 > Le menu **Affichage** contient les deux pages, le mode nuit, la loupe et la lecture à voix haute.
+> OneDrive, Google Drive, iCloud ou Dropbox est installé ? Son dossier apparaît sur l’écran d’accueil pour ouvrir des fichiers depuis là. Le programme n’entre pas dans votre compte.
+> Vous voulez que les PDF s’ouvrent toujours ici ? **Aide › Toujours ouvrir les PDF avec ce programme**.
+> Sur un petit écran, le volet de droite reste replié et sort quand il est utile. Si vous l’ouvrez vous-même, il reste ouvert.

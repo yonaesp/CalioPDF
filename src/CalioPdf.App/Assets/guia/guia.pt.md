@@ -43,8 +43,9 @@ O que está atrás do texto também pode ser mudado.
 @imagen examen | Uma prova de verdadeiro ou falso com várias marcas
 Uma prova, um impresso ou uma lista: uma marca atrás da outra.
 1. Escolha **Adicionar › Marca de verificação** (ou o X, ou o ponto).
-2. Mantenha [[Shift]] pressionada e clique em cada quadradinho.
-3. Solte [[Shift]] para terminar.
+2. Clique em cada quadradinho: a marca se ajusta ao tamanho dele. Outro clique no mesmo tira a marca.
+3. [[Esc]] para terminar.
+> Fora de um quadradinho, a marca vai aonde você clicar. Mantenha [[Shift]] pressionada para pôr várias.
 > Se você mudar o tamanho de uma marca, as seguintes saem iguais. Com os carimbos e as assinaturas é a mesma coisa.
 > Se o PDF for um formulário, clique no primeiro campo: [[Tab]] passa ao seguinte.
 > Um impresso sem campos? **Ferramentas › Reconhecer campos** os cria para você.
@@ -157,12 +158,12 @@ O que você vê na prévia é o que sai da impressora.
 @slug plantas
 Abra, meça e imprima em escala, também os do AutoCAD.
 1. **Arquivo › Abrir** transforma em PDF uma planta DWG ou DXF: cada layout em sua folha, com suas camadas.
-2. **Comentar › Medir uma distância**. Se a planta traz a própria escala, ela é usada automaticamente, e se traz várias, cada zona é medida com a sua. Se não, escolha em **Comentar › Escala para medir**, para todo o documento ou só para uma página.
-3. Arraste de um ponto a outro. O ímã leva o ponteiro às pontas e aos cruzamentos das linhas; com [[Alt]] ele solta.
+2. **Medir › Medir uma distância**. Se a planta traz a própria escala, ela é usada automaticamente, e se traz várias, cada zona é medida com a sua. Se não, escolha em **Medir › Escala da planta**, para todo o documento ou só para uma página.
+3. Clique em uma ponta e depois na outra, ou arraste de uma a outra. O ímã leva o ponteiro às pontas e aos cruzamentos das linhas; com [[Alt]] ele solta.
 > Também mede perímetros, áreas, círculos e ângulos. Escolha uma medida e arraste seus pontos para corrigi-la; de uma área se subtraem os vãos.
 > Dê a cada medida seu item e seu preço no painel da direita, e sua altura, espessura ou inclinação em “Mais dados”: um comprimento vira parede e uma área, volume.
-> **Comentar › Contar** conta portas, tomadas ou luminárias com um clique em cada uma.
-> O painel da esquerda reúne as medidas por item, e **Comentar › Exportar as medidas para o Excel** as exporta com os totais e os valores.
+> **Medir › Contar** conta portas, tomadas ou luminárias com um clique em cada uma.
+> O painel da esquerda reúne as medidas por item, e **Medir › Exportar as medidas para o Excel** as exporta com os totais e os valores.
 > As camadas são ligadas e desligadas no painel da esquerda ([[F4]]), e a impressão sai como você está vendo.
 > Ao converter uma planta, você fica sabendo o que não pôde ser desenhado, como os sólidos 3D. As fotos aparecem se estiverem na mesma pasta.
 
@@ -208,3 +209,6 @@ As pequenas coisas que se usam cem vezes por dia.
 > Prefere a janela escura? **Editar › Preferências**, “Aparência da janela”. O modo noturno, em **Ver**, escurece também a página.
 > Uma planta digitalizada de lado? **Ver › Girar a visualização para a direita** a gira só na sua tela: o documento não muda.
 > No menu **Ver** estão as duas páginas, o modo noturno, a lupa e a leitura em voz alta.
+> Tem OneDrive, Google Drive, iCloud ou Dropbox instalado? A pasta aparece na tela inicial para abrir arquivos dali. O programa não entra na sua conta.
+> Quer que os PDF abram sempre aqui? **Ajuda › Abrir sempre os PDF com este programa**.
+> Em uma tela pequena, o painel da direita fica recolhido e aparece quando é preciso. Se você mesmo o abrir, ele continua aberto.

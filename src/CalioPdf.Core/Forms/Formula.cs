@@ -49,7 +49,7 @@ public sealed partial class Formula
     {
         problem = "";
         if (text.Length > MostLetters) { problem = T("la fórmula es demasiado larga."); return null; }
-        var reader = new Reader(text, names, !stored && CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator == ",");
+        var reader = new Reader(text, names, !stored && Texts.Culture.NumberFormat.NumberDecimalSeparator == ",");
         try
         {
             Node root = reader.Sum();
@@ -211,7 +211,7 @@ public sealed partial class Formula
     public static string? Written(string script) => script.Length <= 20_000 && Simplified().Match(script) is { Success: true } m ? m.Groups[1].Value.Trim() : null;
 
     // «1.000» escrito a mano son mil, como en las casillas.
-    [GeneratedRegex(@"\d{1,3}(?:\.\d{3})+(?:,\d+)?(?![\d.,])")] private static partial Regex Thousands();
+    [GeneratedRegex(@"(?<!\d)[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?(?![\d.,])")] private static partial Regex Thousands();
     [GeneratedRegex(@"\d+(?:[.,]\d+)?|[.,]\d+")] private static partial Regex Figure();
     [GeneratedRegex(@"[^\p{L}\p{N}_]")] private static partial Regex NotPlain();
     [GeneratedRegex(@"/\*\*\s*BVCALC\s(.*?)\sEVCALC\s*\*\*/", RegexOptions.Singleline)] private static partial Regex Simplified();

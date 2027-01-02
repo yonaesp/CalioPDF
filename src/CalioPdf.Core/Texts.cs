@@ -34,6 +34,23 @@ public static partial class Texts
         finally { _spanish = before; }
     }
 
+    /// <summary>La región del equipo, con el signo menos y el calendario de siempre. En sueco, noruego o finés «-5» se escribe con otro signo, y en tailandés el año es 2570: dentro de un PDF o
+    /// de un Word, nadie lo entiende. Va antes que <see cref="Use"/>.</summary>
+    public static void UseRegion(CultureInfo? region = null)
+    {
+        region ??= CultureInfo.CurrentCulture;
+        if (region.NumberFormat.NegativeSign != "-" || region.DateTimeFormat.Calendar is not GregorianCalendar)
+        {
+            var plain = (CultureInfo)region.Clone();
+            plain.NumberFormat.NegativeSign = "-";
+            if (plain.DateTimeFormat.Calendar is not GregorianCalendar)
+                if (plain.OptionalCalendars.OfType<GregorianCalendar>().FirstOrDefault() is { } usual) plain.DateTimeFormat.Calendar = usual;
+                else plain.DateTimeFormat = (DateTimeFormatInfo)CultureInfo.InvariantCulture.DateTimeFormat.Clone();
+            region = plain;
+        }
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = region;
+    }
+
     /// <summary>Elige el idioma. Va antes que nada: muchos textos se leen una sola vez, al arrancar.</summary>
     public static void Use(string code)
     {

@@ -2,8 +2,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.Platform.Storage;
 using CalioPdf.Core.Documents;
 using CalioPdf.Core.Tools;
@@ -19,7 +21,9 @@ namespace CalioPdf.App.Views;
 public sealed partial class MainWindow
 {
     private static string LockedMessage => T("El autor de este PDF no permite modificarlo. Hace falta su contraseña de permisos.");
-    private bool _testing;
+    private bool _testing, _testAsks;
+    /// <summary>En las pruebas no se pregunta por la contraseña, salvo en la que mira justo eso.</summary>
+    private bool Silent => _testing && !_testAsks;
     private bool _unprotectAccepted;
     private string? _signTo;
     private readonly MenuItem _recentMenu = new() { Header = T("Abrir _reciente") };
@@ -85,7 +89,7 @@ public sealed partial class MainWindow
         var menu = _menuBar = new Menu { Background = Paleta.Chrome, Padding = new Thickness(4, 0), FontSize = 13 };
         menu.Items.Add(MenuGroup(T("_Archivo"),
             MenuGroup(T("_Nuevo"), [.. ToolItems(T("Crear")), Item(T("Desde lo copiado"), "", () => _ = NewFromClipboardAsync())]),
-            Item(T("_Abrir…"), "Ctrl+O", OpenFileDialog),
+            Item(T("_Abrir…"), "Ctrl+O", () => OpenFileDialog()),
             _recentMenu,
             Item(T("_Guardar"), "Ctrl+S", () => _ = SaveAsync(false)),
             Item(T("Guardar _como…"), "Ctrl+Shift+S", () => _ = SaveAsync(true)),
@@ -123,6 +127,7 @@ public sealed partial class MainWindow
         menu.Items.Add(MenuGroup(T("_Página"), [.. PageItems(CurrentPage, null)]));
         menu.Items.Add(MenuGroup(T("A_ñadir"), AddItems()));
         menu.Items.Add(MenuGroup(T("_Comentar"), CommentItems()));
+        menu.Items.Add(MenuGroup(T("_Medir"), MeasureItems()));
         menu.Items.Add(MenuGroup(T("_Herramientas"),
             Item(T("_Todas las herramientas…"), "Ctrl+T", ShowTools), new Separator(),
             ToolGroupMenu(T("Marcas y numeración")), ToolGroupMenu(T("Páginas")), ToolGroupMenu(T("Proteger")), ToolGroupMenu(T("Optimizar")), ToolGroupMenu(T("Documento"))));
@@ -155,9 +160,58 @@ public sealed partial class MainWindow
         if (CalioPdf.App.Windows.VirtualPrinter.Available) help.Items.Insert(3, Item(T($"Impresora «{Brand.Name}»…"), "", () => _ = SetPrinterAsync()));
         // Encima de «Acerca de», que va siempre la última.
         help.Items.Insert(help.Items.Count - 1, Item(T("_Sugerencias y fallos…"), "", () => _ = ShowReportAsync()));
+        help.Items.Insert(help.Items.Count - 1, Item(T("Abrir siempre los PDF con este _programa…"), "", () => _ = BecomeDefaultAsync()));
         foreach (Control item in UpdateItems()) help.Items.Insert(help.Items.Count - 1, item);
         menu.Items.Add(help);
+        foreach (MenuItem group in menu.Items.OfType<MenuItem>()) GiveLetters(group);
+        // Al menú se llega con Alt, no con Tab. Al cerrarlo, las teclas vuelven a la página.
+        KeyboardNavigation.SetTabNavigation(menu, KeyboardNavigationMode.None);
+        menu.Closed += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            if (!menu.IsOpen && IsActive && FocusManager?.GetFocusedElement() is null or MenuItem or Menu && _session is not null) _scroll.Focus();
+        }, DispatcherPriority.Input);
         return new Border { Child = menu, BorderBrush = Paleta.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
+    }
+
+    /// <summary>Cada orden, con una letra subrayada que no tenga otra de su menú, en cualquier idioma: si no la trae, o la trae repetida, se le busca.</summary>
+    private static void GiveLetters(MenuItem group)
+    {
+        var taken = new HashSet<char>();
+        List<(MenuItem Item, string Text)> without = [];
+        foreach (MenuItem item in group.Items.OfType<MenuItem>())
+        {
+            if (item.Header is string text && !(LetterOf(text) is { } own && taken.Add(own))) without.Add((item, text.Replace("_", "")));
+            GiveLetters(item);
+        }
+        foreach (var (item, text) in without)
+        {
+            // Antes, el principio de una palabra.
+            int[] order = [.. Enumerable.Range(0, text.Length).Where(i => char.IsLetterOrDigit(text[i])).OrderBy(i => i == 0 || text[i - 1] is ' ' or '(' ? 0 : 1)];
+            int at = Array.FindIndex(order, i => taken.Add(Plain(text[i])));
+            item.Header = at >= 0 ? text.Insert(order[at], "_") : text;
+        }
+    }
+
+    private static char Plain(char c) => char.ToUpperInvariant(c.ToString().Normalize(System.Text.NormalizationForm.FormD)[0]);
+
+    private static char? LetterOf(string? header) => header?.IndexOf('_') is >= 0 and var at && at < header.Length - 1 ? Plain(header[at + 1]) : null;
+
+    /// <summary>La letra de una orden del menú abierto. Avalonia la busca también en la barra, y con «Edición › Editar» no hacía ninguna de las dos.</summary>
+    private static bool MenuLetter(Menu bar, KeyEventArgs e)
+    {
+        char typed = e.KeySymbol is { Length: 1 } symbol && char.IsLetterOrDigit(symbol[0]) ? Plain(symbol[0]) : e.Key is >= Key.A and <= Key.Z ? (char)('A' + (e.Key - Key.A)) : '\0';
+        MenuItem? open = bar.Items.OfType<MenuItem>().FirstOrDefault(i => i.IsSubMenuOpen);
+        while (open?.Items.OfType<MenuItem>().FirstOrDefault(i => i.IsSubMenuOpen) is { } deeper) open = deeper;
+        if (typed == '\0' || open?.Items.OfType<MenuItem>().FirstOrDefault(i => i is { IsEffectivelyEnabled: true, IsVisible: true } && LetterOf(i.Header as string) == typed) is not { } item) return false;
+        if (item.Items.Count > 0)
+        {
+            item.IsSubMenuOpen = true;
+            Dispatcher.UIThread.Post(() => item.Items.OfType<MenuItem>().FirstOrDefault(i => i.IsEffectivelyEnabled)?.Focus(NavigationMethod.Directional), DispatcherPriority.Loaded);
+            return true;
+        }
+        bar.Close();
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
+        return true;
     }
 
     private MenuItem ToolGroupMenu(string group) => MenuGroup(group, ToolItems(group));
@@ -202,17 +256,22 @@ public sealed partial class MainWindow
         IconItem(Icons.PolyLine, T("Línea quebrada"), () => _ = PlaceAsync(OverlayKind.PolyLine)),
         IconItem(Icons.Number, T("Marca numerada"), () => _ = PlaceAsync(OverlayKind.Number)),
         new Separator(),
+        IconItem(Icons.Import, T("Añadir comentarios de otra copia…"), () => _ = ImportCommentsAsync()),
+        IconItem(Icons.Download, T("Exportar los comentarios…"), () => _ = ExportCommentsAsync())
+    ];
+
+    private Control[] MeasureItems() =>
+    [
+        IconItem(Icons.Tools, T("Escala del plano…"), () => _ = AskScaleAsync()),
+        new Separator(),
         IconItem(Icons.Ruler, T("Medir una distancia"), () => _ = PlaceAsync(OverlayKind.Distance)),
         IconItem(Icons.PolyLine, T("Medir un perímetro"), () => _ = PlaceAsync(OverlayKind.Perimeter)),
         IconItem(Icons.Polygon, T("Medir un área"), () => _ = PlaceAsync(OverlayKind.Area)),
         IconItem(Icons.Circle, T("Medir un círculo"), () => _ = PlaceAsync(OverlayKind.Circle)),
         IconItem(Icons.Count, T("Contar"), () => _ = PlaceAsync(OverlayKind.Count)),
         IconItem(Icons.Angle, T("Medir un ángulo"), () => _ = PlaceAsync(OverlayKind.Angle)),
-        IconItem(Icons.Tools, T("Escala para medir…"), () => _ = AskScaleAsync()),
-        IconItem(Icons.Download, T("Exportar las medidas a Excel…"), () => _ = ExportMeasuresAsync()),
         new Separator(),
-        IconItem(Icons.Import, T("Añadir comentarios de otra copia…"), () => _ = ImportCommentsAsync()),
-        IconItem(Icons.Download, T("Exportar los comentarios…"), () => _ = ExportCommentsAsync())
+        IconItem(Icons.Download, T("Exportar las medidas a Excel…"), () => _ = ExportMeasuresAsync())
     ];
 
     private static MenuItem IconItem(string icon, string text, Action action)
@@ -225,7 +284,7 @@ public sealed partial class MainWindow
     private Control BuildToolbar()
     {
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-        bar.Children.Add(ToolButton(Icons.Open, T("Abrir (Ctrl+O)"), OpenFileDialog));
+        bar.Children.Add(ToolButton(Icons.Open, T("Abrir (Ctrl+O)"), () => OpenFileDialog()));
         _saveButton = ToolButton(Icons.Save, T("Guardar (Ctrl+S)"), () => _ = SaveAsync(false));
         bar.Children.Add(_saveButton);
         bar.Children.Add(Sep());
@@ -250,7 +309,7 @@ public sealed partial class MainWindow
         bar.Children.Add(hand);
         bar.Children.Add(ToolToggle(Tool.EditText, Icons.EditText, T("Editar el texto y las imágenes de la página"), T("Editar")));
         bar.Children.Add(DropButton(Icons.Text, T("Añadir"), T("Añadir texto, imágenes, formas y marcas"), AddItems));
-        bar.Children.Add(DropButton(Icons.Note, T("Comentar"), T("Resaltar, subrayar, notas y dibujo"), CommentItems));
+        bar.Children.Add(DropButton(Icons.Note, T("Comentar"), T("Resaltar, subrayar, notas, dibujo y medidas"), () => [.. CommentItems(), new Separator(), MenuGroup(T("Medir"), MeasureItems())]));
         bar.Children.Add(DropButton(Icons.Signature, T("Firmar"), T("Firma manuscrita o con certificado"), SignItems));
         var organize = ToolToggle(Tool.Organize, Icons.Pages, T("Organizar páginas: girar, eliminar, mover, insertar, extraer y dividir"), T("Organizar"));
         bar.Children.Add(organize);
@@ -289,6 +348,22 @@ public sealed partial class MainWindow
         return button;
     }
 
+    private readonly Dictionary<string, Button> _dropButtons = [];
+
+    /// <summary>La barra enseña lo que se tiene en la mano: la flecha de elegir no va marcada mientras se pone un texto o se mide.</summary>
+    private void MarkToolbar()
+    {
+        string? from = _erasing ? Icons.Note : _placing switch
+        {
+            null => null,
+            OverlayKind.Signature or OverlayKind.Seal => Icons.Signature,
+            OverlayKind.Text or OverlayKind.Image or OverlayKind.Rectangle or OverlayKind.Ellipse or OverlayKind.Line or OverlayKind.Arrow or OverlayKind.Check or OverlayKind.Cross or OverlayKind.Dot or OverlayKind.Stamp => Icons.Text,
+            _ => Icons.Note
+        };
+        foreach (var (tool, button) in _toolButtons) button.IsChecked = tool == _tool && from is null;
+        foreach (var (icon, button) in _dropButtons) button.Background = icon == from ? Paleta.Checked : Brushes.Transparent;
+    }
+
     private Button DropButton(string icon, string text, string tip, Func<Control[]> items)
     {
         var label = new Label { Text = text, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
@@ -305,6 +380,7 @@ public sealed partial class MainWindow
             foreach (Control item in items()) flyout.Items.Add(item);
             flyout.ShowAt(button);
         };
+        _dropButtons[icon] = button;
         return button;
     }
 
@@ -408,15 +484,16 @@ public sealed partial class MainWindow
         }
         BuildKeptSection(panel);
         panel.Children.Add(Heading(T("Añadir")));
+        if (_tickForm) panel.Children.Add(WideButton(Icons.Check, T("Marcar los cuadritos"), () => _ = PlaceAsync(OverlayKind.Check)));
         panel.Children.Add(ToolGrid(
-            (Icons.Text, T("Texto"), () => _ = PlaceAsync(OverlayKind.Text)), (Icons.Image, T("Imagen"), () => _ = AddImageAsync()), (Icons.Calendar, T("Fecha"), () => _ = AddDateAsync()),
-            (Icons.Check, T("Sí"), () => _ = PlaceAsync(OverlayKind.Check)), (Icons.Cross, T("No"), () => _ = PlaceAsync(OverlayKind.Cross)), (Icons.Dot, T("Punto"), () => _ = PlaceAsync(OverlayKind.Dot)),
-            (Icons.Rectangle, T("Rectángulo"), () => _ = PlaceAsync(OverlayKind.Rectangle)), (Icons.Ellipse, T("Elipse"), () => _ = PlaceAsync(OverlayKind.Ellipse)), (Icons.Stamp, T("Sello"), () => _ = AddStampAsync()),
-            (Icons.Line, T("Línea"), () => _ = PlaceAsync(OverlayKind.Line)), (Icons.Arrow, T("Flecha"), () => _ = PlaceAsync(OverlayKind.Arrow)), (Icons.Ink, T("Dibujo"), () => _ = PlaceAsync(OverlayKind.Ink))));
+            Put(Icons.Text, T("Texto"), OverlayKind.Text, Key.X), (Icons.Image, T("Imagen"), HintOf(OverlayKind.Image), Key.None, () => _ = AddImageAsync()), (Icons.Calendar, T("Fecha"), T("Escribe la fecha de hoy donde hagas clic."), Key.None, () => _ = AddDateAsync()),
+            Put(Icons.Check, T("Sí"), OverlayKind.Check), Put(Icons.Cross, T("No"), OverlayKind.Cross), Put(Icons.Dot, T("Punto"), OverlayKind.Dot),
+            Put(Icons.Rectangle, T("Rectángulo"), OverlayKind.Rectangle), Put(Icons.Ellipse, T("Elipse"), OverlayKind.Ellipse), (Icons.Stamp, T("Sello"), HintOf(OverlayKind.Stamp), Key.K, () => _ = AddStampAsync()),
+            Put(Icons.Line, T("Línea"), OverlayKind.Line), Put(Icons.Arrow, T("Flecha"), OverlayKind.Arrow), Put(Icons.Ink, T("Dibujo"), OverlayKind.Ink)));
         panel.Children.Add(Heading(T("Comentar")));
         panel.Children.Add(ToolGrid(
-            (Icons.Highlight, T("Resaltar"), () => _ = PlaceAsync(OverlayKind.Highlight)), (Icons.Underline, T("Subrayar"), () => _ = PlaceAsync(OverlayKind.Underline)),
-            (Icons.Strike, T("Tachar", "texto"), () => _ = PlaceAsync(OverlayKind.StrikeOut)), (Icons.Note, T("Nota"), () => _ = PlaceAsync(OverlayKind.Note))));
+            Put(Icons.Highlight, T("Resaltar"), OverlayKind.Highlight, Key.U), Put(Icons.Underline, T("Subrayar"), OverlayKind.Underline),
+            Put(Icons.Strike, T("Tachar", "texto"), OverlayKind.StrikeOut), Put(Icons.Note, T("Nota"), OverlayKind.Note, Key.S)));
         panel.Children.Add(Heading(T("Firmar")));
         foreach (SavedSignature s in _prefs.Signatures.Take(3))
         {
@@ -453,10 +530,12 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Tres botones por fila. Un nombre largo («Unterstreichen») se encoge hasta que cabe.</summary>
-    private static Control ToolGrid(params (string Icon, string Text, Action Action)[] tools)
+    private Control ToolGrid(params (string Icon, string Text, Action Action)[] tools) => ToolGrid([.. tools.Select(t => (t.Icon, t.Text, "", Key.None, t.Action))]);
+
+    private Control ToolGrid(params (string Icon, string Text, string Hint, Key Letter, Action Action)[] tools)
     {
         var grid = new UniformGrid { Columns = 3 };
-        foreach (var (icon, text, action) in tools)
+        foreach (var (icon, text, hint, letter, action) in tools)
         {
             var button = new Button
             {
@@ -464,6 +543,16 @@ public sealed partial class MainWindow
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Background = Paleta.ChromeAlt, Padding = new Thickness(2, 7), Margin = new Thickness(2)
             };
             button.Click += (_, _) => action();
+            // A la izquierda del panel: encima taparía los botones de al lado.
+            if (hint.Length > 0)
+            {
+                ToolTip.SetTip(button, HintBox(letter != Key.None && _prefs.LetterTools ? $"{text} · {letter}" : text, hint));
+                ToolTip.SetPlacement(button, PlacementMode.Left);
+                // Desde el borde del panel, no desde el botón: los de las otras columnas siguen a la vista.
+                button.PointerEntered += (_, _) => ToolTip.SetHorizontalOffset(button, -button.Bounds.X - 14);
+                Avalonia.Automation.AutomationProperties.SetHelpText(button, Keyboard.Say(hint));
+            }
+            Avalonia.Automation.AutomationProperties.SetName(button, text);
             grid.Children.Add(button);
         }
         return grid;
@@ -472,8 +561,22 @@ public sealed partial class MainWindow
     private void BuildLockedPanel(StackPanel panel, DocumentSession session)
     {
         panel.Children.Add(Heading(T("PDF protegido")));
-        panel.Children.Add(Muted(T("Su autor no permite modificarlo. Se puede leer") + (session.CanCopy ? T(", copiar su texto") : "") + (session.CanPrint ? T(" e imprimir.") : ".")));
-        panel.Children.Add(WideButton(Icons.Tools, T("Escribir la contraseña…"), () => { if (session.FilePath is { } path) _ = AskPasswordAsync(path, false); }));
+        panel.Children.Add(Muted((session.CanFill ? T("Su autor no permite modificarlo, pero sí rellenar sus casillas. Se puede leer") : T("Su autor no permite modificarlo. Se puede leer")) + (session.CanCopy ? T(", copiar su texto") : "") + (session.CanPrint ? T(" e imprimir.") : ".")));
+        panel.Children.Add(WideButton(Icons.Tools, T("Escribir la contraseña…"), () => _ = UnlockAsync(session)));
+    }
+
+    /// <summary>Con la contraseña de permisos se quitan los límites. Si se podía rellenar, sin volver a abrirlo: lo rellenado se queda como está.</summary>
+    private async Task UnlockAsync(DocumentSession session)
+    {
+        if (!session.CanFill) { if (session.FilePath is { } path) await AskPasswordAsync(path, false); return; }
+        if (!await CommitAllAsync() || session != _session) return;
+        for (bool again = false; ; again = true)
+        {
+            string? password = await PasswordForAsync(session.DisplayName, again);
+            if (password is null || session != _session) return;
+            if (session.Unlock(password)) break;
+        }
+        SetStatus(T("Ya no tiene límites: se puede modificar."));
     }
 
     // ───────────────────────── Acciones sueltas ─────────────────────────
@@ -492,6 +595,10 @@ public sealed partial class MainWindow
             string file = path;
             var (image, aspect) = await Task.Run(() => Pictures.ForPdf(file));
             await PlaceAsync(OverlayKind.Image, new OverlaySpec { Kind = OverlayKind.Image, Text = below }, image, aspect / OverlayService.CaptionGrowth(below));
+            if (_placing != OverlayKind.Image || below.Length > 0) return;
+            var small = await Task.Run(() => Pictures.Small(file));
+            // Entretanto se ha podido coger otra herramienta: la miniatura no es suya.
+            if (_placing == OverlayKind.Image && _placingImage == image) _ghost = small is null ? null : new Image { Source = small };
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { SetStatus(T($"No se pudo abrir la imagen: {Reason.Of(e)}"), Paleta.Bad); }
     }
@@ -589,33 +696,45 @@ public sealed partial class MainWindow
 
     private async Task AskPasswordAsync(string path, bool again)
     {
-        string? password = await Dialogs.AskTextAsync(this, T("PDF protegido"), (again ? T("Esa contraseña no es correcta. ") : "") + T($"Escribe la contraseña de «{Path.GetFileName(path)}»."), secret: true);
-        if (password is not null) LoadFile(path, password);
+        if (await PasswordForAsync(Path.GetFileName(path), again) is { } password) LoadFile(path, password);
     }
+
+    private Task<string?> PasswordForAsync(string name, bool again) =>
+        Dialogs.AskTextAsync(this, T("PDF protegido"), (again ? T("Esa contraseña no es correcta. ") : "") + T($"Escribe la contraseña de «{name}»."), secret: true);
 
     /// <summary>Guardar un PDF que tenía contraseña lo deja sin ella: se avisa una vez.</summary>
     private async Task<bool> ConfirmUnprotectAsync()
     {
         if (_session is { Limited: true } limited) return await KeepLimitsAsync(limited);
-        if (_session is not { LosesPassword: true } || _unprotectAccepted || _testing) return true;
-        if (await Dialogs.AskAsync(this, T("Guardar sin contraseña"), T("Este PDF tenía contraseña. Al guardarlo quedará sin ella y cualquiera podrá abrirlo."), T("Guardar sin contraseña"), T("Cancelar")) != T("Guardar sin contraseña")) return false;
-        return _unprotectAccepted = true;
+        if (_session is not { LosesPassword: true } || _unprotectAccepted || Silent) return true;
+        return await KeepPasswordAsync(_session);
+    }
+
+    /// <summary>Lo normal es que siga con su contraseña; quitársela es lo que hay que pedir. Se pregunta una vez.</summary>
+    private async Task<bool> KeepPasswordAsync(DocumentSession session)
+    {
+        string same = T("Con la misma contraseña"), none = T("Sin contraseña");
+        string answer = await Dialogs.AskAsync(this, T("Este PDF tiene contraseña"), T("Puede seguir con la que has escrito para abrirlo, o quedarse sin ninguna: entonces podrá abrirlo cualquiera.")
+            + (session.OtherMayOpen ? "\n\n" + T("Si tenía otra contraseña solo para abrirlo, esa dejará de valer: se abrirá con la que has escrito.") : ""), same, none, T("Cancelar"));
+        if (answer == same) session.KeepPassword();
+        else if (answer == none) _unprotectAccepted = true;
+        return answer == same || answer == none;
     }
 
     /// <summary>Su autor le puso límites y no se ha dado su contraseña: lo que se guarde los lleva también. Se dice una vez.</summary>
     private async Task<bool> KeepLimitsAsync(DocumentSession session)
     {
-        if (!_testing && !await YesAsync(T("Se guarda con sus límites"), T("El autor de este PDF limitó lo que se puede hacer con él, y lo que guardes llevará los mismos límites. Su contraseña de permisos dejará de valer en el fichero nuevo: si la sabes, quítaselos antes en Herramientas › Quitar la contraseña."), T("Guardar con sus límites"), T("Cancelar"))) return false;
+        if (!Silent && !await YesAsync(T("Se guarda con sus límites"), T("El autor de este PDF limitó lo que se puede hacer con él, y lo que guardes llevará los mismos límites. Su contraseña de permisos dejará de valer en el fichero nuevo: si la sabes, quítaselos antes en Herramientas › Quitar la contraseña."), T("Guardar con sus límites"), T("Cancelar"))) return false;
         session.KeepLimits();
         return true;
     }
 
     /// <summary>Lo mismo para lo que se saca del documento: páginas sueltas, una copia, el correo o el firmado.</summary>
-    private async Task<bool> UnprotectedOutAsync(DocumentSession session, string what) => session.Limited ? await KeepLimitsAsync(session) : !session.LosesPassword || _unprotectAccepted || _testing
-        || await YesAsync(T("Irá sin contraseña"), T($"Este PDF tenía contraseña, y {what} no la llevará: cualquiera podrá abrirlo. Para que la lleve, ponle una antes en Herramientas › Proteger."), T("Seguir sin contraseña"), T("Cancelar"));
+    private async Task<bool> UnprotectedOutAsync(DocumentSession session, string what) => session.Limited ? await KeepLimitsAsync(session) : !session.LosesPassword || _unprotectAccepted || Silent
+        || await KeepPasswordAsync(session);
 
     /// <summary>Si no se ha podido rehacer limpio, lo borrado sigue dentro: quien lo recibe podría recuperarlo.</summary>
-    private async Task<bool> StillInsideAsync(DocumentSession session, string yes) => session.NotCleanBecause is not { } why || _testing
+    private async Task<bool> StillInsideAsync(DocumentSession session, string yes) => session.NotCleanBecause is not { } why || Silent
         || await YesAsync(T("Lo borrado sigue dentro"), T($"No se ha podido rehacer el fichero limpio ({why}), así que lo que has borrado o cambiado sigue dentro, aunque no se vea."), yes, T("Cancelar"));
 
     private async Task ShowPropertiesAsync()
@@ -658,7 +777,7 @@ public sealed partial class MainWindow
         }
         rows.Add((T("Versión"), "PDF " + System.Text.Encoding.ASCII.GetString(session.Bytes, 5, 3)));
         rows.Add((T("Firma digital"), session.IsSigned ? T("Sí (sin comprobar: Firmar › Comprobar las firmas del documento)") : T("No")));
-        rows.Add((T("Contraseña"), session.WasProtected ? session.CanModify ? T("Sí") : T("Sí, y no permite modificarlo") : T("No")));
+        rows.Add((T("Contraseña"), session.HasPassword ? session.CanModify ? T("Sí") : T("Sí, y no permite modificarlo") : T("No")));
         if (!session.CanModify) return rows;
         try
         {
@@ -674,7 +793,7 @@ public sealed partial class MainWindow
                 if (PdfAccess.Get(document, document.Trailer, "Info") is PdfDictionary info)
                     foreach (var (key, name) in new[] { ("Title", T("Título")), ("Author", T("Autor")), ("Subject", T("Asunto")), ("Keywords", T("Palabras clave")), ("Creator", T("Creado con")), ("Producer", T("Generado por")), ("CreationDate", T("Creado")), ("ModDate", T("Modificado")) })
                         if (PdfAccess.ReadText(PdfAccess.Get(document, info, key)) is { Length: > 0 } whole && (whole.Length > 2000 ? whole[..2000] + "…" : whole) is var value)
-                            rows.Add((name, key.EndsWith("Date") ? OverlayService.ReadDate(value) is { } at ? DayAndTime(at) : value : value));
+                            rows.Add((name, key.EndsWith("Date", StringComparison.Ordinal) ? OverlayService.ReadDate(value) is { } at ? DayAndTime(at) : value : value));
             }
         }
         catch (Exception e) when (CalioPdf.Core.Editing.TextEditService.IsEngineRefusal(e)) { }

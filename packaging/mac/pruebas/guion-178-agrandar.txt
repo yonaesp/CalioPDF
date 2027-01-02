@@ -1,0 +1,21 @@
+# Agrandar la letra de un texto de una línea: crece hacia la derecha mientras haya sitio, y no se parte (#195, 2-ene-2027)
+open /workspace/bench-out/sab-hojas.pdf
+wait 1000
+tool edit
+clicktext 2 HOJA2
+panelset Tamaño en puntos=60
+apply
+sizeis 2 60 HOJA2
+pagesare HOJA1 HOJA2 HOJA3 HOJA4 HOJA5
+clicktext 1 La maniobra
+panelset Tamaño en puntos=26
+apply
+sizeis 1 26 La maniobra acaba
+# Lo de alrededor, igual
+dochas sí La obra empieza
+dochas sí Obra nueva
+clicktext 1 OBRA CIVIL
+panelset Tamaño en puntos=8
+apply
+sizeis 1 8 OBRA CIVIL
+quit

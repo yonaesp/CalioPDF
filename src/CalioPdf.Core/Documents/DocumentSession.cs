@@ -91,34 +91,74 @@ public sealed class DocumentSession : IDisposable
         CanFill = CanModify || (allowed & (32 | 256)) != 0;
         AllAllowed = Render.AllAllowed;
         (_password, _allowed) = (password ?? "", allowed);
-        // El autor no deja modificarlo y no se ha abierto con la contraseña de permisos: solo se ve.
-        if (!CanModify) return;
+        // Si también se abre sin ninguna, la que se ha escrito es la de permisos.
+        if (_password.Length > 0)
+            try { using PdfiumDocument plain = PdfiumDocument.Open(bytes); _freely = plain.Permissions; }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // La de permisos abre, pero puede haber otra solo para abrirlo, y esa no se sabe cuál es.
+                try { var check = PdfDocument.Open(bytes); check.Authenticate(_password); OtherMayOpen = check.PasswordAuthenticationRole != KillerPdf.Engine.Security.PdfPasswordAuthenticationRole.User; }
+                catch (Exception x) when (x is not OutOfMemoryException) { OtherMayOpen = true; }
+            }
+        // El autor no deja modificarlo y no se ha abierto con la contraseña de permisos: solo se ve. Si deja rellenarlo, las casillas hay que
+        // poder leerlas y escribirlas: va también sin cifrar, y lo que salga lleva sus mismos límites (Limited).
+        if (!CanFill) return;
+        if (!AllAllowed) _sealed = bytes;
         Bytes = Render.SaveCopy(removeSecurity: true);
         Render.Dispose();
         Render = PdfiumDocument.Open(Bytes);
         _saved = _current;
     }
 
-    public bool CanPrint { get; } = true;
+    public bool CanPrint { get; private set; } = true;
     /// <summary>Sin ningún límite: no estaba protegido, o se ha abierto con la contraseña de permisos.</summary>
     public bool AllAllowed { get; private set; } = true;
     private string _password = "";
     private uint _allowed;
-    public bool CanModify { get; } = true;
+    private uint? _freely;
+    /// <summary>La de abrirlo, cuando se sabe y no es la de permisos.</summary>
+    private string? _opening;
+    /// <summary>El fichero como venía, mientras tenga límites: con él se comprueba la contraseña de permisos, aunque entretanto se haya guardado encima.</summary>
+    private byte[]? _sealed;
+    /// <summary>Con qué protección se guardó la última vez.</summary>
+    private PdfPasswordEncryptionOptions? _savedWith;
+
+    /// <summary>Se ha abierto con la de permisos, y puede que tuviera otra solo para abrirlo: esa no se puede conservar.</summary>
+    public bool OtherMayOpen { get; private set; }
+
+    /// <summary>Con la contraseña de permisos deja de tener límites sin volver a abrirlo, y lo rellenado se queda. False si no es esa.</summary>
+    public bool Unlock(string password)
+    {
+        if (_sealed is null) return false;
+        try { using PdfiumDocument open = PdfiumDocument.Open(_sealed, password); if (!open.AllAllowed) return false; }
+        catch (Exception e) when (e is not OutOfMemoryException) { return false; }
+        // Quien no la sepa sigue como estaba: con la de abrirlo, si la había, y con los mismos límites.
+        (_opening, _freely, _password, _allowed, _sealed) = (_password, _allowed, password, uint.MaxValue, null);
+        CanPrint = CanModify = CanFill = CanCopy = AllAllowed = true;
+        // Lo que se guardó con límites lleva una contraseña de permisos al azar: al guardarlo otra vez vuelve a llevar la buena.
+        if (_savedWith is not null) _protectionChanged = Dirty = true;
+        Protection = null;
+        Changed?.Invoke();
+        return true;
+    }
+    public bool CanModify { get; private set; } = true;
     /// <summary>Su autor deja rellenar las casillas, aunque no deje cambiar lo demás.</summary>
-    public bool CanFill { get; } = true;
-    public bool CanCopy { get; } = true;
+    public bool CanFill { get; private set; } = true;
+    public bool CanCopy { get; private set; } = true;
 
     /// <summary>El fichero venía cifrado: al guardarlo queda sin contraseña, y hay que decirlo.</summary>
     public bool WasProtected { get; private set; }
 
+    /// <summary>Venía con contraseña o con límites. Hay PDF cifrados sin ninguna de las dos cosas: se abren solos y dejan hacerlo todo, y ahí no hay nada que perder ni que preguntar.</summary>
+    public bool HasPassword => WasProtected && !(_password.Length == 0 && AllAllowed);
+
     /// <summary>Lo que salga de aquí irá sin la contraseña que traía.</summary>
-    public bool LosesPassword => WasProtected && CanModify && Protection is null;
+    public bool LosesPassword => HasPassword && CanFill && Protection is null;
 
     /// <summary>La contraseña y los permisos que se ponen al guardar; null, sin protección. En memoria se trabaja siempre sin cifrar.</summary>
     public PdfPasswordEncryptionOptions? Protection { get; private set; }
 
-    /// <summary>Su autor deja cambiarlo, pero no todo, y no se ha dado su contraseña: lo que se guarde tiene que llevar los mismos límites.</summary>
+    /// <summary>Su autor deja cambiarlo o rellenarlo, pero no todo, y no se ha dado su contraseña: lo que se guarde tiene que llevar los mismos límites.</summary>
     public bool Limited => LosesPassword && !AllAllowed;
 
     /// <summary>Le deja puestos los límites y la contraseña que traía. La de permisos no se sabe: va una al azar, y con la de antes ya no se podrán quitar en este fichero.</summary>
@@ -134,12 +174,27 @@ public sealed class DocumentSession : IDisposable
         };
     }
 
+    /// <summary>Al guardarlo sigue con la contraseña con la que se abrió, y con los límites que tuviera quien no la sabe.</summary>
+    public void KeepPassword()
+    {
+        if (Limited) { KeepLimits(); return; }
+        if (!LosesPassword) return;
+        uint allowed = _freely ?? uint.MaxValue;
+        bool May(int bit) => (allowed & 1u << bit - 1) != 0;
+        Protection = new PdfPasswordEncryptionOptions
+        {
+            UserPassword = _opening ?? (_freely is null ? _password : ""), OwnerPassword = _password, Algorithm = PdfPasswordEncryptionAlgorithm.Aes256Cbc,
+            AllowLowQualityPrinting = May(3), AllowHighQualityPrinting = May(3) && May(12), AllowDocumentModification = May(4), AllowContentCopying = May(5),
+            AllowAnnotationModification = May(6), AllowFormFilling = May(6) || May(9), AllowDocumentAssembly = May(4) || May(11)
+        };
+    }
+
     /// <summary>Este documento ha salido de otro: con su contraseña y sus límites, o sabiendo que los pierde.</summary>
     public DocumentSession From(DocumentSession? other)
     {
         if (other is null) return this;
         Protection = other.Protection;
-        if (other.LosesPassword) (WasProtected, AllAllowed, _password, _allowed) = (true, other.AllAllowed, other._password, other._allowed);
+        if (other.LosesPassword) (WasProtected, AllAllowed, _password, _allowed, _freely, _opening, OtherMayOpen) = (true, other.AllAllowed, other._password, other._allowed, other._freely, other._opening, other.OtherMayOpen);
         return this;
     }
 
@@ -611,19 +666,26 @@ public sealed class DocumentSession : IDisposable
     public IReadOnlyList<int> PageIds => _current.PageIds;
 
     /// <summary>Le pone a unos bytes la contraseña de este documento, si tiene una puesta: para las partes que se sacan de él.</summary>
-    public byte[] Locked(byte[] bytes) => Protection is null ? bytes : PdfDocumentEncryptionWriter.EncryptWithPasswords(PdfDocument.Open(bytes), Protection);
+    public byte[] Locked(byte[] bytes)
+    {
+        // Lo normal es que ya se haya preguntado. Si alguien no lo ha hecho, los límites del autor van igual.
+        KeepLimits();
+        // Si venía con contraseña, su firma ya no vale desde que se le quitó para abrirlo: negarse a guardarlo por ella no salvaba nada.
+        return Protection is null ? bytes : PdfDocumentEncryptionWriter.EncryptWithPasswordsWithReport(PdfDocument.Open(bytes), Protection, allowSignatureInvalidation: WasProtected, replaceDanglingReferences: true).Data.ToArray();
+    }
 
     public bool Save(string path)
     {
         FixSignatures();
         // Lo que se guarda es esto: si mientras se escribe cambia algo, eso sigue sin guardar.
         DocumentVersion saving = _current;
+        KeepLimits();
         PdfPasswordEncryptionOptions? protection = Protection;
         var (bytes, clean) = BuildSaveBytes();
         bytes = Locked(bytes);
         // Primero entero a un fichero de paso, que se crea nuevo: ni se deja a medias el bueno ni se escribe encima de otra cosa.
         // Un enlace a un fichero de otro sitio sigue siendo un enlace: se guarda en el de verdad.
-        string target = RealPath(path);
+        string target = SafeFile.RealPath(path);
         string temp = $"{target}.{Guid.NewGuid().ToString("N")[..8]}.guardando";
         try
         {
@@ -633,23 +695,16 @@ public sealed class DocumentSession : IDisposable
             // Hasta el disco de verdad antes de quitar el bueno: si no, un apagón puede dejar en su sitio un fichero de ceros.
             using (var file = new FileStream(temp, how)) { file.Write(bytes); file.Flush(flushToDisk: true); }
             if (OperatingSystem.IsWindows()) KeepAccess(target, temp);
-            File.Move(temp, target, overwrite: true);
+            SafeFile.Replace(temp, target);
         }
         catch { try { File.Delete(temp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } throw; }
         FilePath = path;
         Remember(bytes);
-        _saved = saving;
+        (_saved, _savedWith) = (saving, protection);
         _protectionChanged = !ReferenceEquals(Protection, protection);
         Dirty = _protectionChanged || !ReferenceEquals(_current, saving);
         Changed?.Invoke();
         return clean;
-    }
-
-    private static string RealPath(string path)
-    {
-        try { return File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path; }
-        // Roto, en círculo, o en un disco que no sabe de enlaces: se guarda donde se ha pedido.
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException) { return path; }
     }
 
     /// <summary>En Windows, los permisos propios del fichero. Los que solo hereda de su carpeta ya los tiene el nuevo.</summary>

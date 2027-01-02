@@ -73,6 +73,9 @@ public static class PrintPlan
     /// <summary>De más hojas que estas no se hace un póster: sería un descuido.</summary>
     public const int MostTiles = 400;
 
+    /// <summary>Las caras como las llama Windows (System.Drawing.Printing.Duplex): una, 1; por el borde largo, 2 (Vertical); por el corto, 3 (Horizontal). Aquí y no al imprimir, para probarlo sin Windows.</summary>
+    public static int WindowsSides(PrintSides sides) => sides switch { PrintSides.LongEdge => 2, PrintSides.ShortEdge => 3, _ => 1 };
+
     /// <param name="paper">El papel elegido, o nada para que lo decida el tamaño de cada página.</param>
     public static IReadOnlyList<PrintSheet> Make(IReadOnlyList<PrintPage> pages, PrintSetup setup, PrintPaper? paper, IReadOnlyList<PrintPaper> papers, PrintPaper usual) => setup.Layout switch
     {

@@ -89,7 +89,7 @@ public sealed partial class MainWindow
     private int WidgetOf(FormField field) => Math.Max(0, _fields.Where(f => f.Name == field.Name).ToList().FindIndex(f => f.ObjectNumber == field.ObjectNumber));
 
     /// <summary>El orden de Tab, página a página: por filas, por columnas o el que se le haya puesto a mano.</summary>
-    private List<FormField> TabOrder() => [.. _fields.Where(f => f.Fillable).GroupBy(f => f.Page).OrderBy(g => g.Key).SelectMany(g => InTabOrder(_pages[g.Key], g))];
+    private List<FormField> TabOrder() => [.. _fields.Where(f => f.Fillable || f is { Kind: FormKind.Signature, Value: "" } or { Kind: FormKind.Button }).GroupBy(f => f.Page).OrderBy(g => g.Key).SelectMany(g => InTabOrder(_pages[g.Key], g))];
 
     private static IEnumerable<FormField> InTabOrder(PageView view, IEnumerable<FormField> fields)
     {
@@ -144,9 +144,11 @@ public sealed partial class MainWindow
             ScrollTo(page, field.Bounds);
             _scroll.Focus();
             foreach (PageView p in _pages) p.Redraw();
-            SetStatus(field.Kind is FormKind.Check or FormKind.Radio ? T($"{field.Label}: Espacio la marca · Tab, la siguiente") : T($"{field.Label}: Espacio abre la lista · Tab, la siguiente"));
+            SetStatus(FieldHint(field));
             return;
         }
+        if (field.Kind == FormKind.Signature) { _ = SignWithCertificateAsync(field); return; }
+        if (field.Kind == FormKind.Button) { _ = PressAsync(field); return; }
         if (field.Kind == FormKind.Check) _ = FillAsync(field, field.On ? "" : "x");
         else if (field.Kind == FormKind.Radio) { if (!field.On) _ = FillAsync(field, field.OnValue); }
         else ShowOptions(field);
@@ -155,8 +157,20 @@ public sealed partial class MainWindow
     private async Task<bool> FillAsync(FormField field, params string[] values)
     {
         string name = field.Name;
-        return await RunEditAsync(b => FormService.Fill(b, new Dictionary<string, IReadOnlyList<string>> { [name] = values }), T($"{field.Label}: hecho."), fill: true);
+        if (!await RunEditAsync(b => FormService.Fill(b, new Dictionary<string, IReadOnlyList<string>> { [name] = values }), T($"{field.Label}: hecho."), fill: true)) return false;
+        // Con Tab ya se está en la siguiente: abajo se dice en cuál.
+        if ((_filling?.Field ?? _focusField) is { } now && now.Name != name) SetStatus(FieldHint(now));
+        return true;
     }
+
+    private static string FieldHint(FormField field) => field.Kind switch
+    {
+        FormKind.Text => T($"{field.Label} · Tab, la siguiente · Esc, dejarla como estaba"),
+        FormKind.Check or FormKind.Radio => T($"{field.Label}: Espacio la marca · Tab, la siguiente"),
+        FormKind.Signature => T($"{field.Label}: falta firmar. Espacio la firma con tu certificado · Tab, la siguiente"),
+        FormKind.Button => T($"{field.Label}: Espacio lo pulsa · Tab, la siguiente"),
+        _ => T($"{field.Label}: las flechas la cambian · Espacio abre la lista · Tab, la siguiente")
+    };
 
     private void ShowOptions(FormField field)
     {
@@ -176,6 +190,9 @@ public sealed partial class MainWindow
         }
         if (field.Editable) { menu.Items.Add(new Separator()); menu.Items.Add(Item(T("Escribir otra cosa…"), "", () => StartFilling(field))); }
         _openMenu = menu;
+        // La flecha empieza por la elegida.
+        int chosenAt = field.Options.Take(3000).ToList().FindIndex(o => now.Contains(o.Value));
+        menu.Opened += (_, _) => Dispatcher.UIThread.Post(() => (menu.ContainerFromIndex(Math.Max(0, chosenAt)) as MenuItem)?.Focus(NavigationMethod.Directional), DispatcherPriority.Input);
         menu.Open(page);
     }
 
@@ -224,7 +241,7 @@ public sealed partial class MainWindow
         else OfferWritten(page, box, field);
         FocusBox(box, all: true);
         if (field.IsDate && !_testing) Dispatcher.UIThread.Post(() => { if (_filling?.Box == box) FlyoutBase.ShowAttachedFlyout(box); }, DispatcherPriority.Input);
-        SetStatus(T($"{field.Label} · Tab, la siguiente · Esc, dejarla como estaba"));
+        SetStatus(FieldHint(field));
     }
 
     private Flyout DateFlyout(TextBox box)
@@ -321,6 +338,12 @@ public sealed partial class MainWindow
         }
         if (_focusField is not { } focus) return false;
         if (key == Key.Escape) { _focusField = null; foreach (PageView p in _pages) p.Redraw(); SetStatus(""); return true; }
+        if (key is Key.Up or Key.Down && focus is { Kind: not (FormKind.Check or FormKind.Radio or FormKind.Signature or FormKind.Button), MultiSelect: false, Options.Count: > 0 })
+        {
+            int at = focus.Options.ToList().FindIndex(o => o.Value == focus.Value), to = Math.Clamp(at + (key == Key.Down ? 1 : -1), 0, focus.Options.Count - 1);
+            if (to != at) _ = FillAsync(focus, focus.Options[to].Value);
+            return true;
+        }
         if (key is not (Key.Space or Key.Enter)) return false;
         Enter(focus, clicked: true);
         return true;

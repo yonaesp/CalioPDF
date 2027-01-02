@@ -77,10 +77,12 @@ public sealed class SignaturePad : Control
 /// <summary>Dibuja una firma guardada (trazos o contornos) encajada en su sitio.</summary>
 public sealed class SignaturePreview(OverlaySpec spec, double aspect) : Control
 {
-    public override void Render(DrawingContext context)
+    public override void Render(DrawingContext context) => Draw(context, new Rect(Bounds.Size));
+
+    public void Draw(DrawingContext context, Rect box)
     {
-        double w = Math.Min(Bounds.Width, Bounds.Height * aspect), h = w / aspect;
-        double x0 = (Bounds.Width - w) / 2, y0 = (Bounds.Height - h) / 2;
+        double w = Math.Min(box.Width, box.Height * aspect), h = w / aspect;
+        double x0 = box.X + (box.Width - w) / 2, y0 = box.Y + (box.Height - h) / 2;
         IBrush ink = new SolidColorBrush(Color.Parse(spec.Color));
         Point P(double x, double y) => new(x0 + x * w, y0 + y * h);
         if (spec.Path is { } path)

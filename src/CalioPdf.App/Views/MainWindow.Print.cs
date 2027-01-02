@@ -22,7 +22,7 @@ public sealed partial class MainWindow
     {
         if (_session is not { } session) { SetStatus(T("Abre antes un PDF.")); return; }
         if (!session.CanPrint) { SetStatus(T("El autor de este PDF no permite imprimirlo."), Paleta.Bad); return; }
-        if (!await CommitAllAsync()) return;
+        if (!await CommitOutAsync()) return;
         if (OperatingSystem.IsMacOS()) { await PrintOnMacAsync(session, only, view); return; }
         IReadOnlyList<string> printers = await Task.Run(Printing.Printers);
         if (printers.Count == 0) { await Dialogs.AskAsync(this, T("Imprimir"), T("No hay ninguna impresora instalada en este equipo."), T("Cerrar")); return; }
@@ -42,7 +42,7 @@ public sealed partial class MainWindow
                 using PdfiumDocument copy = PdfiumDocument.Open(bytes);
                 Printing.Print(copy, job, name, sheet => Avalonia.Threading.Dispatcher.UIThread.Post(() => SetStatus(T($"Imprimiendo… hoja {sheet} de {total}"))));
             });
-            SetStatus(T($"Enviado a {job.Printer}: {Plural(total, T("hoja"), T("hojas"))}") + (job.Copies > 1 ? T($", {job.Copies} copias.") : "."), Paleta.Good);
+            SetStatus(T($"Enviado a {job.Printer}: {Plural(job.Papers, T("hoja"), T("hojas"))}") + (job.Copies > 1 ? T($", {job.Copies} copias.") : "."), Paleta.Good);
         }
         catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); SetStatus(T($"No se pudo imprimir: {Reason.Of(e)}"), Paleta.Bad); }
     }
@@ -223,7 +223,7 @@ public sealed partial class MainWindow
             PrintPiece? first = one.Pieces.FirstOrDefault();
             document.Text = first is null ? T("Cara en blanco") : T($"Página {first.Page.Index + 1}: {Millimetres(first.Page.Area.Width, first.Page.Area.Height)}");
             onPaper.Text = $"{one.Paper.Name} · {Millimetres(one.Width, one.Height)}" + (first is null ? "" : $" · {T($"al {(first.Scale * 100).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)} %")}");
-            int both = job.Sides == PrintSides.One ? job.Sheets.Count : (job.Sheets.Count + 1) / 2;
+            int both = job.Papers;
             at.Text = job.Sides == PrintSides.One ? T($"Hoja {index + 1} de {job.Sheets.Count}") : T($"Cara {index + 1} de {job.Sheets.Count}") + " · " + Plural(both, T("hoja"), T("hojas"));
             // Lo que se va a perder o a encoger, antes de gastar papel.
             PrintBox ends = one.Printable;

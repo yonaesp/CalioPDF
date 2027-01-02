@@ -1,0 +1,80 @@
+# Lo que encontró el crítico de uso de la 1.6.0, con el teclado del sistema (docs/revision-1.6.0.md, «Uso»)
+open /workspace/bench-out/impreso.pdf
+wait 1200
+save /tmp/uso.pdf
+open /tmp/uso.pdf
+wait 1200
+# ── 5. El aviso de guardar no asusta
+save /tmp/uso.pdf
+told Guardado en uso.pdf
+# ── 1. Con el menú abierto, las flechas son del menú: la segunda opción es Subrayar
+realkeys alt+c Down Return
+placingis Underline
+realkeys Escape
+placingis nada
+# Cada orden tiene su letra
+realkeys alt+c t
+placingis StrikeOut
+realkeys Escape
+realkeys alt+m m
+placingis Distance
+# ── 25. La barra enseña lo que se tiene en la mano
+buttonis Select=no|Comentar=sí
+realkeys Escape
+buttonis Select=sí|Comentar=no
+place Text
+buttonis Select=no|Añadir=sí
+realkeys Escape
+# ── 3. «Editar» sin ratón
+realkeys alt+e e
+toolis EditText
+realkeys Tab Tab
+told Intro lo edita
+realkeys shift+Tab Return
+realkeys End
+realtype  corregido
+realkeys ctrl+Return
+told Línea editada
+save /tmp/uso.pdf
+ondisk corregido
+realkeys Tab
+told Intro lo edita
+tool select
+# ── 4. Lo buscado queda seleccionado, y «Subrayar» lo subraya
+realkeys ctrl+f
+realtype apellidos
+realkeys Return Escape
+selis apellidos
+realkeys alt+c s
+onpages 1
+told Subrayado
+undo
+# Mayúsculas y flechas no se paran en un hueco grande: hasta arriba del todo
+realkeys ctrl+f
+realtype Firma
+realkeys Return Escape
+realkeys shift+Up shift+Up shift+Up shift+Up shift+Up shift+Up shift+Up shift+Up shift+Up shift+Up shift+Up shift+Up
+seltext
+realkeys Escape
+# ── 15 y 16. Reemplazar: Tab va a la segunda casilla, y Esc la cierra desde donde sea
+realkeys ctrl+h shift+Tab ctrl+a
+realtype apellidos
+realkeys Tab
+realtype apodo
+realkeys Return
+told 1 cambio hecho
+realkeys Tab Escape
+realkeys ctrl+h
+realkeys Escape
+# Un submenú, con sus letras, y se cierra
+realkeys alt+a n
+realkeys Escape Escape Escape
+# ── 13. De Organizar se sale con Esc y con su botón
+presstool Organize
+toolis Organize
+realkeys Escape Escape
+toolis Select
+presstool Organize
+presstool Organize
+toolis Select
+quit

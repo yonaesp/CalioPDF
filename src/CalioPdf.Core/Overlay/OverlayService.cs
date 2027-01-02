@@ -36,7 +36,7 @@ public sealed partial class OverlayService(FontResolver fonts)
             ILookup<int, CommentReply> replies = Replies(document, annots);
             for (int i = 0; i < annots.Count && items.Count < MostItems && room > 0; i++)
             {
-                if (annots[i] is not PdfIndirectReference reference || !seen.Add((p, reference.ObjectNumber)) || Resolve(document, reference) is not PdfDictionary a) continue;
+                if (annots[i] is not PdfIndirectReference reference || !seen.Add((p, reference.ObjectNumber)) || Known(document, reference) is not { } a) continue;
                 string subtype = (Get(document, a, "Subtype") as PdfName)?.ValueAsLatin1() ?? "";
                 if (!Editable.Contains(subtype) || a.ContainsKey(N("IRT"))) continue;
                 if (((int)Number(Get(document, a, "F")) & 2) != 0) continue; // oculta
@@ -56,6 +56,13 @@ public sealed partial class OverlayService(FontResolver fonts)
             }
         }
         return items;
+    }
+
+    /// <summary>Una anotación, o null si no se puede leer: una mal escrita (la de una firma dañada, por ejemplo) no puede dejar sin las demás.</summary>
+    private static PdfDictionary? Known(PdfDocument document, PdfIndirectReference reference)
+    {
+        try { return Resolve(document, reference) as PdfDictionary; }
+        catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { return null; }
     }
 
     /// <summary>Los cuartos de vuelta con que se ve una página.</summary>

@@ -1,0 +1,90 @@
+# Lo que se podía romper sin que fallase ninguna prueba (docs/revision-1.6.0.md, «Pruebas»): se pulsa el control de verdad y se mira el fichero. Los PDF, bench-out/sabotajes/hacer.py
+# ── 1. «Guardar como» no toca el original
+copyfile /workspace/bench-out/sab-hojas.pdf|/tmp/s1.pdf
+open /tmp/s1.pdf
+wait 1200
+place Check
+mouse 1 300,300
+wait 600
+nextfile /tmp/s1-otro.pdf
+realkeys ctrl+shift+s
+wait 1500
+samefile /tmp/s1.pdf|/workspace/bench-out/sab-hojas.pdf|sí
+samefile /tmp/s1-otro.pdf|/workspace/bench-out/sab-hojas.pdf|no
+docis s1-otro.pdf
+dirtyis False
+# ── 2 y 16. Deshacer un paso de dos no lo da por guardado; «No guardar» cierra y no escribe
+copyfile /tmp/s1-otro.pdf|/tmp/s1-igual.pdf
+place Check
+mouse 1 300,350
+wait 600
+place Cross
+mouse 1 300,400
+wait 600
+realkeys Escape
+realkeys ctrl+z
+dirtyis True
+realkeys ctrl+y
+dirtyis True
+realkeys ctrl+z
+closeasking
+windowsays sin guardar
+dialogpress No guardar
+wait 600
+docs 0
+samefile /tmp/s1-otro.pdf|/tmp/s1-igual.pdf|sí
+# ── 4. Lo que se desmarca en la lista de tachar se queda
+open /workspace/bench-out/datos.pdf
+form tachar-datos|dni=sí|tarjeta=sí
+wait 600
+dialogok
+wait 1500
+strikes 8 8|12345678Z
+press A58818501
+strikes 7 8|A58818501
+# ── 10. Las herramientas hacen caso de lo que se elige en el desplegable
+open /workspace/bench-out/sab-hojas.pdf
+wait 1000
+tooldialog a-imágenes
+choose Formato=JPG
+nextfile /tmp/imagenes
+dialogok
+wait 4000
+filesin /tmp/imagenes|*.jpg|5
+# ── 11. «Palabra entera» vale también para «Reemplazar todos»
+realkeys ctrl+h
+press Palabra entera
+find obra
+foundare 3
+replacewith finca
+press Todos
+wait 1500
+dochas sí La finca empieza
+dochas sí maniobra
+# ── 26. Y «Aa» distingue mayúsculas
+undo
+press Palabra entera
+press Distinguir mayúsculas y tildes
+find OBRA
+foundare 1
+realkeys Escape
+# ── 12. El tamaño de la letra se cambia desde el panel
+tool edit
+clicktext 2 HOJA2
+panelset Tamaño en puntos=30
+apply
+sizeis 2 30 HOJA2
+# ── 14. «Ningún cambio» cierra el documento de verdad
+addcert /workspace/bench-out/firma/pki/firma.p12|prueba
+open /workspace/bench-out/sab-hojas.pdf
+wait 1000
+dialog cert
+wait 800
+press Más opciones
+choose Después=Ningún cambio: el documento queda cerrado
+press Poner un sello visible en la página
+nextfile /tmp/cerrado.pdf
+dialogok
+wait 4000
+certifies /tmp/cerrado.pdf Nothing
+quit

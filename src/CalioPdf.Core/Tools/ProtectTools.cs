@@ -24,8 +24,8 @@ public static partial class ProtectTools
             Words = T("cifrar permisos clave seguridad bloquear encriptar"), Accept = T("Proteger"),
             Fields =
             [
-                new("abrir", T("Contraseña para abrirlo"), FieldKind.Password) { Hint = T("Vacía: cualquiera lo abre, pero con los límites de abajo") },
-                new("permisos", T("Contraseña para cambiar los permisos"), FieldKind.Password) { Hint = T("Obligatoria si se quita algún permiso") },
+                new("abrir", T("Contraseña para abrirlo"), FieldKind.Password) { Twice = true, Hint = T("Vacía: cualquiera lo abre, pero con los límites de abajo") },
+                new("permisos", T("Contraseña para cambiar los permisos"), FieldKind.Password) { Twice = true, Hint = T("Obligatoria si se quita algún permiso") },
                 new("imprimir", T("Dejar imprimir"), FieldKind.Check, "sí"), new("copiar", T("Dejar copiar el texto"), FieldKind.Check, "sí"),
                 new("modificar", T("Dejar modificarlo"), FieldKind.Check, "sí"), new("comentar", T("Dejar comentar y rellenar formularios"), FieldKind.Check, "sí")
             ]
@@ -61,7 +61,7 @@ public static partial class ProtectTools
                 new("invisible", T("Texto invisible (el que deja un OCR)"), FieldKind.Check, "no")
             ]
         },
-        new("aplanar", Group, T("Aplanar"), "Layers", T("Los comentarios, los objetos añadidos y los formularios pasan a ser parte de la página"), Flatten)
+        new("aplanar", Group, T("Aplanar"), "Layers", T("Los comentarios, lo añadido y las casillas pasan a ser parte de la página, y ya no se pueden mover ni cambiar"), Flatten)
         {
             Words = T("fijar formulario anotaciones fusionar"),
             Fields = [new("objetos", T("Comentarios y objetos añadidos"), FieldKind.Check, "sí"), new("formularios", T("Formularios"), FieldKind.Check, "sí")]
@@ -210,9 +210,9 @@ public static partial class ProtectTools
     private static ToolResult RedactFound(ToolInput i) => RedactFound(i, null, []);
 
     /// <summary>Lo mismo, después de revisar la lista: se tachan esas zonas, y fuera de la página todo lo buscado menos los textos que se han perdonado.</summary>
-    public static ToolResult RedactChosen(ToolInput i, IReadOnlyList<(int Page, PdfContentBounds Area)> zones, IReadOnlyCollection<string> spared, IReadOnlyList<string>? byHand = null) => RedactFound(i, zones, spared, byHand);
+    public static ToolResult RedactChosen(ToolInput i, IReadOnlyList<(int Page, PdfContentBounds Area)> zones, IReadOnlyCollection<string> spared, IReadOnlyList<string>? byHand = null, int? count = null) => RedactFound(i, zones, spared, byHand, count);
 
-    private static ToolResult RedactFound(ToolInput i, IReadOnlyList<(int Page, PdfContentBounds Area)>? chosen, IReadOnlyCollection<string> spared, IReadOnlyList<string>? byHand = null)
+    private static ToolResult RedactFound(ToolInput i, IReadOnlyList<(int Page, PdfContentBounds Area)>? chosen, IReadOnlyCollection<string> spared, IReadOnlyList<string>? byHand = null, int? data = null)
     {
         if (i.Text("texto").Trim().Length == 0 && !new[] { "dni", "iban", "tarjeta", "teléfono", "correo" }.Any(i.On))
             throw new ToolError(T("escribe un texto o marca qué datos se tachan."));
@@ -230,7 +230,8 @@ public static partial class ProtectTools
         bool attached = InfoTools.HasAttachments(TextEditService.OpenDocument(source));
         if (attached) left += T(" Los ficheros adjuntos no se han mirado.");
         if (!whole) left += T(" Lo que haya fuera de esas páginas (propiedades, marcadores) sigue igual.");
-        int count = chosen?.Count ?? found.Count;
+        // Un dato partido en dos renglones son dos zonas y un solo dato.
+        int count = chosen is null ? found.Count : chosen.Count == 0 ? 0 : data ?? chosen.Count;
         if (count == 0 && outside == 0) return new ToolResult(i.Preview is null ? null : i.Bytes, T("No se ha encontrado nada que tachar.") + left) { NothingDone = true };
         string note = "";
         byte[] done = source;
@@ -239,7 +240,7 @@ public static partial class ProtectTools
         string said = count switch { 0 => T("Solo estaba en las propiedades, los marcadores u otros textos que no se ven: se ha tapado"), 1 => T("Tachado 1 dato"), _ => T($"Tachados {count} datos") };
         // Al cambiar solo los textos de fuera, lo de antes sigue en el fichero, detrás de lo nuevo: se rehace entero.
         if (count == 0) done = Rebuilt(done);
-        return ToolResult.Of(done, $"{said}.{note}{left}") with { NothingDone = unread.Count > 0 || badNotes.Count > 0 || hard > 0 || attached };
+        return ToolResult.Of(done, $"{said}.{note}{left}") with { LookAgain = unread.Count > 0 || badNotes.Count > 0 || hard > 0 || attached };
     }
 
     /// <summary>Cuántas páginas llevan una imagen grande además de su texto: en lo que diga la imagen no se busca.</summary>
@@ -351,7 +352,7 @@ public static partial class ProtectTools
             RemoveFormFields = i.On("formularios"), RemoveXfaData = i.On("formularios"), PruneUnreachableObjects = true, AllowSignatureInvalidation = true
         };
         PdfOptimizationPlan plan = PdfOptimizer.CreatePlan(document, options);
-        return ToolResult.Of(plan.Apply().Data.ToArray(), T("Quitado. Guarda el documento para que el fichero quede limpio.") + string.Concat(left.Select(l => " " + l))) with { NothingDone = left.Count > 0 };
+        return ToolResult.Of(plan.Apply().Data.ToArray(), T("Quitado. Guarda el documento para que el fichero quede limpio.") + string.Concat(left.Select(l => " " + l))) with { LookAgain = left.Count > 0 };
     }
 
     /// <summary>Cuántas páginas enseñan menos de lo que tienen.</summary>

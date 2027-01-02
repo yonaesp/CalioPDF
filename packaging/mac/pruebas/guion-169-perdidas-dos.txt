@@ -1,0 +1,69 @@
+# Segunda parte de lo que encontró el crítico de la 1.6.0 (docs/revision-1.6.0.md)
+# ── 10. Un clic en otra página no tira lo que se dibuja
+open /workspace/bench-out/hojas.pdf
+wait 1200
+place Perimeter
+mouse 1 100,100
+mouse 1 200,100
+mouse 1 200,200
+mouse 2 100,100
+told sigue en la página 1
+key Enter
+wait 900
+onpages 1 0 0 0 0
+open /workspace/bench-out/marcadores.pdf
+wait 1500
+slow 400
+# ── 11. Dos marcadores seguidos: el segundo no deshace el primero
+side Bookmarks
+wait 500
+marksare Uno+/-Dos/Tres/Cuatro
+marktwice 3 2
+told repite el otro
+marksare Uno+/-Dos/Tres
+# ── 6. Supr dos veces en Organizar borra solo lo elegido
+tool organize
+wait 900
+deletetwice 2
+pagesare 3
+told han cambiado entretanto
+slow 0
+# ── Un PDF que su autor solo deja rellenar se rellena, se guarda con sus límites y no deja cambiar lo demás
+open /workspace/bench-out/solo-rellenar.pdf
+wait 1200
+told solo permite rellenarlo
+mouse 1 360,132
+keys 250{Tab}
+wait 600
+fieldsare Base=250
+save /tmp/rellenado.pdf
+open /tmp/rellenado.pdf
+wait 1200
+told solo permite rellenarlo
+fieldsare Base=250
+redact
+told no permite modificarlo
+# ── 8. Con la contraseña de permisos se quitan los límites sin volver a abrirlo: lo rellenado se queda
+openpw /workspace/bench-out/rellenar-dos.pdf|abrir
+told solo permite rellenarlo
+mouse 1 360,132
+keys 999
+panelpress Escribir la contraseña…
+wait 900
+typedialog abrir
+dialogok
+wait 900
+windowsays no es correcta
+typedialog permisos
+dialogok
+wait 1200
+told se puede modificar
+dirtyis True
+fieldsare Base=999
+save /tmp/sin-limites.pdf
+# ── A. Buscar en un PDF con una hoja escaneada no dice que no está
+open /workspace/bench-out/mezcla.pdf
+wait 1200
+find zarzuela
+told Hay 1 página que es una imagen
+quit

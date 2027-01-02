@@ -34,6 +34,23 @@ public partial class MainWindow
                 catch (NotSupportedException e) { Say(false, e.Message); }
                 break;
             }
+            case "appimage":
+            {
+                // linux appimage <carpeta>: un AppImage suelto, en una ruta con signos raros, se apunta solo en la carpeta de la persona
+                string image = Path.Combine(rest, "Mis \"cosas\" a $5 y 100%", "Calio.AppImage"), home = Path.Combine(rest, "casa");
+                Directory.CreateDirectory(Path.GetDirectoryName(image)!);
+                File.WriteAllText(image, "");
+                string? before = Environment.GetEnvironmentVariable("APPIMAGE"), data = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+                Environment.SetEnvironmentVariable("APPIMAGE", null); Environment.SetEnvironmentVariable("XDG_DATA_HOME", null);
+                Say(!LinuxServices.Register(home), "sin ser un AppImage no apunta nada");
+                Environment.SetEnvironmentVariable("APPIMAGE", image);
+                bool done = LinuxServices.Register(home);
+                Environment.SetEnvironmentVariable("APPIMAGE", before); Environment.SetEnvironmentVariable("XDG_DATA_HOME", data);
+                string made = Path.Combine(home, ".local", "share", "applications", "com.caliopdf." + Brand.Id + ".desktop");
+                string exec = File.Exists(made) ? File.ReadAllLines(made).First(l => l.StartsWith("Exec=", StringComparison.Ordinal)) : "no hay ficha";
+                Say(done && exec == "Exec=\"" + rest + "/Mis \\\\\"cosas\\\\\" a \\\\$5 y 100%%/Calio.AppImage\" %f", exec);
+                break;
+            }
             case "scan":
                 // linux scan <carpeta>: del primer escáner, una hoja del cristal y lo que haya en el alimentador.
                 try

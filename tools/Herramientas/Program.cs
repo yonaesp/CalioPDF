@@ -80,6 +80,13 @@ if (args[0] == "repetir") return RepeatTest.Run(args.Length > 1 ? args[1] : "/wo
 if (args[0] == "marcadores") return BookmarksTest.Run(args.Length > 1 ? args[1] : "/workspace/bench-out/marcas");
 if (args[0] == "marcas") return MarksTest.Run(args.Length > 1 ? args[1] : "/workspace/bench-out/marcas");
 if (args[0] == "obra") return TakeoffTest.Run();
+if (args[0] == "dificiles") return HardTest.Run(args[1], args[2]);
+if (args[0] == "regiones") return RegionTest.Run(args.Length > 1 ? args[1] : "/workspace/bench-out/regiones");
+if (args[0] == "verdades") return TruthTest.Run();
+if (args[0] == "cuadritos") return SquaresTest.Run(args[1]);
+if (args[0] == "nubes") return CloudTest.Run();
+if (args[0] == "crecer") return GrowTest.Run();
+if (args[0] == "grande") return LargeTest.Run(args[1]);
 if (args[0] == "juego") return SheetSetTest.Run(args.Length > 1 ? args[1] : "/workspace/bench-out/juegos");
 if (args[0] == "juego-corpus") return SheetSetTest.Corpus(args[1], args.Length > 2 ? int.Parse(args[2]) - 1 : 0, args.Length > 3 ? int.Parse(args[3]) : 1);
 if (args[0] == "imprimir") return PrintTest.Run(args.Length > 1 ? args[1] : null);

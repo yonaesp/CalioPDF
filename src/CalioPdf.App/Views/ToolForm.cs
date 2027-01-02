@@ -1,5 +1,6 @@
 using System.Globalization;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -8,6 +9,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CalioPdf.Core.Documents;
 using CalioPdf.Core.Fonts;
 using CalioPdf.Core.Rendering;
@@ -37,6 +39,7 @@ public sealed class ToolForm : Window
     private int _page, _asked, _count = 1;
     private (int Page, byte[] Bytes)? _single;
     private bool _running;
+    private readonly List<(ToolField Field, TextBox Box)> _again = [];
 
     public Dictionary<string, string> Values { get; }
     public bool Accepted { get; private set; }
@@ -77,6 +80,13 @@ public sealed class ToolForm : Window
         _ok.Click += async (_, _) =>
         {
             if (_running) return;
+            if (_again.FirstOrDefault(a => a.Field.Shown(Values) && Values[a.Field.Key].Length > 0 && a.Box.Text != Values[a.Field.Key]) is { Box: { } wrong })
+            {
+                Say(T("Las dos contraseñas no son iguales: escríbela otra vez."), Paleta.Bad);
+                wrong.Focus();
+                wrong.SelectAll();
+                return;
+            }
             _running = true;
             _weighing?.Cancel();
             _ok.IsEnabled = false;
@@ -86,6 +96,11 @@ public sealed class ToolForm : Window
             _ok.IsEnabled = true;
             if (problem is null) { Accepted = true; Close(); }
             else { Say(problem, Paleta.Bad); if (_tool.Weighs) _ = WeighAsync(); }
+        };
+        // Si lo primero es escribir, el cursor ya está ahí.
+        Opened += (_, _) =>
+        {
+            if (_rows.FirstOrDefault(r => r.Row.IsVisible) is { Field.Kind: FieldKind.Text or FieldKind.Lines or FieldKind.Password, Row: { } first }) first.GetVisualDescendants().OfType<TextBox>().FirstOrDefault()?.Focus();
         };
         Closed += (_, _) => { _closed.Cancel(); _weighing?.Cancel(); _timer.Stop(); (_image.Source as IDisposable)?.Dispose(); };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { _cancel, _ok } };
@@ -110,6 +125,8 @@ public sealed class ToolForm : Window
     {
         if (Values[key] == value) return;
         Values[key] = value;
+        // Al escribir puede sobrar un aviso o una casilla: la ventana no encoge, o el botón se va de debajo del ratón.
+        if (IsVisible) MinHeight = Math.Max(MinHeight, ClientSize.Height);
         if (!_running) Say("", Paleta.TextMuted);
         ShowRows();
         if (_tool.Weighs) _weighing?.Cancel();
@@ -200,6 +217,17 @@ public sealed class ToolForm : Window
                 if (field.Kind == FieldKind.Lines) (box.AcceptsReturn, box.MinHeight, box.MaxHeight) = (true, 64, 120);
                 if (field.Kind == FieldKind.Password) { box.PasswordChar = '●'; box.Classes.Add("revealPasswordButton"); }
                 box.TextChanged += (_, _) => Set(field.Key, box.Text ?? "");
+                if (field.Twice)
+                {
+                    // Con una letra mal puesta, el documento no se vuelve a abrir.
+                    var again = new TextBox { Text = value, PlaceholderText = T("Escríbela otra vez"), FontSize = 13, PasswordChar = '●', IsEnabled = value.Length > 0 };
+                    again.Classes.Add("revealPasswordButton");
+                    AutomationProperties.SetName(again, T("Escríbela otra vez"));
+                    box.TextChanged += (_, _) => again.IsEnabled = !string.IsNullOrEmpty(box.Text);
+                    again.TextChanged += (_, _) => { if (!_running) Say("", Paleta.TextMuted); };
+                    _again.Add((field, again));
+                    return Labelled(new StackPanel { Spacing = 6, Children = { box, again } });
+                }
                 return Labelled(box);
         }
     }
