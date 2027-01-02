@@ -1,0 +1,21 @@
+# Recuperar tras un cierre de golpe: lo cambiado y lo que se estaba escribiendo (1.5.1)
+open /workspace/bench-out/impreso.pdf
+wait 1200
+tool select
+place Text
+mouse 1 300,300
+keys Ya puesto{Ctrl+Enter}
+place Text
+mouse 1 300,400
+keys A medio escribir
+rescue
+rescue otra
+printsees impreso.pdf
+dialogpress Recuperar
+wait 1500
+printsees A medio escribir
+dialogpress Cerrar
+wait 1200
+onpages 1
+dirtyis True
+quit

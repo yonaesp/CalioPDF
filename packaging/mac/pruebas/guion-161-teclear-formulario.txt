@@ -1,0 +1,79 @@
+# Nada de lo que se escribe se pierde (1.5.1): aquí se teclea de verdad, letra a letra, y se guarda con Ctrl+S
+# ── Un formulario de tres casillas, una para marcar y un total
+open /workspace/bench-out/impreso.pdf
+wait 1200
+zoom 100
+prepare
+addfield Text
+mouse 1 300,560 420,580
+wait 400
+fieldprops nombre=Uno|borde=Solid
+addfield Text
+mouse 1 300,590 420,610
+wait 400
+fieldprops nombre=Dos|borde=Solid
+addfield Text
+mouse 1 300,620 420,640
+wait 400
+fieldprops nombre=Cantidad|borde=Solid|formato=Number
+addfield Text
+mouse 1 300,650 420,670
+wait 400
+fieldprops nombre=Precio|borde=Solid|formato=Number
+addfield Text
+mouse 1 300,680 420,700
+wait 400
+fieldprops nombre=Importe|borde=Solid|formato=Number|cálculo=Formula|fórmula=Cantidad * Precio
+addfield Check
+mouse 1 300,710 314,724
+wait 400
+fieldprops nombre=Vale
+addfield Text
+mouse 1 300,740 420,760
+wait 400
+fieldprops nombre=Último|borde=Solid
+endprepare
+save /tmp/teclear.pdf
+open /tmp/teclear.pdf
+wait 1200
+zoom 100
+singlekeys on
+# ── A. Tab y seguir tecleando, con un equipo lento: ni se pierden letras ni se abren herramientas
+slow 500
+mouse 1 360,570
+keys Jaca{Tab}Cuenca{Tab}3{Tab}25,5{Tab}{Space}{Tab}final{Enter}
+fieldsare Uno=Jaca|Dos=Cuenca|Cantidad=3|Precio=25.5|Vale=x|Último=final
+fieldsare Importe=76.5
+toolis Select
+placingis nada
+# Con una casilla para marcar elegida, una letra no abre nada
+mouse 1 360,660
+keys {Tab}cja{Escape}
+toolis Select
+placingis nada
+# Borrar entre medias y Mayús+Tab
+mouse 1 360,570
+keys Huesca{Tab}Teruelo{Back}{Shift+Tab}
+boxhas Huesca
+keys Huesca 2{Tab}
+fieldsare Uno=Huesca 2|Dos=Teruel
+# Ctrl+S sin salir de la casilla, y nada más pulsar Tab
+mouse 1 360,570
+keys Soria{Tab}{Ctrl+S}
+ondisk Soria
+dirtyis False
+mouse 1 360,600
+keys Ávila{Ctrl+S}
+ondisk Ávila
+ondisk Soria
+dirtyis False
+slow 0
+# ── Hacer zoom con una casilla abierta
+mouse 1 360,570
+keys Zaragoza
+zoom 150
+boxfits
+boxhas Zaragoza
+keys {Enter}
+fieldsare Uno=Zaragoza
+quit

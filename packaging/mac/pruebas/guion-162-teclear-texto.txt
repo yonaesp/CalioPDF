@@ -1,0 +1,94 @@
+# Nada de lo que se escribe se pierde (1.5.1): zoom con un texto abierto, comentarios, partidas y Ctrl+S, tecleando de verdad
+# ── B. Hacer zoom mientras se edita un texto de la página
+open /workspace/bench-out/impreso.pdf
+wait 1200
+save /tmp/teclear2.pdf
+open /tmp/teclear2.pdf
+wait 1200
+zoom 100
+tool edit
+wait 900
+clicktext 1 Observaciones
+keys {End} nuevas
+boxhas Observaciones nuevas
+zoom 150
+boxhas Observaciones nuevas
+boxfits
+keys {Ctrl+OemPlus}
+keys  y más
+boxhas Observaciones nuevas y más
+boxfits
+resize 1100 800
+boxhas Observaciones nuevas y más
+keys {Ctrl+S}
+ondisk Observaciones nuevas y más
+dirtyis False
+resize 1400 860
+# Ajustada al ancho, que es como se abre un documento: cambiar el tamaño de la ventana cambia el zoom
+zoom fit
+clicktext 1 Teléfono
+keys {End} fijo
+resize 1100 800
+boxhas Teléfono: fijo
+boxfits
+resize 1400 860
+# Con el equipo lento, pasar a Organizar mientras se aplica otra cosa
+slow 600
+keysgo {Ctrl+Enter}
+clicktext 1 Solicitud
+keys {End} urgente
+tool organize
+wait 1800
+tool select
+wait 900
+dochas sí Solicitud de alta urgente
+dochas sí Teléfono: fijo
+slow 0
+# ── Un texto añadido: el zoom no lo cierra, y Ctrl+S lo guarda
+place Text
+mouse 1 300,300
+keys Texto añadido
+zoom 130
+boxhas Texto añadido
+boxfits
+keys  a mano{Ctrl+S}
+ondisk Texto añadido a mano
+dirtyis False
+# ── C. Un comentario: Ctrl+S sin salir del cuadro, y se sigue escribiendo
+place Note
+mouse 1 450,200
+wait 600
+slow 500
+panelfocus comentario
+keys Mira esto{Ctrl+S}
+ondisk Mira esto
+keys  otra vez
+keys {Ctrl+S}
+ondisk Mira esto otra vez
+dirtyis False
+# Lo que se teclea mientras se guarda tampoco se pierde
+keys , por favor{Ctrl+S} y gracias
+keys {Ctrl+S}
+ondisk Mira esto otra vez, por favor y gracias
+# Al cerrar sin salir del cuadro, pregunta
+keys . Fin
+closeasking
+printsees tiene cambios sin guardar
+dialogpress Guardar
+wait 1500
+open /tmp/teclear2.pdf
+wait 1200
+ondisk Mira esto otra vez, por favor y gracias. Fin
+slow 0
+# ── La partida y el precio de una medida
+place Distance
+mouse 1 100,400 300,400
+wait 900
+key Escape
+picks 1 2
+slow 500
+panelfocus Partida
+keys Zócalo{Ctrl+S}
+ondisk Zócalo
+dirtyis False
+quit

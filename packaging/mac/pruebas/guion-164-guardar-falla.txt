@@ -1,0 +1,38 @@
+# Un guardado que falla se dice con una ventana, los enlaces siguen siendo enlaces y las miniaturas llegan hasta la última (1.5.1)
+open /workspace/bench-out/impreso.pdf
+wait 1200
+save /tmp/de-verdad.pdf
+symlink /tmp/enlace.pdf /tmp/de-verdad.pdf
+open /tmp/enlace.pdf
+wait 1200
+place Text
+mouse 1 300,300
+keys Guardado por el enlace{Ctrl+S}
+islink /tmp/enlace.pdf
+ondisk Guardado por el enlace
+# ── Falla con algo que nadie esperaba
+keys  y más
+savethrows
+keysgo {Ctrl+S}
+wait 1500
+printsees se ha podido guardar. Tus cambios siguen
+dialogpress Cancelar
+dirtyis True
+boxhas Guardado por el enlace y más
+keys {Ctrl+S}
+ondisk Guardado por el enlace y más
+dirtyis False
+# ── Más de 500 páginas
+pages500 620 /tmp/muchas.pdf
+open /tmp/muchas.pdf
+wait 2500
+thumbto 600
+thumbpainted 600 602
+thumbto 1
+thumbpainted 1 2
+# ── Otro documento mientras aún se pintan las del primero
+open /tmp/muchas.pdf
+open /workspace/bench-out/hojas.pdf
+wait 2000
+thumbpainted 1 2
+quit

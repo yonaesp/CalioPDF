@@ -74,7 +74,8 @@ public sealed partial class MainWindow
 
     private List<PanelBox> PanelBoxes() => [.. new Visual[] { _rightPanel, _sideContent }.SelectMany(v => v.GetVisualDescendants()).OfType<Control>().Select(PanelBox.Of).OfType<PanelBox>()];
 
-    private sealed record PanelTyping(PanelBox Box, string Text, int Caret, int From, int To, object? About);
+    /// <param name="Touched">Se ha escrito algo que aún no se ha aplicado. Si no, lo que vale es lo que traiga el panel nuevo.</param>
+    private sealed record PanelTyping(PanelBox Box, string Text, int Caret, int From, int To, object? About, bool Touched);
     /// <summary>De qué es el panel que se ve: lo elegido, o lo que se está colocando.</summary>
     private object? _panelAbout;
     private object? PanelAbout() => _picked?.Overlay is { } o ? (o.PageIndex, o.Index) : _placing is { } kind ? kind : null;
@@ -84,7 +85,7 @@ public sealed partial class MainWindow
     {
         if (FocusManager?.GetFocusedElement() is not TextBox text || !text.GetVisualAncestors().Contains(_rightPanel)) return null;
         PanelBox? box = text.GetSelfAndVisualAncestors().OfType<Control>().Select(PanelBox.Of).FirstOrDefault(b => b is not null);
-        return box is null ? null : new PanelTyping(box, text.Text ?? "", text.CaretIndex, text.SelectionStart, text.SelectionEnd, _panelAbout);
+        return box is null ? null : new PanelTyping(box, text.Text ?? "", text.CaretIndex, text.SelectionStart, text.SelectionEnd, _panelAbout, box.Pending());
     }
 
     /// <summary>El panel nuevo trae el mismo cuadro: el de antes se calla, y se sigue escribiendo en este por donde se iba.</summary>
@@ -101,9 +102,11 @@ public sealed partial class MainWindow
         // Sin colocar aún, un cuadro no puede tener el foco, y las teclas que llegaran se perderían.
         _rightPanel.UpdateLayout();
         if ((same as TextBox ?? same.GetVisualDescendants().OfType<TextBox>().FirstOrDefault()) is not { } text) return;
-        if (text.Text != typing.Text) text.Text = typing.Text;
+        // Solo lo que se estaba escribiendo: con el cursor puesto y nada a medias, devolver el texto de antes borraba el que llegara por otro lado (al deshacer, por ejemplo).
+        if (typing.Touched && text.Text != typing.Text) text.Text = typing.Text;
         text.Focus();
-        (text.CaretIndex, text.SelectionStart, text.SelectionEnd) = (typing.Caret, typing.From, typing.To);
+        int end = text.Text?.Length ?? 0;
+        (text.CaretIndex, text.SelectionStart, text.SelectionEnd) = (Math.Min(typing.Caret, end), Math.Min(typing.From, end), Math.Min(typing.To, end));
     }
 
     // ───────────────────────── Los cuadros de la página ─────────────────────────

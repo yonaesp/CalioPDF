@@ -1,0 +1,110 @@
+# Guardar a mitad de una frase no la corta, y nada de lo que se pide mientras tanto se pisa (1.5.1)
+open /workspace/bench-out/impreso.pdf
+wait 1200
+save /tmp/teclear3.pdf
+open /tmp/teclear3.pdf
+wait 1200
+zoom 100
+slow 500
+# ── Un texto de la página: Ctrl+S, se sigue, y otra vez
+tool edit
+wait 900
+clicktext 1 Observaciones
+keys {End} una{Ctrl+S} dos
+boxhas Observaciones una dos
+boxfits
+ondisk Observaciones una
+ondisk no: Observaciones una dos
+dirtyis False
+keys  tres{Ctrl+S}
+boxhas Observaciones una dos tres
+ondisk Observaciones una dos tres
+# Esc deja lo guardado
+keys  cuatro{Escape}
+dochas sí Observaciones una dos tres
+dochas no Observaciones una dos tres cuatro
+# ── Un texto añadido, igual, y sin repetirse
+tool select
+place Text
+mouse 1 300,300
+keys Hola{Ctrl+S} y adiós
+boxhas Hola y adiós
+ondisk Hola
+keys {Ctrl+S}{Ctrl+Enter}
+ondisk Hola y adiós
+onpages 1
+# ── Una nota: dar color mientras entra el texto no le quita el texto, ni al revés
+place Note
+mouse 1 450,200
+wait 600
+panelfocus comentario
+keysgo Con color
+keysgo {Ctrl+S}
+style color=#FF0000
+wait 1500
+keys  y más
+keys {Ctrl+S}
+ondisk Con color y más
+specsays #FF0000
+# Con el cursor en el cuadro, un cambio que llega por otro lado manda: el panel no le devuelve lo de antes
+style texto=Cambiada por otro lado
+specsays Cambiada por otro lado
+mouse 1 60,700
+ondisk no: Cambiada por otro lado
+keys {Ctrl+S}
+ondisk Cambiada por otro lado
+# ── El precio de una medida, guardado sin esperar a que el cuadro avise solo
+place Distance
+mouse 1 100,400 300,400
+wait 900
+picks 1 2
+panelfocus Partida
+keysgo Rodapié{Ctrl+S}
+keysgo  blanco
+wait 2500
+keys {Ctrl+S}
+ondisk Rodapié blanco
+picks 1 2
+panelfocus Precio por mm
+keys 12,5{Ctrl+S}
+specsays "Price":12.5
+dirtyis False
+# ── Una casilla con un valor que no vale no se cierra al pulsar en otra
+slow 0
+prepare
+addfield Text
+mouse 1 300,560 420,580
+wait 400
+fieldprops nombre=Número|borde=Solid|formato=Number
+addfield Text
+mouse 1 300,590 420,610
+wait 400
+fieldprops nombre=Otra|borde=Solid
+endprepare
+slow 500
+mouse 1 360,570
+keys abc
+mouse 1 360,600
+boxhas abc
+told ahí va un número
+keys {Back}{Back}{Back}7
+mouse 1 360,600
+keys algo
+# Deshacer con la casilla a medias quita lo que se escribía, no lo de antes
+undo
+fieldsare Número=7|Otra=
+# ── Cambiar de documento y cerrar con una casilla a medias
+mouse 1 360,600
+keys sin salir
+keeptabs
+arrive /workspace/bench-out/hojas.pdf
+wait 1500
+doc 1
+fieldsare Número=7|Otra=sin salir
+mouse 1 360,600
+keys {End} tampoco
+closewindow
+printsees tiene cambios sin guardar
+dialogpress Cancelar
+fieldsare Otra=sin salir tampoco
+quit

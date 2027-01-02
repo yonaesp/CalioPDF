@@ -1,0 +1,34 @@
+# Mover el mismo texto dos veces seguidas, sin esperar, y las miniaturas tras un cambio (1.5.1)
+open /workspace/bench-out/impreso.pdf
+wait 1200
+save /tmp/dos.pdf
+open /tmp/dos.pdf
+wait 1200
+zoom 100
+tool edit
+wait 900
+slow 1500
+movetwice 1 Observaciones 0,40 60,0
+wait 3500
+texthere 1 Observaciones 60,0
+slow 0
+undo
+wait 800
+texthere 1 Observaciones 0,40
+undo
+wait 800
+texthere 1 Observaciones 0,0
+# ── Más de 20 páginas: se cambia una que no se ve en la lista y su miniatura se pone al día al llegar
+pages500 60 /tmp/sesenta.pdf
+open /tmp/sesenta.pdf
+wait 4000
+page 50
+place Text
+mouse 50 300,300
+keys En la cincuenta{Ctrl+Enter}
+wait 800
+thumbto 1
+thumbpainted 1 2
+thumbto 50
+thumbpainted 50 51
+quit
