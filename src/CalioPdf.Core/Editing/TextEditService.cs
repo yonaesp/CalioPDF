@@ -402,6 +402,58 @@ public sealed class TextEditService(FontResolver fonts)
     {
         using IDisposable? reads = PageReads.Begin();
         format ??= TextFormat.None;
+        try { return ApplyHere(source, block, newText, forceReflow, format); }
+        catch (Exception e) when (block.Over.Count == 0 && Enclosed(e))
+        {
+            var (done, tight) = ApplyFreed(source, block, newText, forceReflow, format);
+            if (done is not null) return done;
+            if (tight) throw new NotSupportedException(T("a la derecha ya no queda sitio para el texto nuevo. Acórtalo, ponlo más pequeño o repártelo en más líneas."));
+            throw;
+        }
+    }
+
+    /// <summary>El motor dice que el texto nuevo quedaría recortado, o debajo de lo que se dibuja después.</summary>
+    private static bool Enclosed(Exception e) => IsEngineRefusal(e) && (e.Message.Contains("cut off by the area") || e.Message.Contains("extends past the clipped") || e.Message.Contains("Content painted after"));
+
+    /// <summary>Otra vez, con el texto ya libre (<see cref="PageSurgeon.Free"/>). Lo escrito no puede pasarse del hueco que había: sin recorte, el motor ya no avisa de que pisa una raya.</summary>
+    private (EditOutcome? Done, bool Tight) ApplyFreed(byte[] source, EditableBlock block, string newText, bool forceReflow, TextFormat format)
+    {
+        bool tight = false;
+        try
+        {
+            double size = Math.Max(format.Size ?? 0, block.FontSize), right = Math.Max(block.Bounds.Right, block.Rows.Max(r => FreeRight(source, block.PageIndex, r, size)));
+            bool taller = block.Paragraph is not null && block.Rows.Count > 1;
+            var need = new PdfContentBounds(block.Bounds.Left - 1, block.Bounds.Bottom - (taller ? 1.5 * size : 0.3 * (size - block.FontSize)) - 0.5, right, block.Bounds.Top + size - block.FontSize + 0.5);
+            foreach (byte[] freed in PageSurgeon.Free(source, block, need))
+            {
+                // Las letras no se han movido: si ahora el recuadro se agrupa de otra forma, vale el de antes, línea a línea.
+                EditableBlock again = FindAgain(freed, block) is { Over.Count: 0 } found ? found : block with { Paragraph = null };
+                try
+                {
+                    EditOutcome done = ApplyHere(freed, block.Paragraph is null ? again with { Paragraph = null } : again, newText, forceReflow, format, freed: true);
+                    double edge = WrittenRight(freed, done.Document, block, newText);
+                    if (edge <= right + 0.3 * size) return (done, false);
+                    tight = true;
+                }
+                catch (Exception e) when (IsEngineRefusal(e)) { tight |= e.Message.Contains("land on other text"); } // la siguiente forma, o lo que dijo el motor al principio
+            }
+        }
+        catch (Exception e) when (IsEngineRefusal(e)) { }
+        return (null, tight);
+    }
+
+    /// <summary>Hasta dónde llega lo escrito: la última palabra de las líneas del bloque que sea del texto nuevo. Las que ya estaban en ese mismo sitio son de otra celda: en una fila puede haber varios «€».</summary>
+    private static double WrittenRight(byte[] before, byte[] bytes, EditableBlock block, string text)
+    {
+        var there = PageReads.Page(before, block.PageIndex).Words.Where(w => w.BoundingBox.Left > block.Bounds.Right).ToList();
+        var mine = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+        return PageReads.Page(bytes, block.PageIndex).Words.Where(w => mine.Contains(w.Text) && w.BoundingBox.Left >= block.Bounds.Left - 1
+            && w.BoundingBox.Bottom < block.Bounds.Top && w.BoundingBox.Top > block.Bounds.Bottom
+            && !there.Any(o => o.Text == w.Text && Math.Abs(o.BoundingBox.Left - w.BoundingBox.Left) < 0.5 && Math.Abs(o.BoundingBox.Bottom - w.BoundingBox.Bottom) < 0.5)).Select(w => w.BoundingBox.Right).DefaultIfEmpty(0).Max();
+    }
+
+    private EditOutcome ApplyHere(byte[] source, EditableBlock block, string newText, bool forceReflow, TextFormat format, bool freed = false)
+    {
         if (block.Over.Count > 0) return ApplyUnder(source, block, newText, forceReflow, format);
         newText = newText.Replace("\r\n", "\n").Replace('\r', '\n');
         string[] newRows = newText.Split('\n');
@@ -418,9 +470,10 @@ public sealed class TextEditService(FontResolver fonts)
         if (block.Paragraph is null || !forceReflow && sameShape && !format.ChangesLayout)
         {
             try { return ApplyLines(source, block, newRows, sameShape, format); }
-            catch (NotSupportedException) when (block.Paragraph is not null)
+            catch (NotSupportedException e) when (block.Paragraph is not null)
             {
-                // Una línea que no se puede reescribir sola (la taparía algo, la recortaría su zona): se reajusta el párrafo.
+                // Una línea que no se puede reescribir sola (la taparía algo, la recortaría su zona): si es la única, se libera antes de partirla; si no, se reajusta el párrafo.
+                if (!freed && block.Rows.Count == 1 && Enclosed(e) && ApplyFreed(source, block, newText, forceReflow, format).Done is { } done) return done;
             }
         }
         if (block.Paragraph is null)
@@ -587,6 +640,35 @@ public sealed class TextEditService(FontResolver fonts)
             if (w.BoundingBox.Left >= last.Right - 0.5 && Math.Min(w.BoundingBox.Top, last.Top) - Math.Max(w.BoundingBox.Bottom, last.Bottom) > 0.2 * (last.Top - last.Bottom))
                 limit = Math.Min(limit, w.BoundingBox.Left - row.FontSize * 0.3);
         return limit;
+    }
+
+    /// <summary>Hasta dónde llega el hueco a la derecha de una línea: la raya o el recuadro que tenga delante, o el borde de la página con un margen. Del texto de al lado ya se cuida el motor.</summary>
+    public static double FreeRight(byte[] source, int pageIndex, TextRow row, double size)
+    {
+        PdfPageContent content = PageReads.Page(source, pageIndex);
+        PdfContentBounds at = row.Bounds;
+        List<PdfContentBounds>? blanks = null;
+        double middle = (at.Top + at.Bottom) / 2, limit = content.Width - Math.Min(36, Math.Max(at.Left, size * 0.5));
+        foreach (PdfContentBounds d in content.Paths.Where(p => !p.IsClippingPath && p.PaintOperator != "n").Select(p => p.BoundingBox).Concat(content.Images.Select(i => i.BoundingBox)))
+        {
+            if (d.Bottom > middle || d.Top < middle || d.Right < at.Right - 0.5 || d.Left < at.Right - 0.5 && d.Right >= limit || Blank(d)) continue;
+            // Si la línea está dentro de un recuadro, cuenta su borde derecho; si lo tiene delante, el izquierdo.
+            foreach (double edge in new[] { d.Left, d.Right })
+                if (edge > at.Right - 0.5) { limit = Math.Min(limit, edge - size * 0.25); break; }
+        }
+        return limit;
+
+        // Un relleno blanco sin borde no se ve: no es ninguna raya.
+        bool Blank(PdfContentBounds d)
+        {
+            if (blanks is null)
+            {
+                using PdfiumDocument page = PdfiumDocument.Open(source);
+                PageGeometry g = page.GetGeometry(pageIndex);
+                blanks = [.. page.GetPaths(pageIndex).Where(p => p.Stroke is null && p.Fill == "#FFFFFF").Select(p => new PdfContentBounds(p.Object.Left - g.CropLeft, p.Object.Bottom - g.CropBottom, p.Object.Right - g.CropLeft, p.Object.Top - g.CropBottom))];
+            }
+            return blanks.Any(b => Math.Abs(b.Left - d.Left) < 1 && Math.Abs(b.Right - d.Right) < 1 && Math.Abs(b.Top - d.Top) < 1 && Math.Abs(b.Bottom - d.Bottom) < 1);
+        }
     }
 
     /// <summary>Una línea con más de una letra («<b>Fecha:</b> 31/10/2023»): cada tramo se reescribe con la suya, y lo que va detrás se corre
@@ -871,6 +953,9 @@ public sealed class TextEditService(FontResolver fonts)
             TextAlign.Right => PdfParagraphAlignment.Right,
             _ => GuessAlignment(block)
         };
+        // Un título de una línea no es una columna: el motor lo encajaba en su ancho de antes, y al agrandar la letra lo partía por medio («HOJ / A2»).
+        if (block.Rows.Count == 1 && newRows.Length == 1 && alignment == PdfParagraphAlignment.Left)
+            candidate = candidate with { TextRight = Math.Max(candidate.TextRight, FreeRight(source, block.PageIndex, block.Rows[0], size)) };
         PdfParagraphPlan plan = PdfParagraphEditor.PlanFitted(document, block.PageIndex, candidate, content.Width, content.Height,
             text, font.Font, size, leading, alignment);
         if (plan.HasOverflow) throw new NotSupportedException(T($"El texto no cabe: {plan.OverflowReason}"));
@@ -934,7 +1019,7 @@ public sealed class TextEditService(FontResolver fonts)
     };
 
     public static bool IsEngineRefusal(Exception e) => e is NotSupportedException or InvalidOperationException
-        or FormatException or ArgumentException or KeyNotFoundException or InvalidDataException
+        or FormatException or ArgumentException or KeyNotFoundException or InvalidDataException or OverflowException
         or KillerPdf.Engine.Filters.PdfFilterException or System.Text.RegularExpressions.RegexMatchTimeoutException or System.Xml.XmlException;
 
     private static PdfContentBounds Grow(PdfContentBounds b) => new(b.Left - 0.5, b.Bottom - 0.5, b.Right + 0.5, b.Top + 0.5);

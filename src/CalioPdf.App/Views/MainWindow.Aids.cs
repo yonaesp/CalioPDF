@@ -187,7 +187,7 @@ public sealed partial class MainWindow
         {
             var file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = T("Guardar la lista"), SuggestedFileName = T("Encontrados.csv"), DefaultExtension = "csv", FileTypeChoices = [new FilePickerFileType("CSV") { Patterns = ["*.csv"] }] });
             if (file?.TryGetLocalPath() is not { } to) return;
-            try { await File.WriteAllBytesAsync(to, HitList(all)); state.Text = T($"Lista guardada en {Path.GetFileName(to)}."); }
+            try { await SafeFile.WriteAsync(to, HitList(all)); state.Text = T($"Lista guardada en {Path.GetFileName(to)}."); }
             catch (Exception x) when (x is IOException or UnauthorizedAccessException) { state.Text = T($"No se pudo guardar: {Reason.Of(x)}"); }
         };
         _folderHits = all;

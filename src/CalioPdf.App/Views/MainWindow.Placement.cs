@@ -52,9 +52,12 @@ public sealed partial class MainWindow
 
         PositionChanged += (_, _) => RememberNormalBounds();
         Resized += (_, _) => RememberNormalBounds();
-        Opened += (_, _) => { KeepInsideScreen(); StartRescue(); WatchTray(); StartWatching(); _ = LoadKeptAsync(); _ = Task.Run(ForgetOldCopies); };
+        Opened += (_, _) => { KeepInsideScreen(); StartRoutines(); };
         Closed += (_, _) => { SavePlacement(); RememberOpen(); };
     }
+
+    /// <summary>Lo que corre solo mientras el programa está abierto. En las pruebas no arranca, salvo con «real on».</summary>
+    private void StartRoutines() { StartRescue(); WatchTray(); StartWatching(); _ = LoadKeptAsync(); _ = Task.Run(ForgetOldCopies); }
 
     /// <summary>El sitio guardado, encajado en la pantalla donde cae su centro (o null si esa pantalla ya no está).</summary>
     private (PixelPoint Position, double Width, double Height)? Fit(Placement p)

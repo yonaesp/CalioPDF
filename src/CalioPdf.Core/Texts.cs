@@ -23,7 +23,11 @@ public static partial class Texts
     public static CultureInfo Culture => _spanish ? CultureInfo.GetCultureInfo("es-ES") : _culture;
 
     /// <summary>En qué idioma se da por hecho que está un documento nuevo: «es-ES».</summary>
-    public static string DocumentLanguage => Culture.Name;
+    public static string DocumentLanguage => Language == "es" ? "es-ES" : Culture.Name;
+
+    /// <summary>Los decimales se escriben con punto: «1.625» es uno coma seis, y no mil seiscientos. Lo que se enseña y lo que se lee van siempre con <see cref="Culture"/>: con la app en español y
+    /// el equipo en México, una fórmula se enseñaba «1.625» y al volver a leerla eran 1.625 (2-ene-2027).</summary>
+    public static bool DecimalPoint => Culture.NumberFormat.NumberDecimalSeparator == ".";
 
     /// <summary>Hace algo en castellano sea cual sea el idioma de la app: un documento que solo vale así.</summary>
     public static TMade InSpanish<TMade>(Func<TMade> make)
@@ -34,6 +38,23 @@ public static partial class Texts
         finally { _spanish = before; }
     }
 
+    /// <summary>La región del equipo, con el signo menos y el calendario de siempre. En sueco, noruego o finés «-5» se escribe con otro signo, y en tailandés el año es 2570: dentro de un PDF o
+    /// de un Word, nadie lo entiende. Va antes que <see cref="Use"/>.</summary>
+    public static void UseRegion(CultureInfo? region = null)
+    {
+        region ??= CultureInfo.CurrentCulture;
+        if (region.NumberFormat.NegativeSign != "-" || region.DateTimeFormat.Calendar is not GregorianCalendar)
+        {
+            var plain = (CultureInfo)region.Clone();
+            plain.NumberFormat.NegativeSign = "-";
+            if (plain.DateTimeFormat.Calendar is not GregorianCalendar)
+                if (plain.OptionalCalendars.OfType<GregorianCalendar>().FirstOrDefault() is { } usual) plain.DateTimeFormat.Calendar = usual;
+                else plain.DateTimeFormat = (DateTimeFormatInfo)CultureInfo.InvariantCulture.DateTimeFormat.Clone();
+            region = plain;
+        }
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = region;
+    }
+
     /// <summary>Elige el idioma. Va antes que nada: muchos textos se leen una sola vez, al arrancar.</summary>
     public static void Use(string code)
     {
@@ -41,8 +62,8 @@ public static partial class Texts
         _table = null;
         CultureInfo here = CultureInfo.CurrentCulture;
         _culture = CultureInfo.GetCultureInfo(_language switch { "en" => "en-US", "fr" => "fr-FR", "de" => "de-DE", "it" => "it-IT", "pt" => "pt-BR", _ => "es-ES" });
-        if (_language == "es") return;
         if (here.TwoLetterISOLanguageName == _language && !here.IsNeutralCulture) _culture = here;
+        if (_language == "es") return;
         using Stream file = typeof(Texts).Assembly.GetManifestResourceStream($"idiomas.{Language}.json") ?? throw new FileNotFoundException($"idiomas.{Language}.json");
         _table = System.Text.Json.JsonSerializer.Deserialize(file, CoreJson.Default.DictionaryStringString);
     }
@@ -118,7 +139,7 @@ public static partial class Texts
     public static string T(TextParts parts)
     {
         string key = parts.Key;
-        return string.Format(Language == "es" ? CultureInfo.CurrentCulture : Culture, T(key), parts.Values);
+        return string.Format(Culture, T(key), parts.Values);
     }
 
     /// <summary>Recoge un texto con valores dentro sin juntarlo: así la clave no depende de ellos.</summary>

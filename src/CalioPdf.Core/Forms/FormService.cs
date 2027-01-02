@@ -310,7 +310,10 @@ public static partial class FormService
         {
             string? shape = formats.GetValueOrDefault(name) is { Length: < 2000 } f && NumberScript().IsMatch(f) ? f : null;
             bool byHand = typed?.Contains(name) == true || shape is null && !computed.Contains(name);
-            if ((byHand ? ParseNumber(said, shape is not null && WithPoint(shape)) : StoredNumber(said)) is { } v) numbers[name] = v.ToString("0.##########", CultureInfo.InvariantCulture);
+            // «21%» en una casilla de porcentaje son veintiuno por ciento; «21», como en Acrobat, dos mil cien.
+            double? read = byHand ? ParseNumber(said, shape is null ? Texts.DecimalPoint : WithPoint(shape)) : StoredNumber(said);
+            if (byHand && shape is not null && said.TrimEnd().EndsWith('%') && NumberScript().Match(shape).Groups[1].Value == "Percent") read /= 100;
+            if (read is { } v) numbers[name] = v.ToString("0.##########", CultureInfo.InvariantCulture);
         }
         Dictionary<string, string> sums = scripts.Where(s => s.Trigger == PdfFormScriptTrigger.Calculate).DistinctBy(s => s.FieldName).ToDictionary(s => s.FieldName, s => s.Script);
         Dictionary<string, Formula> written = Written(sums, [.. stored.Keys]);
@@ -331,7 +334,8 @@ public static partial class FormService
             if (!changed && !(touched.Contains(entry.FieldName) && formatted.Contains(entry.FieldName) && (whole || NumberScript().IsMatch(formats[entry.FieldName])))) continue;
             string value = formats.ContainsKey(entry.FieldName) || changed ? entry.Value : stored[entry.FieldName];
             if (formats.TryGetValue(entry.FieldName, out string? script) && script.Length < 2000 && NumberScript().IsMatch(script) && StoredNumber(numbers.GetValueOrDefault(entry.FieldName) is { } own && !changed ? own : value) is { } number) value = number.ToString("0.##########", CultureInfo.InvariantCulture);
-            string display = script is not null ? Display(script, value) ?? entry.DisplayValue : value;
+            // Una cuenta sin formato se enseña con los decimales de aquí: «1.875» se leería como mil ochocientos.
+            string display = script is not null ? Display(script, value) ?? entry.DisplayValue : counted && StoredNumber(value) is { } plain ? plain.ToString("0.##########", Texts.Culture) : value;
             editor.SetTextFieldValue(entry.FieldName, display, FontFor(display));
             any = true;
             if (display != value) raw[entry.FieldName] = value;
@@ -764,6 +768,9 @@ public static partial class FormService
 
     private const int MostDetected = 20_000;
 
+    /// <summary>Los cuadritos vacíos de una página, dibujados o escritos como letra, para marcarlos con un clic.</summary>
+    public static TickBoxes Squares(PdfiumDocument render, int page) => FormDetector.Squares(render, page);
+
     /// <summary>Busca en la página los huecos, recuadros y líneas de puntos de un impreso y pone en cada uno su casilla.</summary>
     public static byte[] Detect(byte[] source, IReadOnlySet<int> pages, out int count, CancellationToken cancel = default)
     {
@@ -790,8 +797,8 @@ public static partial class FormService
 
     [GeneratedRegex(@"([0-9.]+)\s+Tf")] private static partial Regex FontSizeOf();
     [GeneratedRegex(@"^AF(Number|Percent)_Format\s*\((.*)\)\s*;?\s*$", RegexOptions.Singleline)] private static partial Regex NumberScript();
-    [GeneratedRegex(@"^[-+]?\d{1,3}(\.\d{3})+(,\d+)?$")] private static partial Regex Grouped();
-    [GeneratedRegex(@"^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$")] private static partial Regex GroupedByComma();
+    [GeneratedRegex(@"^[-+]?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$")] private static partial Regex Grouped();
+    [GeneratedRegex(@"^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$")] private static partial Regex GroupedByComma();
     [GeneratedRegex(@"^[-+]?(\d+\.?\d*|\.\d+)$")] private static partial Regex Plain();
     [GeneratedRegex(@"\\(u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)", RegexOptions.Singleline)] private static partial Regex Escape();
     [GeneratedRegex(@"\(\s*(\d+)")] private static partial Regex FirstNumber();

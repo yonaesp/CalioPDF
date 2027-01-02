@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using CalioPdf.Core.Documents;
@@ -31,7 +32,7 @@ public sealed partial class MainWindow
 
     private async Task PlaceSignatureAsync(SavedSignature saved)
     {
-        try { await PlaceAsync(OverlayKind.Signature, saved.Spec, LoadSignatureImage(saved), saved.Aspect); }
+        try { await PlaceAsync(OverlayKind.Signature, saved.Spec, LoadSignatureImage(saved), saved.Aspect); if (_placing == OverlayKind.Signature) _ghost = SignatureThumb(saved, 0, 0); }
         catch (Exception e) when (e is IOException or InvalidDataException) { SetStatus(T($"No se pudo abrir la firma guardada: {Reason.Of(e)}"), Paleta.Bad); }
     }
 
@@ -131,6 +132,8 @@ public sealed partial class MainWindow
         };
         var body = new StackPanel { Spacing = 10, Children = { tabs, FormatControls.Row(T("Color de la tinta"), inkColor), Muted(T("Se guarda en este equipo para usarla otras veces.")) } };
         _signatureDialog = (pad, tabs, name);
+        foreach (TabItem tab in tabs.Items.OfType<TabItem>()) ((Control)tab.Content!).MinHeight = 234;
+        tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, tabs) && tabs.SelectedIndex == 1) Dispatcher.UIThread.Post(() => name.Focus(), DispatcherPriority.Background); };
         string? problem = null;
         var note = Hint(Icons.Warning, Paleta.Bad, T("Firma primero en el recuadro."));
         note.IsVisible = false;
@@ -178,7 +181,9 @@ public sealed partial class MainWindow
     {
         DocumentSession? session = many is null ? _session : null;
         if (session is null && many is null) { SetStatus(T("Abre antes un PDF.")); return; }
-        if (!await CommitAllAsync()) return;
+        // Firmado iría sin los límites que le puso su autor.
+        if (session is { CanModify: false }) { SetStatus(LockedMessage, Paleta.Bad); return; }
+        if (!await CommitOutAsync()) return;
         SetStatus(T("Buscando certificados…"));
         IReadOnlyList<SigningCertificate> installed = await Task.Run(SigningService.Installed);
         SetStatus("");
@@ -304,7 +309,7 @@ public sealed partial class MainWindow
         if (_session is not { } session) return;
         DocTab? tab = _tab;
         // Un PDF con contraseña no se firma: se firma lo que se ve, y ponérsela después rompería la firma.
-        if ((session.LosesPassword || session.Protection is not null) && !_testing
+        if ((session.LosesPassword || session.Protection is not null) && !Silent
             && !await YesAsync(T("El firmado irá sin contraseña"), T("El PDF firmado no puede llevar contraseña: cualquiera que lo reciba podrá abrirlo."), T("Firmar sin contraseña"), T("Cancelar"))) { SetStatus(T("Firma cancelada.")); return; }
         if (toPath is null)
         {
@@ -328,7 +333,7 @@ public sealed partial class MainWindow
             byte[] source = await Task.Run(() => session.BytesForSigning());
             if (!await StillInsideAsync(session, T("Firmar así"))) { SetStatus(T("Firma cancelada.")); return; }
             (byte[] signed, string? warning) = await Task.Run(() => Signed(source, request, options));
-            await File.WriteAllBytesAsync(toPath, signed);
+            await SafeFile.WriteAsync(toPath, signed);
             _closingConfirmed = false;
             _editGate.Release();
             held = false;
@@ -336,7 +341,7 @@ public sealed partial class MainWindow
             bool same = await CommitAllAsync() && session.Version == version;
             foreach (DocTab old in _tabs.Where(t => t == tab ? same : IsAt(t.Session, toPath) && !t.Session.Dirty).ToList()) CloseTabNow(old);
             await OpenFileAsync(toPath);
-            SetStatus(T($"Firmado como {request.Certificate.Name} en {Path.GetFileName(toPath)}. Si lo cambias ahora, la firma deja de valer.") + (warning is null ? "" : T($" No se ha podido asegurar a largo plazo: {warning}.")), warning is null ? Paleta.Good : Paleta.Warn);
+            SetStatus(T($"Firmado como {request.Certificate.Name} en {Path.GetFileName(toPath)}. Si lo cambias ahora, la firma deja de valer.") + (warning is null ? "" : " " + warning), warning is null ? Paleta.Good : Paleta.Warn);
         }
         catch (PdfTimestampException e) { SetStatus(T($"No se firmó: {(e.InnerException?.Message == TimeServers.NoTimeServer || e.Message == TimeServers.NoTimeServer ? TimeServers.NoTimeServer : T("el servidor de la hora no ha contestado bien"))}. Prueba otro, o firma sin la hora oficial."), Paleta.Bad); }
         catch (CryptographicException e) { SetStatus(T($"No se firmó: el certificado o su tarjeta no respondieron, o se canceló el PIN ({e.Message})."), Paleta.Bad); }
@@ -368,7 +373,7 @@ public sealed partial class MainWindow
                 var (made, warning) = await Task.Run(() =>
                 {
                     using DocumentSession one = DocumentSession.Open(file);
-                    if (one.WasProtected) throw new ToolError(T("lleva contraseña, y firmado la perdería. Ábrelo y fírmalo aparte."));
+                    if (one.HasPassword) throw new ToolError(T("lleva contraseña, y firmado la perdería. Ábrelo y fírmalo aparte."));
                     FormField? box = null;
                     try { box = FormService.Read(one.Engine).FirstOrDefault(f => f is { Kind: FormKind.Signature, Value: "" }); }
                     catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { }
@@ -387,7 +392,7 @@ public sealed partial class MainWindow
                     return (to, missing);
                 });
                 good++;
-                rows.Add((name, Path.GetFileName(made) + (warning is null ? "" : "\n" + T($"No se ha podido asegurar a largo plazo: {warning}"))));
+                rows.Add((name, Path.GetFileName(made) + (warning is null ? "" : "\n" + warning)));
             }
             catch (PdfTimestampException) { rows.Add((name, T("Sin firmar: el servidor de la hora no ha respondido."))); }
             // Un PIN cancelado o una tarjeta que no contesta vale para todos: no se vuelve a pedir por cada fichero.

@@ -23,6 +23,8 @@ public sealed record ToolField(string Key, string Label, FieldKind Kind, string 
     public string? Section { get; init; }
     /// <summary>Se recuerda para la próxima vez, aunque sea un texto largo o un fichero.</summary>
     public bool Keep { get; init; }
+    /// <summary>Una contraseña nueva: se pide dos veces.</summary>
+    public bool Twice { get; init; }
 
     public bool Shown(IReadOnlyDictionary<string, string> values)
     {
@@ -89,6 +91,8 @@ public sealed record ToolResult(byte[]? Document, string Message)
     public string? Title { get; init; }
     /// <summary>No había nada que hacer. En un lote se avisa: quien tacha datos tiene que saber que ese fichero sale igual.</summary>
     public bool NothingDone { get; init; }
+    /// <summary>Se ha hecho, pero queda algo que no se ha podido mirar y el mensaje lo dice.</summary>
+    public bool LookAgain { get; init; }
     public static ToolResult Of(byte[] document, string message) => new(document, message);
 }
 

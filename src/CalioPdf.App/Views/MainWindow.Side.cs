@@ -245,6 +245,19 @@ public sealed partial class MainWindow
     /// <param name="pick">El que queda elegido después, para seguir con él.</param>
     private async Task ChangeBookmarksAsync(Action<List<PdfBookmarkOutlineItem>> change, string done, int? pick = null)
     {
+        // La lista que se ve es la de antes del cambio anterior: con ella se desharía.
+        if (_changingBookmarks) { _bookmarkRefused = true; return; }
+        (_changingBookmarks, _bookmarkRefused) = (true, false);
+        try { await ChangeBookmarksNowAsync(change, done, pick); }
+        finally { _changingBookmarks = false; }
+        // Al final, que si no lo tapa lo que dice el primero.
+        if (_bookmarkRefused) SetStatus(T("Solo se ha hecho el primer cambio en los marcadores: repite el otro."), Paleta.Warn);
+    }
+
+    private bool _changingBookmarks, _bookmarkRefused;
+
+    private async Task ChangeBookmarksNowAsync(Action<List<PdfBookmarkOutlineItem>> change, string done, int? pick)
+    {
         double scrolled = _bookmarkTree?.FindDescendantOfType<ScrollViewer>()?.Offset.Y ?? 0;
         List<PdfBookmarkOutlineItem> list = [.. _nav.Bookmarks];
         change(list);

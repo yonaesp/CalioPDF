@@ -27,7 +27,7 @@ internal static partial class SafetyTest
     public static int Run(string[] only)
     {
         int bad = 0, good = 0;
-        foreach (var (name, test) in All().Concat(Second()).Concat(Third()).Concat(Fourth()).Concat(Fifth()).Concat(Sixth()))
+        foreach (var (name, test) in All().Concat(Second()).Concat(Third()).Concat(Fourth()).Concat(Fifth()).Concat(Sixth()).Concat(Seventh()))
         {
             if (only.Length > 0 && !only.Contains(name)) continue;
             var clock = Stopwatch.StartNew();
@@ -35,12 +35,22 @@ internal static partial class SafetyTest
             // 1 MB de pila, la de los hilos de la aplicación: con la de Linux (8 MB) no se vería lo que se mete dentro de sí mismo.
             var thread = new Thread(() => { try { wrong = test(); } catch (Exception e) { wrong = $"{e.GetType().Name}: {e.Message}"; } }, 1 << 20) { IsBackground = true };
             thread.Start();
-            if (!thread.Join(20_000)) wrong = "no acaba en 20 s";
+            if (!Ends(thread, 20)) wrong = "no acaba en 20 s";
             if (wrong is null) good++; else bad++;
             Console.WriteLine($"{(wrong is null ? "bien   " : "FALLO  ")} {name} ({clock.ElapsedMilliseconds} ms){(wrong is null ? "" : $": {wrong}")}");
         }
         Console.WriteLine($"{good} bien, {bad} mal");
         return bad == 0 && good > 0 ? 0 : 1;
+    }
+
+    /// <summary>Espera a que acabe, con tantos segundos de trabajo del procesador. Con el servidor cargado el reloj corre y el programa no: por el reloj solo, a carga 20 fallaban tres que van bien. Parado sin trabajar, seis veces más y se da por colgado.</summary>
+    private static bool Ends(Thread thread, int seconds)
+    {
+        var clock = Stopwatch.StartNew();
+        TimeSpan from = Process.GetCurrentProcess().TotalProcessorTime, most = TimeSpan.FromSeconds(seconds);
+        while (!thread.Join(250))
+            if (clock.Elapsed > most * 6 || clock.Elapsed > most && Process.GetCurrentProcess().TotalProcessorTime - from > most) return false;
+        return true;
     }
 
     // ───────────────────────── Piezas ─────────────────────────

@@ -86,7 +86,7 @@ public partial class MainWindow
         bool jpg = Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg";
         try
         {
-            await Task.Run(() => File.WriteAllBytes(path, jpg && original ? read.Jpeg! : !jpg && read.Pixels is { } p ? PageLayout.Png(p) : Convert(read, jpg)));
+            await Task.Run(() => SafeFile.Write(path, jpg && original ? read.Jpeg! : !jpg && read.Pixels is { } p ? PageLayout.Png(p) : Convert(read, jpg)));
             SetStatus(T($"Imagen guardada en {path}"), Paleta.Good);
         }
         catch (Exception e) when (e is not OutOfMemoryException) { CrashLog.Write(e); SetStatus(T($"No se pudo guardar: {Reason.Of(e)}"), Paleta.Bad); }

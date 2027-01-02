@@ -49,6 +49,7 @@ public sealed partial class MainWindow
         // La cuadrícula ya son las miniaturas: el panel izquierdo sobra mientras se organiza.
         _leftPanelBeforeOrganizing = _leftPanel.IsVisible;
         _leftPanel.IsVisible = false;
+        HideSearch();
         ResetOrganizer([CurrentPage()]);
         _scroll.IsVisible = false;
         _organizer.IsVisible = _session is not null;
@@ -122,6 +123,7 @@ public sealed partial class MainWindow
     {
         if (Keyboard.Deletes(key)) { _ = DeleteSelectedAsync(); return true; }
         if (ctrl && key == Key.A) { _organizer.SelectAll(); return true; }
+        if (key == Key.Escape) { if (Selection.Count > 0) _organizer.Select([]); else SetTool(Tool.Select); return true; }
         return false;
     }
 
@@ -143,10 +145,18 @@ public sealed partial class MainWindow
         }
         if (!session.CanModify) { SetStatus(LockedMessage, Paleta.Bad); return false; }
         SetStatus(T("Trabajando…"));
+        // Las páginas elegidas son las que había al pedirlo: con otra orden por delante, los números ya son de otras.
+        IReadOnlyList<int> pages = session.PageIds;
         await _editGate.WaitAsync();
         byte[] source = session.Bytes;
         byte[] result;
-        try { result = await Task.Run(() => operation(source)); }
+        try
+        {
+            if (session != _session) return false;
+            if (!ReferenceEquals(pages, session.PageIds) && !pages.SequenceEqual(session.PageIds)) { SetStatus(T("Las páginas han cambiado entretanto: repítelo."), Paleta.Bad); return false; }
+            result = await Task.Run(() => operation(source));
+            if (_testSlow > 0) await Task.Delay(_testSlow);
+        }
         catch (Exception e) when (TextEditService.IsEngineRefusal(e) || e is IOException or UnauthorizedAccessException)
         {
             SetStatus(T($"No se pudo: {Reason.Of(e)}"), Paleta.Bad);
@@ -230,14 +240,14 @@ public sealed partial class MainWindow
     private async Task ExtractAsync(IReadOnlyList<int> pages, bool remove = false)
     {
         if (_session is null) { SetStatus(T("Abre antes un PDF.")); return; }
-        if (!await CommitAllAsync() || _session is null || !await UnprotectedOutAsync(_session, T("lo que se extrae"))) return;
+        if (!await CommitOutAsync() || _session is null || !await UnprotectedOutAsync(_session, T("lo que se extrae"))) return;
         if (await PickSaveAsync(pages.Count == 1 ? T("Extraer la página a un PDF nuevo") : T("Extraer páginas a un PDF nuevo"),
                 $"{Path.GetFileNameWithoutExtension(_session.DisplayName)}_{PageRange(pages)}.pdf", (T("Documento PDF"), "pdf")) is { } path) await ExtractToAsync(pages, path, remove);
     }
 
     private async Task ExtractEachAsync(IReadOnlyList<int> pages, string? folder = null)
     {
-        if (_session is null || !await CommitAllAsync() || _session is not { } session || !await UnprotectedOutAsync(session, T("cada página"))) return;
+        if (_session is null || !await CommitOutAsync() || _session is not { } session || !await UnprotectedOutAsync(session, T("cada página"))) return;
         if (folder is null)
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T("Carpeta para las páginas") });
@@ -261,7 +271,7 @@ public sealed partial class MainWindow
         try
         {
             byte[] extracted = await Task.Run(() => session.Locked(PageOperations.Extract(source, pages)));
-            await File.WriteAllBytesAsync(path, extracted);
+            await SafeFile.WriteAsync(path, extracted);
             string said = T($"{Plural(pages.Count, T("página extraída"), T("páginas extraídas"))} a {Path.GetFileName(path)}.");
             if (remove && session == _session && pages.Count < session.PageCount) await RunPageOperationAsync(b => PageOperations.Delete(b, pages), said + T(" Ya no están en este documento."), [Math.Max(0, Math.Min(pages[0], session.PageCount - pages.Count - 1))]);
             else SetStatus(said, Paleta.Good);
@@ -362,6 +372,7 @@ public sealed partial class MainWindow
     {
         int count = _session?.PageCount ?? 0, selected = _organizer.Selected.Count;
         panel.Children.Add(Heading(T("Organizar páginas")));
+        panel.Children.Add(ActionButton(Icons.Prev, T("Volver al documento"), true, () => SetTool(Tool.Select)));
         panel.Children.Add(Muted(selected == 0
             ? T($"{Plural(count, T("página"), T("páginas"))}. Elige con clic, Ctrl+clic o Mayús+clic; arrastra para cambiarlas de sitio.")
             : T($"{Plural(selected, T("página elegida"), T("páginas elegidas"))} de {count}.")));

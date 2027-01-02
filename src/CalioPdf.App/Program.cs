@@ -13,6 +13,7 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write(e.ExceptionObject as Exception, crash: true);
         TaskScheduler.UnobservedTaskException += (_, e) => { CrashLog.Write(e.Exception); e.SetObserved(); App.SayLost(e.Exception); };
         if (OperatingSystem.IsMacOS()) Mac.Cocoa.UseRegion();
+        Texts.UseRegion();
         // Antes que nada: muchos textos se leen una sola vez.
         Texts.Use(Environment.GetEnvironmentVariable("CALIOPDF_IDIOMA") is { Length: > 0 } asked ? asked : Views.Preferences.ChosenLanguage() is { Length: > 0 } chosen ? chosen
             : Texts.FromSystem(OperatingSystem.IsMacOS() ? Mac.Cocoa.Language() : System.Globalization.CultureInfo.CurrentUICulture.Name is { Length: > 0 } name ? name : Linux.LinuxServices.Language()));
@@ -77,7 +78,7 @@ internal static class CrashLog
         try
         {
             Directory.CreateDirectory(Folder);
-            File.AppendAllText(Path.Combine(Folder, "errores.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {e}\n\n");
+            File.AppendAllText(Path.Combine(Folder, "errores.log"), string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {e}\n\n"));
             if (crash) File.WriteAllText(Mark, "");
         }
         catch (IOException) { }

@@ -133,8 +133,9 @@ public static class TemplateTools
             decimal Read(int at, decimal otherwise) => row[at].Length == 0 ? otherwise : Money.Read(row[at]) ?? throw new ToolError(T($"no entiendo «{row[at]}» en la línea «{row[0]}»."));
             decimal tax = Read(3, 0), price = Read(2, 0);
             if (row[0].Length == 0 && price == 0) continue;
-            if (i.On("con-iva")) price = Money.Round(price / (1 + tax / 100), 4);
-            lines.Add(new DocumentLine(row[0], Read(1, 1), price, kind == "recibo" ? 0 : tax));
+            // Un recibo no lleva IVA aparte: lo cobrado es lo cobrado. El precio sin IVA se enseña con cuatro decimales, pero se cuenta con diez: con mil unidades, cuatro descuadraban la base.
+            bool inside = i.On("con-iva") && kind != "recibo";
+            lines.Add(new DocumentLine(row[0], Read(1, 1), inside ? Money.Round(price / (1 + tax / 100), 10) : price, kind == "recibo" ? 0 : tax) { Whole = inside ? price : null });
         }
         if (lines.Count == 0 && i.Preview is null) throw new ToolError(T("escribe al menos un concepto con su precio."));
         var document = (TPaper)(empty with

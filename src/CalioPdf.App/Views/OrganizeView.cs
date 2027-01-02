@@ -180,6 +180,8 @@ public sealed class OrganizeView : UserControl
         AutoScroll(e.GetPosition(_scroll));
     }
 
+    internal Control CellAt(int index) => (Control)_grid.Children[index];
+
     private void OnReleased(object? sender, PointerReleasedEventArgs e)
     {
         if (_pressAt is null) return;

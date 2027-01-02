@@ -76,6 +76,7 @@ public sealed partial class MainWindow
         if (own.Areas.Count == 0)
         {
             if (_prefs.Scale != MeasureScale.Paper) SetStatus(T($"Se mide con la escala del último plano: {Said(_prefs.Scale)}. Si la de este es otra, cámbiala en «Escala»."), Paleta.Warn);
+            else SetStatus(T("Se mide en milímetros del papel. Si es un plano, pon antes su escala en Medir › Escala del plano.") + " " + _status.Text, Paleta.Warn);
             return;
         }
         if (tab.ToldScale) return;
@@ -94,6 +95,14 @@ public sealed partial class MainWindow
             return T($" · Ojo: va de una zona a otra con distinta escala. Se ha medido con {Said(scale)}.");
         if (from == ScaleFrom.Last && own.Areas.Count > 0) return T($" · Aquí el plano no dice su escala: se ha medido con {Said(scale)}.");
         return own.Different.Count > 1 || tab.PageScales.Count > 0 ? $" · {Said(scale)}" : "";
+    }
+
+    /// <summary>La escala, en el panel de una medida. Si son milímetros del papel, se dice: quien mide un plano espera metros.</summary>
+    private void AddScale(StackPanel panel, PageView page, OverlayItem item)
+    {
+        bool paper = item.Spec!.Scale is null or { Unit: "mm" } && MeasureScale.Paper.Same(item.Spec.Scale ?? ScaleNow);
+        if (paper) panel.Children.Add(Hint(Icons.Ruler, Paleta.Warn, T("Son milímetros del papel. Para medir en metros, pon la escala del plano, como 1:100.")));
+        panel.Children.Add(WideButton(Icons.Ruler, paper ? T("Poner la escala del plano…") : T("Cambiar la escala…"), () => _ = AskScaleAsync(item, page)));
     }
 
     /// <summary>La escala que le toca a una medida por su sitio, si se hizo con otra.</summary>
@@ -166,7 +175,7 @@ public sealed partial class MainWindow
         // Las de siempre, de un clic. Al cambiar los números a mano, «Otra».
         int[] usual = [1, 5, 10, 20, 25, 50, 75, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 25000, 50000];
         var named = new ComboBox { ItemsSource = (string[])[T("Otra"), .. usual.Select(n => $"1:{n}")], MinHeight = 30, MinWidth = 120 };
-        double Ratio() => (double)(real.Value ?? 0) * ((string?)choice.SelectedItem switch { "mm" => 1, "cm" => 10, "m" => 1000, "km" => 1e6, "in" => 25.4, _ => 304.8 }) / ((double)(paper.Value ?? 1) * 10);
+        double Ratio() => (double)(real.Value ?? 0) * MeasureScale.Size((string)choice.SelectedItem!) / (paperMm > 0 ? paperMm : (double)(paper.Value ?? 1) * 10);
         bool setting = false;
         void Name() { if (setting) return; setting = true; named.SelectedIndex = Array.FindIndex(usual, n => Math.Abs(Ratio() / n - 1) < 1e-4) + 1; setting = false; }
         named.SelectionChanged += (_, _) =>
@@ -175,7 +184,9 @@ public sealed partial class MainWindow
             setting = true;
             int n = usual[named.SelectedIndex - 1];
             string measure = n < 20 ? "cm" : "m";
-            (paper.Value, choice.SelectedItem, real.Value) = (1, measure, n < 20 ? n : n / 100m);
+            (paper.Value, choice.SelectedItem, real.Value) = (1, measure, paperMm > 0 ? (decimal)Math.Round(paperMm * n / MeasureScale.Size(measure), 4) : n < 20 ? n : n / 100m);
+            // Los milímetros del papel van con un decimal; unos metros con uno solo no sirven.
+            if (now.Unit == "mm" && measure == "m" && decimals.Value < 2) decimals.Value = 2;
             setting = false;
         };
         paper.ValueChanged += (_, _) => Name();
@@ -183,8 +194,8 @@ public sealed partial class MainWindow
         choice.SelectionChanged += (_, _) => Name();
         Name();
         var body = new StackPanel { Spacing = 12, Children = { line, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Say(T("Decimales")), decimals } } } };
-        if (paperMm == 0) body.Children.Insert(0, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Say(T("Escala del plano")), named } });
-        if (paperMm == 0) body.Children.Add(Muted(T("En un plano a 1:100, 1 cm son 1 m. Si no sabes la escala, mide algo que conozcas y pulsa «Ajustar la escala» en su panel.")));
+        body.Children.Insert(0, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Say(T("Escala del plano")), named } });
+        body.Children.Insert(1, Muted(paperMm > 0 ? T("Si no sabes la escala, di cuánto mide de verdad lo que acabas de medir:") : T("En un plano a 1:100, 1 cm son 1 m. Si no sabes la escala, mide algo que conozcas y pulsa el botón de la escala en su panel.")));
         // Las que trae el plano se pueden recuperar; y en un juego de láminas, cada una puede llevar la suya.
         bool zones = tab?.Own?.Areas.Any(a => a.Zone) == true, several = tab?.Own?.Different.Count > 1;
         var own = new CheckBox
@@ -197,11 +208,14 @@ public sealed partial class MainWindow
         void Whose() => body.IsEnabled = own.IsChecked != true;
         own.IsCheckedChanged += (_, _) => Whose();
         Whose();
-        if (!await Dialogs.FormAsync(this, T("Escala para medir"), 560, new StackPanel { Spacing = 12, Children = { own, body } }, T("Aceptar"))) return;
+        if (!await Dialogs.FormAsync(this, T("Escala del plano"), 560, new StackPanel { Spacing = 12, Children = { own, body } }, T("Aceptar"))) return;
         // Con el diálogo delante puede haber llegado otro documento.
         if (tab != _tab) return;
         double onPaper = paperMm > 0 ? paperMm : (double)(paper.Value ?? 1) * 10;
-        var chosen = new MeasureScale((double)(real.Value ?? 1) / (onPaper * 72 / 25.4), (string)choice.SelectedItem!, (int)(decimals.Value ?? 2));
+        string said = (string)choice.SelectedItem!;
+        // Elegida de la lista, exacta: los metros de la casilla van redondeados.
+        double perPoint = named.SelectedIndex > 0 ? usual[named.SelectedIndex - 1] * 25.4 / 72 / MeasureScale.Size(said) : (double)(real.Value ?? 1) / (onPaper * 72 / 25.4);
+        var chosen = new MeasureScale(perPoint, said, (int)(decimals.Value ?? 2));
         bool plan = own.IsChecked == true;
         // Es de este documento, y la que se propone en el siguiente.
         if (!plan) _prefs.Scale = chosen;

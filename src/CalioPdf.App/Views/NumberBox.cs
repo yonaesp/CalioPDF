@@ -17,7 +17,7 @@ public sealed class NumberBox : NumericUpDown
     {
         /// <summary>De lo escrito al número. Si no lo es, el cuadro se queda con el que tenía, como siempre.</summary>
         public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is not string { Length: > 0 } text || string.IsNullOrWhiteSpace(text) ? null
-            : FormService.ParseNumber(text, Texts.Culture.NumberFormat.NumberDecimalSeparator == ".") is { } number ? (decimal)number : throw new FormatException();
+            : FormService.ParseNumber(text, Texts.DecimalPoint) is { } number ? (decimal)number : throw new FormatException();
 
         public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => value is decimal number ? number.ToString(box.FormatString, Texts.Culture) : "";
     }

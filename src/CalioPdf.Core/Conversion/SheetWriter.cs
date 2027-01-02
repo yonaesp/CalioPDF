@@ -185,28 +185,45 @@ public static partial class SheetWriter
 
     // ───────────────────────── Excel ─────────────────────────
 
-    [GeneratedRegex(@"^\(?-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?\)?$")] private static partial Regex Spanish();
-    [GeneratedRegex(@"^-?(\d{1,3}(,\d{3})+|\d+)\.\d{1,2}$")] private static partial Regex English();
-    [GeneratedRegex(@"^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$")] private static partial Regex Day();
+    [GeneratedRegex(@"^\(?-?([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d+)?\)?$")] private static partial Regex Spanish();
+    [GeneratedRegex(@"^\(?-?([1-9]\d{0,2}(,\d{3})+|\d+)\.\d{1,2}\)?$|^-?0\.\d+$")] private static partial Regex English();
+    [GeneratedRegex(@"^(\d{1,2})(?:[/-](\d{1,2})[/-](\d{4}|\d{2})|\.(\d{1,2})\.(\d{4}))$")] private static partial Regex Day();
+    [GeneratedRegex(@"^\(?-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?\)?$")] private static partial Regex EnglishThousands();
+    [GeneratedRegex(@"^\(?-?([1-9]\d{0,2}(,\d{3})+\.\d+|\d+\.\d{1,2})\)?$")] private static partial Regex OnlyEnglish();
+    [GeneratedRegex(@"^\(?-?(([1-9]\d{0,2}(\.\d{3})+|\d+),\d+|[1-9]\d{0,2}(\.\d{3}){2,})\)?$")] private static partial Regex OnlySpanish();
+
+    /// <summary>La tabla está en inglés: hay cifras que solo se entienden así («2,430.50») y ninguna que solo se entienda en castellano. «1,250», que vale en los dos, depende de las demás.</summary>
+    private static bool InEnglish(SheetBlock block)
+    {
+        string[] said = [.. block.Rows.SelectMany(r => r).Where(c => c is { Known: null, Words: false }).Select(c => Bare(c!.Text))];
+        // «1.01» en la primera columna, o con un cero delante, es el número de la partida, no una cantidad.
+        string[] sums = [.. block.Rows.SelectMany(r => r.SkipWhile(c => string.IsNullOrWhiteSpace(c?.Text)).Skip(1)).Where(c => c is { Known: null, Words: false }).Select(c => Bare(c!.Text)).Where(t => !ZeroFirst().IsMatch(t))];
+        return (said.Any(t => EnglishThousands().IsMatch(t) && t.Contains('.')) || sums.Any(t => OnlyEnglish().IsMatch(t))) && !said.Any(t => OnlySpanish().IsMatch(t) && !EnglishThousands().IsMatch(t));
+    }
+    [GeneratedRegex(@"^\(?-?0\d")] private static partial Regex ZeroFirst();
+    [GeneratedRegex(@"^\(?-?\d+\.\d+\)?$")] private static partial Regex Point();
+    private static string Bare(string text) => text.Replace("€", "").Replace("$", "").Replace("£", "").Trim().TrimEnd('%').Trim();
 
     /// <summary>El número que hay escrito y con qué formato se enseña; null si es texto. Un código que empieza por cero, un teléfono o una cuenta se quedan como texto.</summary>
-    public static (double Value, string Format)? Number(string text)
+    /// <param name="english">La tabla en la que va está en inglés: «1,250» son mil doscientos cincuenta.</param>
+    public static (double Value, string Format)? Number(string text, bool english = false)
     {
         string t = text.Trim();
-        if (Day().Match(t) is { Success: true } d && int.Parse(d.Groups[2].Value) is >= 1 and <= 12 and var month && int.Parse(d.Groups[1].Value) is >= 1 and var day)
+        if (Day().Match(t) is { Success: true } d && int.Parse(d.Groups[2].Value + d.Groups[4].Value) is >= 1 and <= 12 and var month && int.Parse(d.Groups[1].Value) is >= 1 and var day)
         {
-            int year = int.Parse(d.Groups[3].Value);
+            int year = int.Parse(d.Groups[3].Value + d.Groups[5].Value);
             if (year < 100) year += year < 70 ? 2000 : 1900;
             if (year > 1900 && day <= DateTime.DaysInMonth(year, month)) return (new DateTime(year, month, day).ToOADate(), "dd/mm/yyyy");
         }
         string money = t.Contains('€') ? " \"€\"" : "";
         bool percent = t.EndsWith('%');
         t = t.Replace("€", "").TrimEnd('%').Replace("\u00a0", "").Replace("\u202f", "").Trim();
-        if (t.StartsWith("- ")) t = "-" + t[2..];
+        if (t.StartsWith("- ", StringComparison.Ordinal)) t = "-" + t[2..];
         if (t.Contains(' ') || t.Length == 0 || t.Count(char.IsDigit) > 14) return null;
         double value; int decimals;
-        if (Spanish().IsMatch(t)) { decimals = t.TrimEnd(')').Split(',') is [_, var tail] ? tail.Length : 0; value = Parse(t.Trim('(', ')').Replace(".", "").Replace(',', '.')); if (t[0] == '(') value = -Math.Abs(value); }
-        else if (English().IsMatch(t)) { decimals = t.Length - t.LastIndexOf('.') - 1; value = Parse(t.Replace(",", "")); }
+        if (english && EnglishThousands().IsMatch(t)) { string whole = t.Trim('(', ')'); decimals = whole.Contains('.') ? whole.Length - whole.LastIndexOf('.') - 1 : 0; value = Parse(whole.Replace(",", "")); if (t[0] == '(') value = -Math.Abs(value); }
+        else if (!(english && Point().IsMatch(t)) && Spanish().IsMatch(t)) { decimals = t.TrimEnd(')').Split(',') is [_, var tail] ? tail.Length : 0; value = Parse(t.Trim('(', ')').Replace(".", "").Replace(',', '.')); if (t[0] == '(') value = -Math.Abs(value); }
+        else if (English().IsMatch(t) || english && Point().IsMatch(t)) { string whole = t.Trim('(', ')'); decimals = whole.Length - whole.LastIndexOf('.') - 1; value = Parse(whole.Replace(",", "")); if (t[0] == '(') value = -Math.Abs(value); }
         else return null;
         string digits = t.TrimStart('-', '(');
         if (digits.Length > 1 && digits[0] == '0' && digits[1] is not (',' or '.')) return null;
@@ -245,6 +262,7 @@ public static partial class SheetWriter
             {
                 if (row > 0) row++;
                 if (block.Table) for (int c = 0; c < block.Widths.Count; c++) { if (widths.Count <= c) widths.Add(0); widths[c] = Math.Max(widths[c], block.Widths[c]); }
+                bool english = InEnglish(block);
                 foreach (var line in block.Rows)
                 {
                     row++;
@@ -253,7 +271,7 @@ public static partial class SheetWriter
                     {
                         if (line[c] is not { } cell) { if (block.Ruled) rows.Append($"<c r=\"{Ref(c, row)}\" s=\"{Look("", null, false, true, false, false)}\"/>"); continue; }
                         if (cell.Rows > 1 || cell.Columns > 1) merges.Add($"{Ref(c, row)}:{Ref(c + cell.Columns - 1, row + cell.Rows - 1)}");
-                        if ((cell.Known ?? (cell.Words ? null : Number(cell.Text))) is { } number) rows.Append($"<c r=\"{Ref(c, row)}\" s=\"{Look(number.Format, cell.Fill, cell.Bold, block.Ruled, false, false)}\"><v>{number.Value.ToString("R", CultureInfo.InvariantCulture)}</v></c>");
+                        if ((cell.Known ?? (cell.Words ? null : Number(cell.Text, english))) is { } number) rows.Append($"<c r=\"{Ref(c, row)}\" s=\"{Look(number.Format, cell.Fill, cell.Bold, block.Ruled, false, false)}\"><v>{number.Value.ToString("R", CultureInfo.InvariantCulture)}</v></c>");
                         else
                         {
                             string text = cell.Text.Length > 32000 ? cell.Text[..32000] : cell.Text;

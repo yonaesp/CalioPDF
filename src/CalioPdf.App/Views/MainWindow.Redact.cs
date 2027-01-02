@@ -62,6 +62,26 @@ public sealed partial class MainWindow
         return true;
     }
 
+    /// <summary>Las marcas que se dejaron sin aplicar al elegir otra cosa.</summary>
+    private (DocumentSession Session, IReadOnlyList<int> Pages, List<(int Page, PdfContentBounds Area)> Zones)? _strikesLeft;
+    /// <summary>Lo ya tachado, y lo que se ha dicho que se deja sin tachar.</summary>
+    private ZoneMode? _struck, _leftUnstruck;
+
+    private bool Unstruck => _zone is { Warns: true, Zones.Count: > 0 } mode && mode != _struck && mode != _leftUnstruck;
+
+    /// <summary>Con zonas marcadas y sin tachar, el fichero saldría con los datos a la vista. False: no hay que seguir.</summary>
+    private async Task<bool> StruckAsync()
+    {
+        if (!Unstruck || _zone is not { } mode) return true;
+        string strike = T("Tachar ahora"), leave = T("Seguir sin tachar");
+        string answer = await Dialogs.AskAsync(this, T("Hay zonas sin tachar"), (mode.Zones.Count == 1 ? T("Has marcado 1 zona, pero aún no está tachada") : T($"Has marcado {mode.Zones.Count} zonas, pero aún no están tachadas")) + T(": lo que hay debajo sigue en el documento."), strike, leave, T("Cancelar"));
+        if (_zone != mode) return false;
+        if (answer == leave) { _leftUnstruck = mode; return true; }
+        if (answer != strike) return false;
+        await ApplyZonesAsync();
+        return mode == _struck;
+    }
+
     private void GoToStrike(Strike strike)
     {
         if (strike.Areas[0].Page < _pages.Count) ScrollTo(_pages[strike.Areas[0].Page], strike.Areas[0].Area);
@@ -70,13 +90,15 @@ public sealed partial class MainWindow
     /// <param name="asked">Lo que se pidió buscar, para taparlo también en las propiedades y los marcadores. Null si se marca a mano.</param>
     private async Task StrikeAsync(List<Strike> start, Dictionary<string, string>? asked)
     {
+        if (asked is null && start.Count == 0 && _strikesLeft is { } left && left.Session == _session && left.Pages.SequenceEqual(_session.PageIds)) start = [.. left.Zones.Select(z => new Strike(TextIn(z.Page, z.Area), [z], false))];
+        _strikesLeft = null;
         List<Strike> strikes = _strikes = start;
         ZoneMode mode = null!;
-        void Sync() { mode.Zones.Clear(); mode.Zones.AddRange(strikes.Where(s => s.On).SelectMany(s => s.Areas)); ShowZones(); }
+        void Sync() { _leftUnstruck = null; mode.Zones.Clear(); mode.Zones.AddRange(strikes.Where(s => s.On).SelectMany(s => s.Areas)); ShowZones(); }
         mode = new ZoneMode(T("Tachar datos"), asked is null ? T("Arrastra sobre lo que haya que tapar. Al aplicar, se borra del documento: no se puede recuperar del fichero guardado.")
             : T("Esto es lo que se va a borrar. Puedes quitar lo que no sea y arrastrar en la página para añadir más."), T("Tachar"))
         {
-            Many = true, Lists = true,
+            Many = true, Lists = true, Warns = true, Keeps = asked is null,
             Added = zone => strikes.Add(new Strike(TextIn(zone.Page, zone.Area), [zone], false)),
             Options = panel => BuildStrikes(panel, strikes, Sync),
             Run = async zones =>
@@ -100,7 +122,7 @@ public sealed partial class MainWindow
                     string[] spared = [.. strikes.Where(s => s is { Found: true, On: false }).Select(s => s.Text).Except(strikes.Where(s => s is { Found: true, On: true }).Select(s => s.Text), StringComparer.OrdinalIgnoreCase)];
                     if (!await RunEditAsync(b =>
                     {
-                        ToolResult made = ProtectTools.RedactChosen(new ToolInput(b, "", values, fonts), own, spared, byHand);
+                        ToolResult made = ProtectTools.RedactChosen(new ToolInput(b, "", values, fonts), own, spared, byHand, strikes.Count(k => k.On));
                         message = made.Message;
                         return made.Document ?? throw new NotSupportedException(made.Message);
                     }, T("Tachado.", "datos"))) return false;

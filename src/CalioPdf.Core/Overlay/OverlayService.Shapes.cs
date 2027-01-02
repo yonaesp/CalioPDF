@@ -291,7 +291,7 @@ public sealed partial class OverlayService
         var parents = new Dictionary<int, int>();
         foreach (PdfIndirectReference reference in annots.OfType<PdfIndirectReference>())
         {
-            if (Resolve(document, reference) is not PdfDictionary a || !a.TryGetValue(N("IRT"), out PdfObject? to) || to is not PdfIndirectReference parent) continue;
+            if (Known(document, reference) is not { } a || !a.TryGetValue(N("IRT"), out PdfObject? to) || to is not PdfIndirectReference parent) continue;
             parents[reference.ObjectNumber] = parent.ObjectNumber;
             if ((Get(document, a, "RT") as PdfName)?.ValueAsLatin1() == "Group") continue;
             string? state = ReadText(Get(document, a, "State"));

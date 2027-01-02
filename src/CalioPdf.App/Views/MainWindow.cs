@@ -168,14 +168,16 @@ public sealed partial class MainWindow : Window
         Content = root;
 
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
-        AddHandler(KeyUpEvent, (_, e) => { if (e.Key is Key.LeftShift or Key.RightShift) EndPlacingMany(); FrameKey(e.MainKey(), false); if (e.Key == Key.Space) ReleaseSpace(); }, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) => { if (e.Key is Key.LeftShift or Key.RightShift) { _shiftHeld = false; EndPlacingMany(); } FrameKey(e.MainKey(), false); if (e.Key == Key.Space) ReleaseSpace(); }, RoutingStrategies.Tunnel);
         SetupShell();
         SetupMacMenu(menu);
         Closing += OnClosing;
         // Al irse a otra ventana, soltar la tecla ya no llega aquí.
-        if (!_testing) Activated += (_, _) => _ = LookOutsideAsync();
+        // Se mira al activarse y no aquí: en el constructor aún no se sabe si es una prueba.
+        Activated += (_, _) => { if (!_testing) _ = LookOutsideAsync(); };
         Deactivated += (_, _) => { ReleaseSpace(); EndPlacingMany(); };
         WatchUpdates();
+        OfferDefault();
         WatchCrash();
         PageView.Outlines = _prefs.ShowOutlines;
         SetTool(Tool.Select);
@@ -253,8 +255,8 @@ public sealed partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center
         };
         ToolTip.SetTip(toggle, tip);
-        // Pulsar «Editar» otra vez vuelve a la lectura.
-        toggle.Click += (_, _) => SetTool(tool == Tool.EditText && _tool == tool ? Tool.Select : tool);
+        // Pulsar «Editar» u «Organizar» otra vez vuelve a la lectura.
+        toggle.Click += (_, _) => SetTool(tool is Tool.EditText or Tool.Organize && _tool == tool ? Tool.Select : tool);
         _toolButtons[tool] = toggle;
         return toggle;
     }
@@ -262,12 +264,13 @@ public sealed partial class MainWindow : Window
     // ───────────────────────── Documento ─────────────────────────
 
 
-    private async void OpenFileDialog()
+    private async void OpenFileDialog(IStorageFolder? from = null)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = T("Abrir"),
             AllowMultiple = true,
+            SuggestedStartLocation = from,
             FileTypeFilter = [new FilePickerFileType(T("Documentos PDF")) { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] },
                 new FilePickerFileType(T("Todo lo que se puede pasar a PDF")) { Patterns = ["*.pdf", .. Importer.Extensions.Select(e => "*" + e)] }]
         });
@@ -283,7 +286,7 @@ public sealed partial class MainWindow : Window
     private void LoadFile(string path, string? password)
     {
         if (Importer.Knows(path)) { _ = ImportAsync(path); return; }
-        DocTab? same = _testing ? null : _tabs.FirstOrDefault(t => string.Equals(t.Session.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        DocTab? same = _testing ? null : _tabs.FirstOrDefault(t => SafeFile.Same(t.Session.FilePath, path));
         if (same is not null && password is null) { _ = SwitchTabAsync(same); return; }
         CloseEditor();
         CloseOverlayText();
@@ -292,7 +295,7 @@ public sealed partial class MainWindow : Window
         catch (UnauthorizedAccessException e) when (Reason.IsOurs(e))
         {
             SetStatus(password is null ? T("Este PDF pide una contraseña para abrirse.") : T("Esa contraseña no es la de este PDF."), Paleta.Bad);
-            if (!_testing) _ = AskPasswordAsync(path, password is not null);
+            if (!Silent) _ = AskPasswordAsync(path, password is not null);
             return;
         }
         catch (Exception e)
@@ -311,7 +314,7 @@ public sealed partial class MainWindow : Window
         // Un documento se abre para leerlo: el texto se selecciona, y se edita al pulsar «Editar».
         if (_tool is Tool.EditText or Tool.Organize) SetTool(Tool.Select);
         SetStatus(T($"Abierto: {session.DisplayName} · {Plural(session.PageCount, T("página"), T("páginas"))}") + (session.IsSigned ? T(" · lleva firma digital: editarlo la invalida") : "")
-            + (!session.CanModify ? T(" · protegido: su autor no permite modificarlo") : session.Limited ? T(" · su autor le puso límites, y al guardarlo los conserva") : session.WasProtected ? T(" · si lo guardas, quedará sin contraseña") : ""));
+            + (!session.CanModify ? session.CanFill ? T(" · protegido: su autor solo permite rellenarlo") : T(" · protegido: su autor no permite modificarlo") : session.Limited ? T(" · su autor le puso límites, y al guardarlo los conserva") : session.HasPassword ? T(" · tiene contraseña: al guardar eliges si la conserva") : ""));
     }
 
     private void SetSession(DocumentSession? session, DocTab? tab = null)
@@ -385,7 +388,7 @@ public sealed partial class MainWindow : Window
             if (ViewTurn != 0) page.SetGeometry(geometry, ViewTurn);
             page.PointerMoved += OnPagePointerMoved;
             page.PointerMoved += (_, e) => _ = MoveLoupeAsync(page, e);
-            page.PointerExited += (_, _) => { if (_loupe is not null) _loupe.IsVisible = false; };
+            page.PointerExited += (_, _) => { if (_loupe is not null) _loupe.IsVisible = false; if (_drag is null) page.Heat(-1); };
             page.PointerExited += (_, _) => { if (_placing is not null && _drag is null && _vertices is null && page.Preview is not null) { page.Preview = null; page.Redraw(); } };
             page.PointerPressed += OnPagePointerPressed;
             page.PointerReleased += OnPagePointerReleased;
@@ -479,6 +482,7 @@ public sealed partial class MainWindow : Window
         {
             // Lo que se está escribiendo aún no es un cambio del documento: primero entra, y luego se pregunta si se guarda.
             await SettledAsync();
+            if (!await StruckAsync()) { _installer = null; return; }
             if (!await CommitAllAsync() && !await YesAsync(T("Hay un texto sin aplicar"), T("Lo que estabas escribiendo no se ha podido poner en la página. Si cierras ahora, se pierde."), T("Cerrar sin ese texto"), T("Seguir escribiendo"))) { _installer = null; return; }
             CloseEditor();
             CloseOverlayText();
@@ -498,10 +502,13 @@ public sealed partial class MainWindow : Window
     private async Task<bool> SaveAsync(bool saveAs)
     {
         // Guardar a mitad de una frase no cierra lo que se escribe.
-        if (!await CommitAllAsync(stay: !saveAs) || !await ConfirmUnprotectAsync()) return false;
+        if (!await CommitOutAsync(stay: !saveAs) || !await ConfirmUnprotectAsync()) return false;
         // El que se guarda es el de ahora, aunque al cerrar el diálogo haya otro delante.
         if (_session is not { } session) return false;
         string? path = session.FilePath;
+        // Con un guardado a medias, lo que ha cambiado en el disco es suyo: dos Ctrl+S seguidos no preguntan por «otra persona».
+        await _editGate.WaitAsync();
+        _editGate.Release();
         if (!saveAs && path is not null && await Task.Run(session.ChangedOutside))
         {
             string another = T("Guardar con otro nombre"), over = T("Guardar encima");
@@ -524,8 +531,10 @@ public sealed partial class MainWindow : Window
             // Guardar fija la firma dibujada a la página: la lista se pone al día antes de dejar tocar nada, o por un instante aún parece que se puede mover.
             try { if (_testSaveThrows) { _testSaveThrows = false; throw new InvalidOperationException(); } clean = await Task.Run(() => session.Save(path)); saved = true; await LoadOverlaysAsync(); }
             finally { _editGate.Release(); }
+            // Su copia de rescate sobra desde ya: si el equipo se apaga ahora, no puede decir que no se guardó.
+            if (!session.Dirty && _rescued.Remove(session, out var spare)) DropRescue(spare.File);
             SetStatus(clean
-                ? T($"Guardado en {Path.GetFileName(path)} · reescrito limpio: el texto cambiado no queda dentro del fichero.")
+                ? T($"Guardado en {Path.GetFileName(path)}.")
                 : session.NotCleanBecause is { } why && why != DocumentSession.KeepsSignature ? T($"Guardado en {Path.GetFileName(path)}, pero lo que has borrado o cambiado sigue dentro del fichero: no se ha podido rehacer limpio ({why})")
                 : T($"Guardado en {Path.GetFileName(path)}") + (session.IsSigned ? T(" · añadido al final para no romper la firma: lo de antes sigue dentro del fichero.") : "."), clean || session.NotCleanBecause is null ? Paleta.Good : session.NotCleanBecause == DocumentSession.KeepsSignature ? Paleta.Warn : Paleta.Bad);
             UpdateChrome();
@@ -640,6 +649,8 @@ public sealed partial class MainWindow : Window
 
     private void StepZoom(int direction, Point? at = null)
     {
+        // A medio arrastrar, las medidas del arrastre son del zoom de antes: al soltar caería en otro sitio y con otro tamaño.
+        if (_drag is { Moved: true }) return;
         double next = direction > 0 ? ZoomSteps.FirstOrDefault(z => z > _zoom + 0.001, MostZoom) : ZoomSteps.LastOrDefault(z => z < _zoom - 0.001, 0.25);
         ApplyZoom(next, at: at);
     }
@@ -707,6 +718,7 @@ public sealed partial class MainWindow : Window
 
     private void UpdatePageLabel()
     {
+        WatchForm();
         _pageLabel.Text = _session is null ? "" : Texts.Percent(_zoom);
         _pageCount.Text = _session is null ? "" : Labels is null ? $"/ {_session.PageCount}" : $"({CurrentPage() + 1} / {_session.PageCount})";
         _pageBox.IsEnabled = _session is not null;
@@ -962,6 +974,8 @@ public sealed partial class MainWindow : Window
             page.Redraw();
         }
         if (tool == Tool.EditText) ScheduleVisibleWork();
+        // Elegida con el teclado, lo siguiente es la página.
+        if (FocusManager?.GetFocusedElement() is null or MenuItem or ToggleButton) _scroll.Focus();
         UpdatePanel();
     }
 
@@ -1032,6 +1046,13 @@ public sealed partial class MainWindow : Window
     {
         bool ctrl = (e.Held() & KeyModifiers.Control) != 0;
         bool shift = (e.Held() & KeyModifiers.Shift) != 0;
+        _shiftHeld = shift || e.Key is Key.LeftShift or Key.RightShift;
+        // Con el menú abierto, las flechas, las letras e Intro son suyas. Si el foco ya no está en él, es que se quedó abierto detrás.
+        if (_menuBar is { IsOpen: true } bar)
+        {
+            if (!ctrl && FocusManager?.GetFocusedElement() is null or MenuItem or Menu) { e.Handled = MenuLetter(bar, e); return; }
+            bar.Close();
+        }
         FrameKey(e.MainKey(), true);
         if (SecondKey(e, ctrl)) { e.Handled = true; return; }
         if (_editorBox is not null && _editorBox.IsKeyboardFocusWithin)

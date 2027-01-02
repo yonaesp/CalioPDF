@@ -98,6 +98,7 @@ public sealed partial class MainWindow
         if (spec.Kind == OverlayKind.Angle) return;
         string unit = spec.Scale?.Unit ?? (spec.HasScale ? _placingUnit ?? ScaleNow.Unit : "");
         panel.Children.Add(new Label { Text = T("Partida"), FontSize = 12.5, Foreground = Paleta.TextMain });
+        panel.Children.Add(Muted(T("El grupo en el que se suma, como «Tabiques» o «Ventanas».")));
         panel.Children.Add(PartBox(spec.Item ?? "", part => change(s => s with { Item = part.Length > 0 ? part : null })));
         string per = spec.Kind == OverlayKind.Count ? T("ud") : unit + (spec.Kind is OverlayKind.Area or OverlayKind.Circle ? spec.Height > 0 ? "³" : "²" : spec.Height > 0 ? "²" : "");
         panel.Children.Add(FormatControls.Row(T($"Precio por {per}"), FormatControls.Optional(spec.Price, 1e9, 1, "0.######", T("El de la partida: cambia en todas sus medidas"), v => change(s => s with { Price = v }))));
@@ -587,7 +588,7 @@ public sealed partial class MainWindow
         var name = new Label { Text = left, FontSize = 12.5, FontWeight = one is null ? FontWeight.SemiBold : FontWeight.Normal, Foreground = one is null ? Paleta.TextMain : Paleta.TextMuted, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(one is null ? 0 : 10, 0, 0, 0) };
         var line = new DockPanel { Children = { Docked(value, Dock.Right), name } };
         if (one is not null || group.Amount is not { } amount) return line;
-        return new StackPanel { Children = { line, new Label { Text = T($"{group.Price!.Value.ToString("N2", Texts.Culture)} cada {group.Total.Unit} · {amount.ToString("N2", Texts.Culture)}"), FontSize = 11.5, Foreground = Paleta.TextMuted } } };
+        return new StackPanel { Children = { line, new Label { Text = T($"{group.Price!.Value.ToString("#,##0.00####", Texts.Culture)} cada {group.Total.Unit} · {amount.ToString("N2", Texts.Culture)}"), FontSize = 11.5, Foreground = Paleta.TextMuted } } };
     }
 
     /// <summary>De varias cosas elegidas en la página, lo que suman sus medidas, y su partida.</summary>

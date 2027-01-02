@@ -213,7 +213,21 @@ public sealed partial class MainWindow
                         LogPages(Log);
                         break;
                     default:
-                        if (!await RunKeyCommandAsync(command, arg, Log) && !await RunFitCommandAsync(command, arg, Log) && !await RunPrintCommandAsync(command, arg, Log) && !await RunDailyCommandAsync(command, arg, Log) && !await RunToolCommandAsync(command, arg, Log) && !await RunFormCommandAsync(command, arg, Log) && !await RunObjectCommandAsync(command, arg, Log)) Log($"  FALLO orden desconocida: {command}");
+                        // Con el equipo cargado, lo que se comprueba puede tardar más que la espera del guion: si no cuadra, se vuelve a mirar hasta 6 s. Solo lo que mira, no lo que hace.
+                        bool looks = command is "itemis" or "measureis" or "onpages" or "told" or "fieldsare" or "panelset" or "panelsays" or "sidesays" or "windowsays" or "docis" or "docs" or "pagesare" or "sizeis" or "rescuedis" or "filesin" or "certifies" or "writtenis" or "strikes" or "calendar";
+                        for (int again = looks ? 24 : 0; ; again--)
+                        {
+                            var lines = new List<string>();
+                            Action<string> said = again > 0 ? lines.Add : Log;
+                            bool known;
+                            // Un fichero que tenía que estar y no está es un fallo de lo que se prueba, no del guion: se dice y se sigue.
+                            try { known = !(!await RunKeyCommandAsync(command, arg, said) && !await RunFitCommandAsync(command, arg, said) && !await RunPrintCommandAsync(command, arg, said) && !await RunDailyCommandAsync(command, arg, said) && !await RunToolCommandAsync(command, arg, said) && !await RunFormCommandAsync(command, arg, said) && !await RunObjectCommandAsync(command, arg, said)); }
+                            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { known = true; said("  FALLO " + e.Message); }
+                            if (!known) { Log($"  FALLO orden desconocida: {command}"); break; }
+                            if (again > 0 && lines.Any(l => l.Contains("FALLO", StringComparison.Ordinal))) { await Settle(250); continue; }
+                            foreach (string l in lines) Log(l);
+                            break;
+                        }
                         break;
                     case "corpus":
                         await RunCorpusAsync(arg, Log);

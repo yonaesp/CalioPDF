@@ -227,6 +227,12 @@ Section "Instalar"
   WriteRegStr HKCU "Software\Classes\Applications\${EXE}" "FriendlyAppName" "${APPNAME}"
   WriteRegStr HKCU "Software\Classes\Applications\${EXE}\shell\open\command" "" '"$INSTDIR\app\${EXE}" "%1"'
   WriteRegStr HKCU "Software\Classes\Applications\${EXE}\SupportedTypes" ".pdf" ""
+  ; Para salir en «Aplicaciones predeterminadas» de Windows, con su propia página.
+  WriteRegStr HKCU "Software\${APPID}\Capabilities" "ApplicationName" "${APPNAME}"
+  WriteRegStr HKCU "Software\${APPID}\Capabilities" "ApplicationDescription" "$(DocumentoPdf)"
+  WriteRegStr HKCU "Software\${APPID}\Capabilities" "ApplicationIcon" "$INSTDIR\app.ico"
+  WriteRegStr HKCU "Software\${APPID}\Capabilities\FileAssociations" ".pdf" "${PROGID}"
+  WriteRegStr HKCU "Software\RegisteredApplications" "${APPNAME}" "Software\${APPID}\Capabilities"
   ; El menú del botón derecho en el Explorador. En Windows 11 sale en «Mostrar más opciones».
   !macro MENU KEY
     DeleteRegKey HKCU "${KEY}"
@@ -293,6 +299,7 @@ Section "Uninstall"
   Delete "$INSTDIR\Desinstalar.exe"
   RMDir "$INSTDIR"
   DeleteRegValue HKCU "Software\Classes\.pdf\OpenWithProgids" "${PROGID}"
+  DeleteRegValue HKCU "Software\RegisteredApplications" "${APPNAME}"
   DeleteRegKey HKCU "${PDFMENU}"
   !macro UNCONVERT EXT
     DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\${APPID}"

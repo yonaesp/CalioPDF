@@ -16,9 +16,35 @@ public sealed partial class MainWindow
 
     private sealed class Pickers(IStorageProvider files, Action<int> count)
     {
-        public Task<IReadOnlyList<IStorageFile>> OpenFilePickerAsync(FilePickerOpenOptions options) => While(() => files.OpenFilePickerAsync(options));
-        public Task<IStorageFile?> SaveFilePickerAsync(FilePickerSaveOptions options) => While(() => files.SaveFilePickerAsync(options));
-        public Task<IReadOnlyList<IStorageFolder>> OpenFolderPickerAsync(FolderPickerOpenOptions options) => While(() => files.OpenFolderPickerAsync(options));
+        /// <summary>Solo en las pruebas: lo que «elige» la siguiente ventana de abrir, y la carpeta en la que se habría abierto.</summary>
+        public static string? Next { get; set; }
+        public static string? Asked { get; private set; }
+
+        public Task<IReadOnlyList<IStorageFile>> OpenFilePickerAsync(FilePickerOpenOptions options)
+        {
+            Asked = options.SuggestedStartLocation?.TryGetLocalPath() ?? "";
+            if (Next is not { } file) return While(() => files.OpenFilePickerAsync(options));
+            Next = null;
+            return While(async () => (IReadOnlyList<IStorageFile>)(await files.TryGetFileFromPathAsync(file) is { } found ? [found] : []));
+        }
+
+        public Task<IStorageFolder?> TryGetFolderFromPathAsync(string path) => files.TryGetFolderFromPathAsync(path);
+        public Task<IStorageFile?> SaveFilePickerAsync(FilePickerSaveOptions options)
+        {
+            if (Next is not { } file) return While(() => files.SaveFilePickerAsync(options));
+            Next = null;
+            // El fichero tiene que estar para poder nombrarlo.
+            if (!File.Exists(file)) File.WriteAllBytes(file, []);
+            return While(() => files.TryGetFileFromPathAsync(file));
+        }
+
+        public Task<IReadOnlyList<IStorageFolder>> OpenFolderPickerAsync(FolderPickerOpenOptions options)
+        {
+            if (Next is not { } folder) return While(() => files.OpenFolderPickerAsync(options));
+            Next = null;
+            Directory.CreateDirectory(folder);
+            return While(async () => (IReadOnlyList<IStorageFolder>)(await files.TryGetFolderFromPathAsync(folder) is { } found ? [found] : []));
+        }
         public Task<IStorageFile?> TryGetFileFromPathAsync(string path) => files.TryGetFileFromPathAsync(path);
 
         private async Task<T> While<T>(Func<Task<T>> choose)
@@ -61,5 +87,5 @@ public sealed partial class MainWindow
         return _session is { } now && IsAt(now, path);
     }
 
-    private static bool IsAt(DocumentSession session, string path) => string.Equals(session.FilePath, path, StringComparison.OrdinalIgnoreCase);
+    private static bool IsAt(DocumentSession session, string path) => SafeFile.Same(session.FilePath, path);
 }

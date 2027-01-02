@@ -15,6 +15,8 @@ public sealed record BatchOutcome(string File, IReadOnlyList<string> Made, strin
 {
     /// <summary>Se ha hecho, pero un paso no ha encontrado nada que cambiar: hay que mirarlo antes de darlo por bueno.</summary>
     public bool Look { get; init; }
+    /// <summary>Lo que hay que mirar es que un paso no ha encontrado nada que hacer.</summary>
+    public bool Nothing { get; init; }
 }
 
 /// <summary>Varias herramientas seguidas sobre varios ficheros. Nunca toca los originales: lo que sale va a la carpeta que se diga.</summary>
@@ -44,7 +46,7 @@ public static class Batch
                 byte[] bytes = Importer.Knows(file) ? Importer.ToPdf(file, fonts, new ImportOptions { Alone = alone }, cancel).Pdf : DocumentSession.Readable(raw);
                 bool changed = Importer.Knows(file);
                 var said = new List<string>();
-                bool look = false;
+                bool look = false, nothing = false;
                 void Clean()
                 {
                     (bytes, string? why) = DocumentSession.Cleaned(bytes);
@@ -72,10 +74,11 @@ public static class Batch
                     }
                     if (result.Document is { } next) (bytes, changed) = (next, true);
                     if (result.Message.Length > 0) said.Add(steps.Count > 1 ? $"{tool.Name}: {result.Message}" : result.Message);
-                    look |= result.NothingDone;
+                    look |= result.NothingDone || result.LookAgain;
+                    nothing |= result.NothingDone;
                 }
                 if (changed) { Clean(); made.Add(Write(folder, stem + ".pdf", bytes, file)); }
-                done.Add(new(file, made, string.Join("\n", said), true) { Look = look });
+                done.Add(new(file, made, string.Join("\n", said), true) { Look = look, Nothing = nothing });
             }
             catch (OperationCanceledException) { throw; }
             catch (UnauthorizedAccessException e) when (Documents.Reason.IsOurs(e)) { done.Add(new(file, made, T("Tiene contraseña para abrirlo. Quítasela antes."), false)); }

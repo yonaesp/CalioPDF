@@ -23,7 +23,7 @@ public static class ForeignFile
         only = string.Concat(only.Where(c => char.GetUnicodeCategory(c) is not System.Globalization.UnicodeCategory.Format).Select(c => char.IsControl(c) || "<>:\"|?*".Contains(c) ? '_' : c)).Trim().TrimEnd('.', ' ');
         string stem = only.Split('.')[0].TrimEnd().ToUpperInvariant();
         // Los nombres de los aparatos (CON, NUL, COM1…) no son ficheros en Windows, tampoco con extensión.
-        if (stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" || stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && !char.IsLetter(stem[3])) only = "_" + only;
+        if (stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" || stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) && !char.IsLetter(stem[3])) only = "_" + only;
         if (only.Length > 150) only = only[..100] + Path.GetExtension(only) is { Length: < 140 } cut ? cut : only[..100];
         return only.Length == 0 ? "adjunto" : only;
     }

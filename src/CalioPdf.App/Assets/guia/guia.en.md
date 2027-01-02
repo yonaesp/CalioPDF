@@ -43,8 +43,9 @@ What sits behind the text can be changed too.
 @imagen examen | A true or false test with several marks on it
 A test, a printed form or a checklist: one mark after another.
 1. Choose **Add › Check mark** (or the cross, or the dot).
-2. Hold [[Shift]] and click each box.
-3. Let go of [[Shift]] to finish.
+2. Click each small box: the mark fits itself to its size. Another click on the same one removes it.
+3. [[Esc]] to finish.
+> Outside a small box, the mark goes where you click. Hold [[Shift]] to place several.
 > Resize one mark and the next ones come out the same size. Stamps and signatures do that too.
 > If the PDF is a form, click the first field: [[Tab]] moves to the next.
 > A printed form with no fields? **Tools › Recognize fields** adds them for you.
@@ -157,12 +158,12 @@ What you see in the preview is what comes out of the printer.
 @slug drawings
 Open them, measure them and print them to scale, AutoCAD ones too.
 1. **File › Open** turns a DWG or DXF drawing into a PDF: each layout on its own sheet, with its layers.
-2. **Comment › Measure a distance**. If the drawing carries its scale, it is used automatically, and if it has several, each area is measured with its own. If not, choose it in **Comment › Measuring scale**, for the whole document or just one page.
-3. Drag from one point to another. The pointer snaps to line ends and crossings; hold [[Alt]] to release it.
+2. **Measure › Measure a distance**. If the drawing carries its scale, it is used automatically, and if it has several, each area is measured with its own. If not, choose it in **Measure › Drawing scale**, for the whole document or just one page.
+3. Click one end and then the other, or drag between them. The pointer snaps to line ends and crossings; hold [[Alt]] to release it.
 > It also measures perimeters, areas, circles and angles. Select a measurement and drag its points to correct it; openings can be subtracted from an area.
 > Give each measurement its item and price in the panel on the right, and its height, thickness or slope in “More details”: a length becomes a wall and an area becomes a volume.
-> **Comment › Count** counts doors, outlets or lights with one click on each.
-> The panel on the left groups them by item, and **Comment › Export the measurements to Excel** exports them with totals and amounts.
+> **Measure › Count** counts doors, outlets or lights with one click on each.
+> The panel on the left groups them by item, and **Measure › Export the measurements to Excel** exports them with totals and amounts.
 > Turn layers on and off in the panel on the left ([[F4]]); what you see is what gets printed.
 > When a drawing is converted, you are told what could not be drawn, such as 3D solids. Photos appear if they are in the same folder.
 
@@ -208,3 +209,6 @@ The small things you use a hundred times a day.
 > Prefer a dark window? **Edit › Preferences**, “Window appearance”. Night mode, under **View**, darkens the page too.
 > A drawing scanned sideways? **View › Rotate view right** rotates it only on your screen: the document does not change.
 > The **View** menu has two-page view, night mode, the magnifier and read aloud.
+> Is OneDrive, Google Drive, iCloud or Dropbox installed? Its folder appears on the start screen so you can open files from it. The program does not sign in to your account.
+> Want PDFs to always open here? **Help › Always open PDFs with this program**.
+> On a small screen, the panel on the right stays folded and comes out when it is needed. If you open it yourself, it stays open.

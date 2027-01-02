@@ -5,6 +5,7 @@ using CalioPdf.Core.Pdf;
 using CalioPdf.Core.Rendering;
 using KillerPdf.Engine.Documents;
 using KillerPdf.Engine.Objects;
+using KillerPdf.Engine.Parsing;
 using static CalioPdf.Core.Pdf.PdfAccess;
 
 namespace CalioPdf.Core.Tools;
@@ -48,13 +49,13 @@ public static class AnalyzeTools
             foreach (var (w, h, dpi) in render.GetImageSizes(p)) if (w > 60 && h > 60 && dpi > 1 && dpi < least * 0.98) poor[p] = Math.Min(poor.GetValueOrDefault(p, dpi), dpi);
             foreach (var (name, inside) in PageInfo.Fonts(document, p)) if (!inside) loose.Add(name);
             var scale = new Stack<double>(); double now = 1;
+            if (ScreenColors(document, pages[p].Resources, reader.ReadInstructions(p), [], 0)) screen.Add(p);
             foreach (var ins in reader.ReadInstructions(p))
                 switch (ins.Operator)
                 {
                     case "q": scale.Push(now); break;
                     case "Q": if (scale.TryPop(out double old)) now = old; break;
                     case "cm" when ins.Operands.Count == 6: now *= Math.Sqrt(Math.Abs(Number(ins.Operands[0]) * Number(ins.Operands[3]) - Number(ins.Operands[1]) * Number(ins.Operands[2]))); break;
-                    case "rg" or "RG" when ins.Operands.Count == 3 && ins.Operands.Select(o => Number(o)).Distinct().Count() > 1: screen.Add(p); break;
                     case "k" or "K": press.Add(p); break;
                     case "w" when Number(ins.Operands.FirstOrDefault()) * now < 0.2: thin.Add(p); break;
                 }
@@ -79,6 +80,45 @@ public static class AnalyzeTools
         if (count % 4 != 0 && count > 4) rows.Add((T("Para un cuadernillo"), T($"Con {count} páginas quedarán {4 - count % 4} en blanco: se imprime de cuatro en cuatro.")));
         return new ToolResult(null, wrong.Count == 0 ? T("Todo bien para la imprenta.") : wrong.Count == 1 ? T("1 cosa que mirar antes de mandarlo a la imprenta.") : T($"{wrong.Count} cosas que mirar antes de mandarlo a la imprenta.")) { Report = rows };
     }
+
+    /// <summary>Hay algo en RGB: un color, una foto o lo de dentro de un grupo. Un gris escrito en RGB no cuenta.</summary>
+    private static bool ScreenColors(PdfDocument document, PdfDictionary resources, IEnumerable<PdfContentInstruction> content, HashSet<PdfStream> seen, int depth)
+    {
+        Limits.Deep();
+        bool stroke = false, fill = false;
+        bool Space(PdfObject? named) => named is PdfName name && Rgb(document, Get(document, resources, "ColorSpace") is PdfDictionary own && Get(document, own, name.ValueAsLatin1()) is { } known ? known : name, 0);
+        bool Colored(PdfContentInstruction ins) => ins.Operands.Count == 3 && ins.Operands.Select(o => Number(o)).Distinct().Count() > 1;
+        foreach (PdfContentInstruction ins in content)
+            switch (ins.Operator)
+            {
+                case "rg" or "RG" when Colored(ins): return true;
+                case "cs": fill = Space(ins.Operands.FirstOrDefault()); break;
+                case "CS": stroke = Space(ins.Operands.FirstOrDefault()); break;
+                case "sc" or "scn" when fill && Colored(ins): return true;
+                case "SC" or "SCN" when stroke && Colored(ins): return true;
+                case "Do" when ins.Operands is [PdfName drawn] && Get(document, resources, "XObject") is PdfDictionary objects && Get(document, objects, drawn.ValueAsLatin1()) is PdfStream item && seen.Add(item):
+                    string kind = Get(document, item.Dictionary, "Subtype") is PdfName type ? type.ValueAsLatin1() : "";
+                    if (kind == "Image" && Get(document, item.Dictionary, "ColorSpace") is { } space && (space is PdfName ? Space(space) : Rgb(document, space, 0))) return true;
+                    if (kind != "Form" || depth > 8) break;
+                    try { if (ScreenColors(document, Get(document, item.Dictionary, "Resources") as PdfDictionary ?? resources, [.. PdfContentStreamReader.Read(KillerPdf.Engine.Filters.PdfStreamDecoder.Decode(item))], seen, depth + 1)) return true; }
+                    catch (Exception e) when (e is FormatException or NotSupportedException or InvalidOperationException) { }
+                    break;
+            }
+        return false;
+    }
+
+    private static bool Rgb(PdfDocument document, PdfObject? space, int depth) => depth < 4 && Resolve(document, space) switch
+    {
+        PdfName name => name.ValueAsLatin1() is "DeviceRGB" or "CalRGB" or "RGB",
+        PdfArray { Count: > 1 } parts when Resolve(document, parts[0]) is PdfName kind => kind.ValueAsLatin1() switch
+        {
+            "CalRGB" => true,
+            "ICCBased" => Resolve(document, parts[1]) is PdfStream profile && Number(Get(document, profile.Dictionary, "N")) == 3,
+            "Indexed" => Rgb(document, parts[1], depth + 1),
+            _ => false
+        },
+        _ => false
+    };
 
     internal static string On(IEnumerable<int> pages)
     {

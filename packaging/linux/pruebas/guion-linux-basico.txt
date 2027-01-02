@@ -17,5 +17,6 @@ runtool ocr
 expect Reconocidas
 find cerámica
 linux rules
+linux appimage /tmp/imagen suelta
 linux trust
 quit

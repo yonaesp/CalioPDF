@@ -11,7 +11,7 @@ Pinchas en una palabra, la cambias y sigue con la letra del original.</p>
 - **Edita el texto** que ya está en la página con su misma fuente o, si falta, con la más parecida. También mueve, cambia y borra imágenes, recuadros y líneas, de uno en uno o varios a la vez.
 - **Comenta**: resalta, subraya, dibuja, pone notas, sellos y marcas numeradas, y exporta los comentarios. Repite una marca en muchas páginas y guarda las tuyas en «Mis herramientas».
 - **Tacha datos de verdad**: el texto se borra del fichero, no se tapa. Encuentra por su cuenta los DNI, IBAN, teléfonos, tarjetas y correos.
-- **Formularios**: los rellena, los crea y reconoce las casillas de los que no las tenían. Las casillas comprueban lo que se escribe (un NIF, un IBAN, un número entre dos) y calculan con fórmulas. Rellena uno por cada fila de un CSV, y junta muchos rellenos en una hoja de cálculo.
+- **Formularios**: los rellena, los crea y reconoce las casillas de los que no las tenían. Las casillas comprueban lo que se escribe (un NIF, un IBAN, un número entre dos) y calculan con fórmulas. Rellena uno por cada fila de un CSV, y junta muchos rellenos en una hoja de cálculo. Y en un impreso sin casillas, marca cada cuadrito con un clic.
 - **Firma** a mano o con un certificado digital instalado en Windows o en el Mac, o en un fichero `.p12` (PAdES), con sello de tiempo y validez a largo plazo. Comprueba las firmas de otros.
 - **Reconoce el texto escaneado** (OCR) en 17 idiomas, sin enviar nada a ningún sitio.
 - **Organiza páginas**: juntar, dividir, girar, extraer, numerar, recortar, varias por hoja, folleto y póster.
@@ -40,7 +40,7 @@ No hay cuenta, ni publicidad, ni estadísticas de uso. El programa solo se conec
 **Windows avisará de que no conoce el programa** («Windows protegió su PC»). Sale porque el instalador no lleva una firma digital de pago, no porque haya encontrado nada. Para seguir: *Más información* › *Ejecutar de todas formas*. Si quieres comprobar antes que el fichero es el que se publicó aquí, su huella SHA-256 está en la página de la versión:
 
 ```powershell
-Get-FileHash .\CalioPDF-1.5.1-instalador.exe
+Get-FileHash .\CalioPDF-1.6.0-instalador.exe
 ```
 
 ### En un Mac
@@ -58,13 +58,13 @@ Hace falta un Linux de 64 bits (x64) con escritorio, de 2022 o posterior. Está 
 - **Ubuntu, Debian, Mint**: baja `CalioPDF-…-linux-x64.deb` de la [última versión](https://github.com/yonaesp/CalioPDF/releases/latest) y ábrelo, o instálalo desde el terminal:
 
   ```bash
-  sudo apt install ./CalioPDF-1.5.1-linux-x64.deb
+  sudo apt install ./CalioPDF-1.6.0-linux-x64.deb
   ```
 
 - **Las demás**: baja el `.AppImage`, dale permiso para ejecutarse y ábrelo. No hay que instalar nada.
 
   ```bash
-  chmod +x CalioPDF-1.5.1-linux-x64.AppImage && ./CalioPDF-1.5.1-linux-x64.AppImage
+  chmod +x CalioPDF-1.6.0-linux-x64.AppImage && ./CalioPDF-1.6.0-linux-x64.AppImage
   ```
 
 Para firmar se usa el certificado en un fichero `.p12` o `.pfx`; el DNI electrónico no se puede usar todavía. Imprimir necesita `cups-client`; escanear, `sane-utils`; y leer en voz alta, `speech-dispatcher` o `espeak-ng`. Casi todos los escritorios los traen, y si falta uno el programa te dice cuál.
@@ -97,10 +97,10 @@ Está hecho con .NET 10 y Avalonia. Se compila en Linux o en Windows; el instala
 mkdir -p cache/nuget cache/dotnet-home
 docker compose -f docker/docker-compose.yml build
 docker compose -f docker/docker-compose.yml run --rm build dotnet restore CalioPdf.sln
-docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.5.1
+docker compose -f docker/docker-compose.yml run --rm offline packaging/empaquetar.sh 1.6.0
 ```
 
-Deja `dist/CalioPDF-1.5.1-instalador.exe`. Para compilar sin empaquetar: `scripts/compilar.sh`. Para probar la ventana en Linux, sin pantalla, con un guion que hace clics y saca capturas:
+Deja `dist/CalioPDF-1.6.0-instalador.exe`. Para compilar sin empaquetar: `scripts/compilar.sh`. Para probar la ventana en Linux, sin pantalla, con un guion que hace clics y saca capturas:
 
 ```sh
 docker compose -f docker/docker-compose.yml run --rm offline scripts/probar-app.sh docs/ejemplo/guion.txt

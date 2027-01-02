@@ -39,8 +39,9 @@ Lo que hay detrás del texto también se puede cambiar.
 @imagen examen | Un examen de verdadero o falso con varias marcas puestas
 Un examen, un impreso o una lista: una marca detrás de otra.
 1. Elige **Añadir › Marca de verificación** (o la cruz, o el punto).
-2. Mantén pulsada [[Mayús]] y haz clic en cada casilla.
-3. Suelta [[Mayús]] para terminar.
+2. Haz clic en cada cuadrito: la marca se ajusta a su medida. Otro clic en el mismo la quita.
+3. [[Esc]] para terminar.
+> Fuera de un cuadrito, la marca va donde hagas clic. Con [[Mayús]] pulsada pones varias.
 > Si cambias el tamaño de una marca, las siguientes salen igual. Con los sellos y las firmas pasa lo mismo.
 > Si el PDF es un formulario, haz clic en la primera casilla: [[Tab]] pasa a la siguiente.
 > ¿Un impreso sin casillas? **Herramientas › Reconocer casillas** las pone por ti.
@@ -144,12 +145,12 @@ Lo que ves en la vista previa es lo que sale por la impresora.
 @icono Ruler
 Se abren, se miden y se imprimen a escala, también los de AutoCAD.
 1. **Archivo › Abrir** pasa a PDF un plano DWG o DXF: cada presentación en su hoja, con sus capas.
-2. **Comentar › Medir una distancia**. Si el plano trae su escala, se usa sola, y si trae varias, cada zona se mide con la suya. Si no, elígela en **Comentar › Escala para medir**, para todo el documento o solo para una página.
-3. Arrastra de un punto a otro. El imán lleva el puntero a los extremos y a los cruces de las líneas; con [[Alt]] se suelta.
+2. **Medir › Medir una distancia**. Si el plano trae su escala, se usa sola, y si trae varias, cada zona se mide con la suya. Si no, elígela en **Medir › Escala del plano**, para todo el documento o solo para una página.
+3. Haz clic en un extremo y en el otro, o arrastra de uno a otro. El imán lleva el puntero a los extremos y a los cruces de las líneas; con [[Alt]] se suelta.
 > También mide perímetros, áreas, círculos y ángulos. Elige una medida y arrastra sus puntos para corregirla; a un área se le restan los huecos.
 > Ponle a cada medida su partida y su precio en el panel de la derecha, y su altura, su espesor o su pendiente en «Más datos»: una longitud pasa a pared y un área, a volumen.
-> **Comentar › Contar** cuenta puertas, enchufes o luminarias con un clic en cada uno.
-> El panel de la izquierda las reúne por partidas, y **Comentar › Exportar las medidas a Excel** las saca con sus totales y su importe.
+> **Medir › Contar** cuenta puertas, enchufes o luminarias con un clic en cada uno.
+> El panel de la izquierda las reúne por partidas, y **Medir › Exportar las medidas a Excel** las saca con sus totales y su importe.
 > Las capas se encienden y se apagan en el panel de la izquierda ([[F4]]), y se imprime lo que estás viendo.
 > Al convertir un plano se te dice qué no se ha podido dibujar, como los sólidos en 3D. Las fotos salen si están en su misma carpeta.
 
@@ -192,3 +193,6 @@ Lo pequeño que se usa cien veces al día.
 > ¿Prefieres la ventana oscura? **Edición › Preferencias**, «Aspecto de la ventana». El modo noche, en **Ver**, oscurece también la página.
 > ¿Un plano escaneado de lado? **Ver › Girar la vista a la derecha** lo gira solo en tu pantalla: el documento no cambia.
 > En el menú **Ver** están las dos páginas, el modo noche, la lupa y leer en voz alta.
+> ¿Tienes instalado OneDrive, Google Drive, iCloud o Dropbox? Su carpeta sale en la portada para abrir desde ahí. El programa no entra en tu cuenta.
+> ¿Quieres que los PDF se abran siempre aquí? **Ayuda › Abrir siempre los PDF con este programa**.
+> En una pantalla pequeña, el panel de la derecha se queda plegado y sale cuando hace falta. Si lo abres tú, se queda abierto.

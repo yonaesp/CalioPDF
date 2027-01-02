@@ -168,7 +168,8 @@ public sealed partial class MainWindow
         finally { _job = null; }
         int good = results.Count(r => r.Ok), look = results.Count(r => r is { Ok: true, Look: true });
         SetStatus((good == results.Count ? T($"Hechos {Plural(good, T("fichero"), T("ficheros"))}, en {folder}.") : T($"{Plural(good, T("bien"), T("bien"))} y {results.Count - good} sin hacer. Lo hecho está en {folder}."))
-            + (look > 0 ? T($" En {Plural(look, T("fichero"), T("ficheros"))} no había nada que tachar: míralo antes de enviarlo.") : ""), good == results.Count && look == 0 ? Paleta.Good : Paleta.Warn);
+            + (look == 0 ? "" : results.Count(r => r is { Ok: true, Nothing: true }) == look ? T($" En {Plural(look, T("fichero"), T("ficheros"))} un paso no ha encontrado nada que hacer: míralo antes de enviarlo.")
+                : T($" En {Plural(look, T("fichero"), T("ficheros"))} queda algo que mirar antes de enviarlo: lo dice debajo.")), good == results.Count && look == 0 ? Paleta.Good : Paleta.Warn);
         LastReport = [.. results.Select(r => (Path.GetFileName(r.File), r.Ok ? string.Join(", ", r.Made.Select(Path.GetFileName)) + (r.Message.Length > 0 ? "\n" + r.Message : "") : r.Message))];
         if (_testing) return results;
         var rows = Rows(LastReport);

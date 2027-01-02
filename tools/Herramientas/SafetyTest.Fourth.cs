@@ -34,7 +34,7 @@ internal static partial class SafetyTest
         string? said = null;
         var thread = new Thread(() => { try { said = Survives(what); } catch (Exception e) { said = e.GetType().Name + ": " + e.Message; } }, 16 << 20) { IsBackground = true };
         thread.Start();
-        return thread.Join(seconds * 1000) ? said : $"a los {seconds} segundos no ha acabado";
+        return Ends(thread, seconds) ? said : $"a los {seconds} segundos no ha acabado";
     }
 
     private static byte[] Zip(params (string Name, string Text)[] parts)

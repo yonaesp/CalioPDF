@@ -85,7 +85,8 @@ public sealed record Takeoff
         }
         else
         {
-            gross = Math.Abs(Twice(points)) / 2 * per * per;
+            // Un contorno que se cruza (un lazo) se mide por lo que se ve relleno: con la cuenta de siempre, un lado resta del otro y daba 0.
+            gross = (points.Count is > 3 and <= 400 && Crosses(points) ? Covered(points, [points]) : null) * per * per ?? Math.Abs(Twice(points)) / 2 * per * per;
             for (int i = 0; i < points.Count; i++) around += Away(points[i], points[(i + 1) % points.Count]) * per;
             if (holes is { Count: > 0 })
             {
@@ -130,6 +131,20 @@ public sealed record Takeoff
     // ───────────────────────── Geometría ─────────────────────────
 
     private static double Away((double X, double Y) a, (double X, double Y) b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+    /// <summary>Dos lados que no son seguidos se cortan.</summary>
+    private static bool Crosses(IReadOnlyList<(double X, double Y)> p)
+    {
+        static double Side((double X, double Y) a, (double X, double Y) b, (double X, double Y) c) => (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+        for (int i = 0; i < p.Count; i++)
+            for (int j = i + 2; j < p.Count; j++)
+            {
+                if (i == 0 && j == p.Count - 1) continue;
+                var (a, b, c, d) = (p[i], p[i + 1], p[j], p[(j + 1) % p.Count]);
+                if (Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0) return true;
+            }
+        return false;
+    }
 
     /// <summary>El doble del área, con su signo.</summary>
     private static double Twice(IReadOnlyList<(double X, double Y)> p)

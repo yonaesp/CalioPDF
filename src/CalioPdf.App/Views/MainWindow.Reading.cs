@@ -163,12 +163,14 @@ public sealed partial class MainWindow
 
     private async Task SaveRescueAsync()
     {
+        // Lo contado con clics pasa antes al documento, como al cambiar de página: así también va en la copia.
+        if (_counting && _editGate.CurrentCount > 0) await SaveCount();
         // Lo escrito es del documento que se ve.
         DocumentSession? shown = _session;
         string typing = WrittenSoFar();
         bool Unsaved(DocumentSession s) => s.Dirty || s == shown && typing.Length > 0;
         foreach (DocumentSession gone in _rescued.Keys.Where(s => !Unsaved(s) || s.Protection is not null || _tabs.All(t => t.Session != s)).ToList()) { DropRescue(_rescued[gone].File); _rescued.Remove(gone); }
-        foreach (DocumentSession session in _tabs.Select(t => t.Session).Where(s => Unsaved(s) && s is { WasProtected: false, Protection: null }).ToList())
+        foreach (DocumentSession session in _tabs.Select(t => t.Session).Where(s => Unsaved(s) && s is { HasPassword: false, Protection: null }).ToList())
         {
             int version = session.Version;
             string file = _rescued.TryGetValue(session, out var known) ? known.File : Path.Combine(RescueFolder, $"{Environment.ProcessId}-{Guid.NewGuid():N}");
@@ -186,8 +188,8 @@ public sealed partial class MainWindow
                     SafeFile.Write(file + ".json", JsonSerializer.SerializeToUtf8Bytes(about, AppJson.Default.Rescue));
                 });
                 _rescued[session] = (file, version, writing);
-                // Se le ha puesto contraseña mientras se escribía.
-                if (session.Protection is not null) { DropRescue(file); _rescued.Remove(session); }
+                // Se le ha puesto contraseña, o se ha guardado, mientras se escribía.
+                if (session.Protection is not null || !Unsaved(session)) { DropRescue(file); _rescued.Remove(session); }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { CrashLog.Write(e); return; }
         }
@@ -204,7 +206,7 @@ public sealed partial class MainWindow
     {
         var found = new List<(string, Rescue)>();
         if (!Directory.Exists(RescueFolder)) return found;
-        foreach (string file in Directory.EnumerateFiles(RescueFolder).Where(f => f.EndsWith(".pdf") || f.EndsWith(".json")).Select(f => Path.ChangeExtension(f, null)).Distinct().ToList())
+        foreach (string file in Directory.EnumerateFiles(RescueFolder).Where(f => f.EndsWith(".pdf", StringComparison.Ordinal) || f.EndsWith(".json", StringComparison.Ordinal)).Select(f => Path.ChangeExtension(f, null)).Distinct().ToList())
         {
             try
             {

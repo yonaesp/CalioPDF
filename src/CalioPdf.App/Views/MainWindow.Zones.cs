@@ -25,6 +25,10 @@ public sealed partial class MainWindow
         public bool DimOutside { get; init; }
         /// <summary>Se aplica nada más marcarla, sin botón.</summary>
         public bool Immediate { get; init; }
+        /// <summary>Lo marcado y sin aplicar se avisa antes de guardar, imprimir o enviar: quien tacha cree que ya está tapado.</summary>
+        public bool Warns { get; init; }
+        /// <summary>Al volver a la herramienta, lo marcado sigue ahí.</summary>
+        public bool Keeps { get; init; }
         /// <summary>No cambia el documento.</summary>
         public bool OnlyLooks { get; init; }
         public Action<StackPanel>? Options { get; init; }
@@ -45,6 +49,8 @@ public sealed partial class MainWindow
     private ZoneMode? _zone;
     // Las zonas van por número de página: si las páginas cambian de sitio, dejan de valer.
     private IReadOnlyList<int> _zonePages = [];
+    /// <summary>De qué documento son: al cambiar de pestaña, el de delante ya es otro.</summary>
+    private Core.Documents.DocumentSession? _zoneOf;
 
     private static readonly IBrush ZoneFill = new SolidColorBrush(Color.Parse("#55C62828"));
     private static readonly IPen ZonePen = new Pen(new SolidColorBrush(Color.Parse("#C62828")), 1.5);
@@ -61,14 +67,16 @@ public sealed partial class MainWindow
         Pick(null);
         ClearTextSelection();
         if (!mode.OnlyLooks) Straighten();
-        (_zone, _zonePages) = (mode, _session.PageIds);
+        (_zone, _zonePages, _zoneOf) = (mode, _session.PageIds, _session);
         SetStatus(mode.Hint);
         ShowZones();
     }
 
     private void StopZone()
     {
-        if (_zone is null) return;
+        if (_zone is not { } left) return;
+        // Son muchas marcas: al volver a «Tachar zonas» siguen ahí.
+        if (left is { Warns: true, Keeps: true, Zones.Count: > 0 } && left != _struck && _zoneOf is { } session) _strikesLeft = (session, _zonePages, [.. left.Zones]);
         _zone = null;
         DropMagnet();
         foreach (PageView page in _pages) { page.Zones = null; SetCursor(page, StandardCursorType.Arrow); page.Redraw(); }
@@ -115,6 +123,8 @@ public sealed partial class MainWindow
         }
         if (!mode.Many) mode.Zones.Clear();
         mode.Zones.Add((page.PageIndex, page.ToUser(rect)));
+        // Lo que se dijo de dejar sin tachar era lo que había entonces.
+        _leftUnstruck = null;
         mode.Added?.Invoke(mode.Zones[^1]);
         ShowZones();
         if (mode.Immediate) await ApplyZonesAsync();
@@ -123,7 +133,9 @@ public sealed partial class MainWindow
     private async Task ApplyZonesAsync()
     {
         if (_zone is not { Zones.Count: > 0 } mode) { SetStatus(T("Marca antes una zona, arrastrando en la página.")); return; }
-        if (await mode.Run([.. mode.Zones]) && _zone == mode) StopZone();
+        if (!await mode.Run([.. mode.Zones])) return;
+        _struck = mode;
+        if (_zone == mode) StopZone();
     }
 
     private void BuildZonePanel(StackPanel panel, ZoneMode mode)

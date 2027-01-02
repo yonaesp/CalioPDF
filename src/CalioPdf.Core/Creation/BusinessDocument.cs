@@ -17,6 +17,8 @@ public sealed record Party(string Name, string TaxId, string Street, string Town
 public sealed record DocumentLine(string What, decimal Quantity, decimal Price, decimal Tax)
 {
     public decimal Amount => Money.Round(Quantity * Price);
+    /// <summary>El precio que se escribió, con su IVA dentro. Manda él: lo que se cobra es justo eso.</summary>
+    public decimal? Whole { get; init; }
 }
 
 public static partial class Money
@@ -33,15 +35,15 @@ public static partial class Money
     }
     public static string Plain(decimal value) => value.ToString("0.####", Culture);
 
-    /// <summary>«1.234,50», «1234.5», «1 234,5 €»: el último signo es el de los decimales, salvo un punto solo con tres cifras detrás.</summary>
+    /// <summary>«1.234,50», «1234.5», «1 234,5 €»: el último signo es el de los decimales, salvo un punto solo con tres cifras detrás («0.125» no: nadie escribe así los miles).</summary>
     public static decimal? Read(string text)
     {
         string s = Junk().Replace(text, "");
         if (s.Length == 0) return null;
         int comma = s.LastIndexOf(','), dot = s.LastIndexOf('.');
         if (comma >= 0 && dot >= 0) s = comma > dot ? s.Replace(".", "").Replace(',', '.') : s.Replace(",", "");
-        else if (comma >= 0) s = Points && Regex.IsMatch(s, @"^-?\d{1,3}(,\d{3})+$") ? s.Replace(",", "") : s.Replace(',', '.');
-        else if (dot >= 0 && !Points && Regex.IsMatch(s, @"^-?\d{1,3}(\.\d{3})+$")) s = s.Replace(".", "");
+        else if (comma >= 0) s = Points && Regex.IsMatch(s, @"^-?[1-9]\d{0,2}(,\d{3})+$") ? s.Replace(",", "") : s.Replace(',', '.');
+        else if (dot >= 0 && !Points && Regex.IsMatch(s, @"^-?[1-9]\d{0,2}(\.\d{3})+$")) s = s.Replace(".", "");
         return decimal.TryParse(s, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out decimal v) ? v : null;
     }
     /// <summary>Los decimales van tras un punto: en inglés, «1,234» es mil y pico.</summary>
@@ -69,7 +71,8 @@ public record BusinessDocument
 
     public decimal Base => Lines.Sum(l => l.Amount);
     /// <summary>El IVA se redondea por tipo, no por línea: es lo que hace Hacienda.</summary>
-    public IReadOnlyList<(decimal Rate, decimal Base, decimal Tax)> Taxes => [.. Lines.GroupBy(l => l.Tax).OrderByDescending(g => g.Key).Select(g => (g.Key, g.Sum(l => l.Amount), Money.Round(g.Sum(l => l.Amount) * g.Key / 100)))];
+    public IReadOnlyList<(decimal Rate, decimal Base, decimal Tax)> Taxes => [.. Lines.GroupBy(l => l.Tax).OrderByDescending(g => g.Key).Select(g => (g.Key, g.Sum(l => l.Amount),
+        g.All(l => l.Whole is not null) ? g.Sum(l => Money.Round(l.Quantity * l.Whole!.Value)) - g.Sum(l => l.Amount) : Money.Round(g.Sum(l => l.Amount) * g.Key / 100)))];
     public decimal Total => Base + Taxes.Sum(t => t.Tax);
     public decimal Withheld => Money.Round(Base * Withholding / 100);
     public decimal Payable => Total - Withheld;

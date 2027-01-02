@@ -2,6 +2,7 @@
 // su tamaño y su ancho, y que ninguna otra se mueve ni cambia de letra. En las líneas con más de una letra («Fecha:» en negrita y su
 // valor en normal) alarga además la primera palabra: lo de detrás se corre, pero cada tramo tiene que seguir con la suya.
 // Con FIDELIDAD_FRASES=1 hace otra pasada: quita la segunda palabra, quita la primera y pasa la primera al final. No puede perderse ninguna letra.
+// Con FIDELIDAD_CRECE=1, los textos crecen: la letra un 50 % mayor y dos palabras más al final. Dice cuántos se aceptan y cuántos se parten; no puede perderse ni una letra.
 // Uso: Fidelidad <carpeta> [parte] [de cuántas]. Sale con 1 si algo queda mal. FIDELIDAD_DETALLE=1 enseña los textos.
 using CalioPdf.Core.Documents;
 using CalioPdf.Core.Editing;
@@ -24,7 +25,7 @@ foreach (string file in files)
         if (!session.CanModify) { Add("protegido"); continue; }
         if (Environment.GetEnvironmentVariable("FIDELIDAD_SOLO") is { Length: > 0 } only && !only.Split(',').Any(name.StartsWith)) continue;
         for (int page = 0; page < Math.Min(2, session.PageCount); page++)
-            if (Environment.GetEnvironmentVariable("FIDELIDAD_FRASES") == "1") Phrases(session, page, name); else Page(session, page, name);
+            if (Environment.GetEnvironmentVariable("FIDELIDAD_CRECE") == "1") Grow(session, page, name); else if (Environment.GetEnvironmentVariable("FIDELIDAD_FRASES") == "1") Phrases(session, page, name); else Page(session, page, name);
     }
     catch (Exception e) when (e is not OutOfMemoryException) { Add("no se abre"); Console.WriteLine($"-- {name}: {e.GetType().Name} {e.Message}"); if (detail) Console.WriteLine(string.Join("\n", (e.StackTrace ?? "").Split('\n').Take(3)));
         if (detail)
@@ -82,6 +83,37 @@ void Phrases(DocumentSession session, int page, string name)
             Add(fault.Length == 0 ? $"{kind} bien" : missing > 0 ? $"{kind} PIERDE" : $"{kind} regular ({fault})");
             if (missing > 0) bad++;
             if (fault.Length > 0 && (detail || missing > 0)) Console.WriteLine($"{(missing > 0 ? "MAL" : "   regular")} {kind} {name} p{page + 1}: {fault} · quería «{text}» · hay «{rows.MaxBy(r => r.Zip(text).TakeWhile(c => c.First == c.Second).Count())}»");
+        }
+    }
+}
+
+void Grow(DocumentSession session, int page, string name)
+{
+    static string Letters(string of) => string.Concat(of.Normalize(System.Text.NormalizationForm.FormKD).Where(char.IsLetterOrDigit).Order());
+    string PageLetters(byte[] bytes) => Letters(string.Concat(new PdfPageContentReader(TextEditService.OpenDocument(bytes)).Read(page).Letters.Select(l => l.Value)));
+    var blocks = session.GetBlocks(page).Where(b => b.Rows.Count == 1 && b.Rows[0].Text.Count(char.IsLetter) >= 5).ToList();
+    var some = blocks.Where((_, i) => i % Math.Max(1, blocks.Count / 6) == 0).Take(6).ToList();
+    if (some.Count == 0) return;
+    string before = PageLetters(session.Bytes);
+    foreach (EditableBlock block in some)
+    {
+        string more = block.Text + " " + string.Join(' ', block.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2));
+        foreach (var (what, text, format) in new[] { ("letra mayor", block.Text, new TextFormat { Size = Math.Round(block.FontSize * 1.5, 1) }), ("dos palabras más", more, TextFormat.None) })
+        {
+            EditOutcome done;
+            // Si a la derecha no hay sitio, que se rechace o salte de línea es lo suyo: se cuenta aparte.
+            double size = format.Size ?? block.FontSize, wide = (block.Bounds.Right - block.Bounds.Left) * size / block.FontSize * text.Length / block.Text.Length;
+            PdfPageContent seen = new PdfPageContentReader(TextEditService.OpenDocument(session.Bytes)).Read(page);
+            double free = Math.Min(TextEditService.FreeRight(session.Bytes, page, block.Rows[0], size), seen.Words.Where(w => w.BoundingBox.Left >= block.Bounds.Right - 0.5 && w.BoundingBox.Top > block.Bounds.Bottom + 1 && w.BoundingBox.Bottom < block.Bounds.Top - 1).Select(w => w.BoundingBox.Left - 2).DefaultIfEmpty(1e6).Min());
+            string kind = (block.Bounds.Left + wide <= free ? "con sitio, " : "sin sitio, ") + what;
+            try { done = service.Apply(session.Bytes, block, text, format: format); }
+            catch (Exception e) when (TextEditService.IsEngineRefusal(e)) { Add($"{kind}: rechazado"); Add($"   {kind} · {e.Message[..Math.Min(70, e.Message.Length)]}"); if (detail) Console.WriteLine($"   rechazo {name} p{page + 1} {kind} «{block.Text}»: {e.Message}"); continue; }
+            string after = PageLetters(done.Document), want = Letters(before + (text.Length > block.Text.Length ? text[block.Text.Length..] : ""));
+            bool lost = after.Length < want.Length;
+            bool whole = TextEditService.GetBlocks(TextEditService.OpenDocument(done.Document), page).SelectMany(b => b.Rows).Any(r => Letters(r.Text) == Letters(text));
+            Add($"{kind}: {(lost ? "PIERDE" : whole ? "bien" : "partido o junto a otro")}");
+            if (lost) bad++;
+            if (lost || !whole && detail) Console.WriteLine($"{(lost ? "MAL" : "   partido")} {kind} {name} p{page + 1} «{text}»: {want.Length - after.Length} letras menos");
         }
     }
 }

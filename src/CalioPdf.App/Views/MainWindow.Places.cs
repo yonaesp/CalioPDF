@@ -16,7 +16,7 @@ public sealed partial class MainWindow
 
     private void PlaceAsLast(DocTab tab)
     {
-        if (_testing && !_placesInTests || !_prefs.KeepPlaces || tab.Session.FilePath is not { } path || _prefs.Places.FirstOrDefault(p => p.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) is not { } place) return;
+        if (_testing && !_placesInTests || !_prefs.KeepPlaces || tab.Session.FilePath is not { } path || _prefs.Places.FirstOrDefault(p => SafeFile.Same(p.Path, path)) is not { } place) return;
         (tab.Scale, tab.OldScale) = (place.Scale, place is { Scale: not null, Pages: null });
         foreach (PageScale one in place.Pages ?? []) if (one.Page >= 0 && one.Page < tab.Session.PageIds.Count) tab.PageScales[tab.Session.PageIds[one.Page]] = one.Scale;
         if (place.At >= tab.Session.PageCount || !double.IsFinite(place.At) || place.Zoom is not (> 0.01 and < 100)) return;
@@ -58,7 +58,7 @@ public sealed partial class MainWindow
         // Una pestaña que no se ha llegado a mirar conserva lo que tenía.
         if (!front && !tab.Visited) return false;
         var now = new DocPlace(path, Math.Round(front ? MainPosition : tab.Page, 2), Math.Round(front ? _zoom : tab.Zoom, 4), front ? _fitWidth : tab.FitWidth, front ? _fitPage : tab.FitPage, tab.Scale, tab.OldScale ? null : ScalesByPage(tab));
-        int at = _prefs.Places.FindIndex(p => p.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+        int at = _prefs.Places.FindIndex(p => SafeFile.Same(p.Path, path));
         if (at >= 0 && _prefs.Places[at] == now) return false;
         if (at >= 0) _prefs.Places.RemoveAt(at);
         _prefs.Places.Insert(0, now);
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
         try
         {
             if (!await Task.Run(session.ChangedOutside) || tab != _tab || Busy) return;
-            if (session.Dirty || session.WasProtected || Unapplied || _drag is not null)
+            if (session.Dirty || session.HasPassword || Unapplied || _drag is not null)
             {
                 if (!tab.Told) SetStatus(T($"Otro programa ha cambiado «{session.DisplayName}» en el disco. Aquí sigues con lo tuyo; al guardar se te preguntará."), Paleta.Warn);
                 tab.Told = true;

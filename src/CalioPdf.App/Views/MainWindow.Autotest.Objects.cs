@@ -105,6 +105,8 @@ public sealed partial class MainWindow
         }
     }
 
+    private async Task OneAsync(string order, string rest, Action<string> log) { if (!await RunObjectCommandAsync(order, rest, log)) await RunToolCommandAsync(order, rest, log); }
+
     private async Task<bool> RunObjectCommandAsync(string command, string arg, Action<string> log)
     {
         string[] words = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -143,6 +145,11 @@ public sealed partial class MainWindow
                 log($"  {_status.Text}");
                 return true;
             }
+            case "start":
+                // start <orden>: la echa a andar sin esperar a que acabe; para las que se quedan en una pregunta
+                _ = OneAsync(arg.Split(' ')[0], arg.Contains(' ') ? arg[(arg.IndexOf(' ') + 1)..] : "", log);
+                await Settle(1500);
+                return true;
             case "burst":
             {
                 // burst <orden> | <orden> | …: todas seguidas, sin esperar a que acabe la de antes, como quien va deprisa
@@ -151,7 +158,7 @@ public sealed partial class MainWindow
                 {
                     int space = one.IndexOf(' ');
                     if (one == "undo") Undo(); else if (one == "redo") Redo();
-                    else running.Add(RunObjectCommandAsync(space < 0 ? one : one[..space], space < 0 ? "" : one[(space + 1)..], log));
+                    else running.Add(OneAsync(space < 0 ? one : one[..space], space < 0 ? "" : one[(space + 1)..], log));
                 }
                 await Task.WhenAll(running);
                 for (int i = 0; i < 100 && _editGate.CurrentCount == 0; i++) await Settle(100);

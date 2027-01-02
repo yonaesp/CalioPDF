@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Avalonia.Threading;
 using CalioPdf.Core.Documents;
 using CalioPdf.Core.Editing;
@@ -129,10 +130,56 @@ public sealed partial class MainWindow
         box.Resources["TextControlBackgroundPointerOver"] = brush;
     }
 
+    /// <summary>El último texto por el que se ha pasado con Tab. Por su sitio: tras editarlo, los recuadros son otros.</summary>
+    private (int Page, PdfContentBounds Box)? _keyBlock;
+
+    private bool PageHasKeys => FocusManager?.GetFocusedElement() switch { null => true, Visual v => ReferenceEquals(v, _scroll) || _scroll.IsVisualAncestorOf(v), _ => false };
+
+    /// <summary>«Editar» sin ratón: Tab pasa de un texto a otro, también al de la página siguiente, e Intro lo abre.</summary>
+    private bool EditKey(Key key, bool ctrl, bool shift)
+    {
+        if (_tool != Tool.EditText || ctrl || _drag is not null || _pages.Count == 0 || key is not (Key.Tab or Key.Enter) || !PageHasKeys) return false;
+        static double Away(PdfContentBounds a, PdfContentBounds b) => Math.Abs(a.Left - b.Left) + Math.Abs(a.Top - b.Top);
+        List<EditableBlock> Of(int page) { LoadBlocksNow(_pages[page]); return [.. (_pages[page].Blocks ?? []).OrderByDescending(b => Math.Round(b.Bounds.Top / 3)).ThenBy(b => b.Bounds.Left)]; }
+        // Si se ha ido a otra parte del documento, se empieza por lo que se ve.
+        if (_keyBlock is { } old && (old.Page >= _pages.Count || Math.Abs(old.Page - CurrentPage()) > 1)) _keyBlock = null;
+        int at = _keyBlock?.Page ?? CurrentPage();
+        List<EditableBlock> blocks = Of(at);
+        int now = _keyBlock is { } last && blocks.Count > 0 ? blocks.IndexOf(blocks.MinBy(b => Away(b.Bounds, last.Box))!) : shift ? blocks.Count : -1;
+        if (key == Key.Enter)
+        {
+            if (_keyBlock is null || now < 0 || now >= blocks.Count) return false;
+            Pick(null);
+            OpenEditor(_pages[at], blocks[now]);
+            return true;
+        }
+        now += shift ? -1 : 1;
+        while (now < 0 || now >= blocks.Count)
+        {
+            at += shift ? -1 : 1;
+            if (at < 0 || at >= _pages.Count) { SetStatus(T("No hay más textos en el documento.")); return true; }
+            blocks = Of(at);
+            now = shift ? blocks.Count - 1 : 0;
+        }
+        EditableBlock block = blocks[now];
+        PageView page = _pages[at];
+        _keyBlock = (at, block.Bounds);
+        Pick(null);
+        foreach (PageView other in _pages.Where(p => p.Hover is not null)) { other.Hover = null; other.Redraw(); }
+        page.Hover = block;
+        page.Redraw();
+        ScrollTo(page, page.ToUser(page.ToRect(block.Bounds)));
+        SetStatus(T($"«{Short(block.Text)}» · Intro lo edita · Tab, el siguiente"));
+        return true;
+    }
+
     private void CloseEditor()
     {
         if (_editorBox is null) return;
+        bool had = _editorBox.IsKeyboardFocusWithin;
         _editorPage?.Children.Remove(_editorBox);
+        // Lo siguiente que se teclee es de la página, no de nadie.
+        if (had) _scroll.Focus();
         if (_editorPage is not null)
         {
             _editorPage.Editing = null;
@@ -338,6 +385,7 @@ public sealed partial class MainWindow
 
     private void UpdatePanel()
     {
+        MarkToolbar();
         var panel = new StackPanel { Spacing = 10 };
         if (_session is null)
         {

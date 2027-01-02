@@ -43,8 +43,25 @@ public sealed partial class MainWindow
     private void AddVertex(PageView page, Point point, int clicks)
     {
         if (_counting) { AddCounted(page, point, clicks); return; }
+        if (_vertices is { Points.Count: > 1 } other && other.Page != page)
+        {
+            SetStatus(T($"Lo que estás dibujando sigue en la página {other.Page.PageIndex + 1}: acábalo con doble clic o Intro, o quítalo con Esc."), Paleta.Warn);
+            return;
+        }
         if (_vertices?.Page != page) { CancelVertices(); StartDrawing(page, [], point); }
         var drawn = _vertices!.Value;
+        if (_placing == OverlayKind.Distance)
+        {
+            if (drawn.Points.Count == 0) drawn.Points.Add(point);
+            Point from = drawn.Points[0], to = Straight(from, point);
+            // El segundo clic de un doble clic cae en el mismo sitio: falta el otro extremo.
+            if (Point.Distance(from, to) <= 6) { ShowVertices(); return; }
+            CancelVertices();
+            var drag = new Drag { Page = page, Mode = DragMode.Create, Start = from, Moved = true };
+            drag.Points.AddRange([from, to]);
+            _ = CreateAsync(drag);
+            return;
+        }
         // El segundo clic de un doble clic cae en el mismo sitio: no es otro punto.
         if (clicks < 2 || drawn.Points.Count == 0) drawn.Points.Add(point);
         int least = _placingSpec?.LeastPoints ?? 3;
@@ -57,8 +74,19 @@ public sealed partial class MainWindow
     private void MoveVertex(PageView page, Point point)
     {
         if (_vertices is not { } drawn || drawn.Page != page) return;
-        _vertices = drawn with { Now = point };
+        _vertices = drawn with { Now = _placing == OverlayKind.Distance && drawn.Points.Count > 0 ? Straight(drawn.Points[0], point) : point };
         ShowVertices();
+    }
+
+    private bool _shiftHeld;
+
+    /// <summary>Con Mayúsculas, derecha o a 45 grados, como al arrastrarla.</summary>
+    private Point Straight(Point from, Point to)
+    {
+        if (!_shiftHeld) return to;
+        Vector by = to - from;
+        double angle = Math.Round(Math.Atan2(by.Y, by.X) / (Math.PI / 4)) * (Math.PI / 4), length = by.X * Math.Cos(angle) + by.Y * Math.Sin(angle);
+        return from + new Vector(Math.Cos(angle) * length, Math.Sin(angle) * length);
     }
 
     private bool VertexKey(Key key, bool ctrl)
@@ -112,7 +140,8 @@ public sealed partial class MainWindow
             foreach (Point p in drawn.Points) c.DrawEllipse(Brushes.White, pen, p, 3, 3);
         };
         drawn.Page.Redraw();
-        if (spec.Kind == OverlayKind.Angle) SetStatus(drawn.Points.Count < 2 ? T("Ahora, un clic en el vértice.") : T($"{LabelOf(drawn.Page, spec, points)} · un clic en el otro lado para acabar."));
+        if (spec.Kind == OverlayKind.Distance && Point.Distance(points[0], points[^1]) < 6) SetStatus(T("Ahora, un clic en el otro extremo. Esc para dejarlo."));
+        else if (spec.Kind == OverlayKind.Angle) SetStatus(drawn.Points.Count < 2 ? T("Ahora, un clic en el vértice.") : T($"{LabelOf(drawn.Page, spec, points)} · un clic en el otro lado para acabar."));
         else if (spec.IsMeasure)
         {
             MeasureScale scale = spec.Scale ?? ScaleAt(drawn.Page, points[0]).Scale;
@@ -351,11 +380,21 @@ public sealed partial class MainWindow
                 }
             });
         var answer = new TextBox { PlaceholderText = T("Responder"), AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, MinHeight = 30, FontSize = 13 };
+        Avalonia.Automation.AutomationProperties.SetName(answer, T("Responder"));
+        bool sent = false;
+        void Send()
+        {
+            if (sent || string.IsNullOrWhiteSpace(answer.Text)) return;
+            sent = true;
+            _ = ReplyAsync(picked.Page, item, answer.Text.Trim(), null);
+        }
+        // Como los demás cuadros del panel: entra también al salir de él, al guardar o al cerrar.
+        PanelBox.On(answer, T("Responder"), () => !sent && !string.IsNullOrWhiteSpace(answer.Text), Send);
         answer.KeyDown += (_, e) =>
         {
             if (e.Key != Key.Enter || string.IsNullOrWhiteSpace(answer.Text)) return;
             e.Handled = true;
-            _ = ReplyAsync(picked.Page, item, answer.Text.Trim(), null);
+            Send();
         };
         panel.Children.Add(answer);
         var states = new ComboBox { ItemsSource = Enum.GetValues<ReviewState>().Select(StateName).ToList(), SelectedIndex = (int)item.State, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 30, FontSize = 13 };
@@ -379,7 +418,7 @@ public sealed partial class MainWindow
         var (xml, written, left) = CommentExchange.Export(items, session.DisplayName);
         if (written == 0) { SetStatus(T("Los objetos de este PDF (imágenes, sellos) no se pueden exportar como comentarios.")); return; }
         string name = Path.GetFileNameWithoutExtension(session.DisplayName) + T(" (comentarios).xfdf");
-        if (to is not null) await File.WriteAllBytesAsync(to, xml);
+        if (to is not null) await SafeFile.WriteAsync(to, xml);
         else if (!await SaveFilesAsync([(name, xml)], "")) return;
         SetStatus(T($"{written} comentarios exportados.") + (left > 0 ? T($" {left} no se pueden exportar (imágenes o sellos).") : ""), Paleta.Good);
     }
@@ -410,7 +449,7 @@ public sealed partial class MainWindow
             to = path;
         }
         byte[] made = Path.GetExtension(to).Equals(".csv", StringComparison.OrdinalIgnoreCase) ? SheetWriter.Csv(TakeoffList.Detail(all, all.Any(m => m.Part.Length > 0 || m.Price is not null)), ';') : SheetWriter.Excel(TakeoffList.Sheets(all));
-        try { await File.WriteAllBytesAsync(to, made); }
+        try { await SafeFile.WriteAsync(to, made); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus(T($"No se pudo guardar: {Reason.Of(e)}"), Paleta.Bad); return; }
         SetStatus(T($"{Plural(all.Count, T("medida exportada"), T("medidas exportadas"))} en {Path.GetFileName(to)}."), Paleta.Good);
     }
@@ -460,16 +499,23 @@ public sealed partial class MainWindow
             path = local;
         }
         IReadOnlyList<CommentExchange.Comment> comments;
+        int left = 0;
         try
         {
             byte[] bytes = await File.ReadAllBytesAsync(path);
             // También desde otro PDF: la copia que alguien ha comentado.
-            comments = await Task.Run(() => CommentExchange.Import(bytes.AsSpan().StartsWith("%PDF"u8) ? CommentExchange.Export(OverlayService.Read(TextEditService.OpenDocument(bytes)), "").Xml : bytes));
+            comments = await Task.Run(() =>
+            {
+                if (!bytes.AsSpan().StartsWith("%PDF"u8)) return CommentExchange.Import(bytes);
+                (byte[] xml, _, left) = CommentExchange.Export(OverlayService.Read(TextEditService.OpenDocument(bytes)), "");
+                return CommentExchange.Import(xml);
+            });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or InvalidDataException) { SetStatus(T($"No se pudo leer: {Reason.Of(e)}"), Paleta.Bad); return; }
-        if (comments.Count == 0) { SetStatus(T("Ese fichero no trae comentarios.")); return; }
+        string aside = left == 0 ? "" : left == 1 ? T(" Lleva además una imagen o un sello, que no se puede traer.") : T($" Lleva además {left} imágenes o sellos, que no se pueden traer.");
+        if (comments.Count == 0) { SetStatus(left == 0 ? T("Ese fichero no trae comentarios.") : T("Ese fichero no trae notas ni dibujos.") + aside, left == 0 ? null : Paleta.Warn); return; }
         int added = 0, skipped = 0;
         if (!await RunEditAsync(b => { (byte[] made, added, skipped) = CommentExchange.Apply(Overlays, b, comments); return made; }, T("Comentarios añadidos."))) return;
-        SetStatus(T($"{added} comentarios añadidos.") + (skipped > 0 ? T($" {skipped} son de páginas que este PDF no tiene.") : ""), Paleta.Good);
+        SetStatus(T($"{added} comentarios añadidos.") + (skipped > 0 ? T($" {skipped} son de páginas que este PDF no tiene.") : "") + aside, left == 0 ? Paleta.Good : Paleta.Warn);
     }
 }

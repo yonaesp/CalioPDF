@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Avalonia;
 using CalioPdf.App.Views;
 using CalioPdf.App.Windows;
+using CalioPdf.Core.Documents;
 using CalioPdf.Core.Rendering;
 using CalioPdf.Core.Printing;
 using PrintJob = CalioPdf.App.Views.PrintJob;
@@ -44,6 +45,40 @@ internal static partial class LinuxServices
     }
 
     // ───────────────────────── Carpetas y correo ─────────────────────────
+
+    /// <summary>El nombre con el que el sistema conoce el programa, el mismo de packaging/linux/empaquetar.sh.</summary>
+    private const string Launcher = "com.caliopdf." + Brand.Id + ".desktop";
+
+    public static bool? OpensPdf() => Ask(Find("xdg-mime"), ["query", "default", "application/pdf"], 5) is { Code: 0 } said ? said.Said.Trim() == Launcher : null;
+
+    /// <summary>Que los PDF se abran con este programa. Un AppImage suelto no está apuntado en el sistema: se apunta ahora, en la carpeta de la persona. False: no ha hecho caso.</summary>
+    public static bool OpenPdfHere()
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string dirs = (Environment.GetEnvironmentVariable("XDG_DATA_DIRS") is { Length: > 0 } set ? set : "/usr/local/share:/usr/share") + ":" + (Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } own ? own : Path.Combine(home, ".local/share"));
+        if (!dirs.Split(':').Any(d => d.StartsWith('/') && File.Exists(Path.Combine(d, "applications", Launcher))) && !Register(home)) return false;
+        return Ask(Find("xdg-mime"), ["default", Launcher, "application/pdf"], 10).Code == 0 && OpensPdf() == true;
+    }
+
+    internal static bool Register(string home)
+    {
+        if (Environment.GetEnvironmentVariable("APPIMAGE") is not { Length: > 0 } image || !File.Exists(image)) return false;
+        try
+        {
+            string folder = Path.Combine(Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } own ? own : Path.Combine(home, ".local", "share"), "applications");
+            Directory.CreateDirectory(folder);
+            SafeFile.Write(Path.Combine(folder, Launcher), System.Text.Encoding.UTF8.GetBytes(Entry(image)));
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>La ficha del programa. En «Exec», la ruta va entre comillas y con sus signos especiales escapados dos veces: una por las comillas y otra por ser un texto de la ficha; el «%», doblado.</summary>
+    internal static string Entry(string image)
+    {
+        string quoted = image.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("`", "\\`").Replace("$", "\\$").Replace("\\", "\\\\").Replace("%", "%%");
+        return $"[Desktop Entry]\nType=Application\nName={Brand.Name}\nExec=\"{quoted}\" %f\nMimeType=application/pdf;\nCategories=Office;\nTerminal=false\n";
+    }
 
     public static void OpenFolder(string folder) => Ask(Find("xdg-open"), [folder], 5);
 

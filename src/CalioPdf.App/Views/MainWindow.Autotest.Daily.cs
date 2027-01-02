@@ -206,7 +206,9 @@ public sealed partial class MainWindow
             case "onpages":
             {
                 // onpages <n> <n> …: cuántos añadidos hay en cada página
-                string have = string.Join(" ", _pages.Select(p => _items.Count(i => i.PageIndex == p.PageIndex)));
+                string have = "";
+                // Con el equipo cargado, el cambio puede tardar un poco más que la espera del guion.
+                for (int i = 0; i < 50; i++) { have = string.Join(" ", _pages.Select(p => _items.Count(o => o.PageIndex == p.PageIndex))); if (have == arg) break; await Settle(100); }
                 Say(have == arg, $"por página: {have}");
                 return true;
             }
@@ -339,7 +341,8 @@ public sealed partial class MainWindow
                 await Settle(300);
                 var inside = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(this).ToList();
                 var text = inside.OfType<Avalonia.Controls.TextBox>().FirstOrDefault(t => t.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(t) == label);
-                var number = inside.OfType<Avalonia.Controls.DockPanel>().FirstOrDefault(d => d.IsEffectivelyVisible && d.Children.OfType<Avalonia.Controls.TextBlock>().Any(t => t.Text == label))?.Children.OfType<Avalonia.Controls.NumericUpDown>().FirstOrDefault();
+                var number = inside.OfType<Avalonia.Controls.DockPanel>().FirstOrDefault(d => d.IsEffectivelyVisible && d.Children.OfType<Avalonia.Controls.TextBlock>().Any(t => t.Text == label))?.Children.OfType<Avalonia.Controls.NumericUpDown>().FirstOrDefault()
+                    ?? inside.OfType<Avalonia.Controls.NumericUpDown>().FirstOrDefault(n => n.IsEffectivelyVisible && (Avalonia.Automation.AutomationProperties.GetName(n) == label || Avalonia.Controls.ToolTip.GetTip(n) as string == label));
                 if (text is not null) { text.Text = value; text.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Avalonia.Input.Key.Enter, Source = text }); }
                 else if (number is not null) number.Value = value.Length == 0 ? null : decimal.Parse(value, CultureInfo.InvariantCulture);
                 else { Say(false, $"no hay ningún cuadro «{label}»"); return true; }
